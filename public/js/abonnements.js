@@ -188,7 +188,7 @@ const FORMULES_PREDEFINIES = [
     nom: "VIP (Classes illimitées)",
     classesMax: 999,
     elevesMax: 999999,
-    prixBase: 20000,
+    prixBase: 22000,
     cycleAutorise: "tous",
     bulletinsInclus: true,
     modules: ["notes_bulletins"],
@@ -267,7 +267,7 @@ const PASS_TELECHARGEMENT_RAPIDE = [
     planCible: "vip",
     nom: "VIP Classes Illimitées",
     quota: 999999,
-    montant: 20000,
+    montant: 22000,
     inclutBulletins: true,
     badge: "👑 Année scolaire (9 mois)",
     description: "Classes illimitées (Primaire & Collège) et tous les bulletins pendant 9 mois."
@@ -443,7 +443,7 @@ function calculerTarifAbonnement(nbClasses, modulesChoisis = ["notes_bulletins"]
   const n = parseInt(nbClasses, 10) || 1;
   if (n <= 1) return 2500;
   if (n <= 12) return 10000;
-  return 20000;
+  return 22000;
 }
 
 /**
@@ -1236,7 +1236,7 @@ function verifierDroitTelechargement(ecole, nbDocs = 1, typeDoc = "bulletin") {
       message: estSolo
         ? "Votre compte Enseignant Solo est en mode Inscription Gratuite (exploration libre). Activez votre abonnement Basique (2 500 F CFA / 9 mois) pour télécharger et imprimer vos relevés et listes scolaires."
         : (estBulletin
-          ? "Votre compte est en mode Inscription Gratuite (exploration libre). Activez un abonnement avec bulletins (Primaire 10 000 F, Collège 10 000 F ou VIP 20 000 F pour 9 mois) pour générer et imprimer vos bulletins PDF."
+          ? "Votre compte est en mode Inscription Gratuite (exploration libre). Activez un abonnement avec bulletins (Primaire 10 000 F, Collège 10 000 F ou VIP 22 000 F pour 9 mois) pour générer et imprimer vos bulletins PDF."
           : "Votre compte est en mode Inscription Gratuite (exploration libre). Activez un abonnement École (à partir de 7 500 F CFA / 9 mois) pour télécharger et imprimer vos documents scolaires."),
       quotaRestant: 0
     };
@@ -1246,7 +1246,7 @@ function verifierDroitTelechargement(ecole, nbDocs = 1, typeDoc = "bulletin") {
   if (estBulletin && abo.bulletins_inclus === false) {
     const msgSansBulletin = abo.plan === "basique"
       ? "La formule Basique Enseignant Seul (2 500 F CFA / 9 mois) inclut les élèves, les notes, les relevés et l'ordre de mérite, mais n'inclut pas les bulletins PDF."
-      : "Votre formule École Primaire (7 500 F CFA / 9 mois) n'inclut pas les bulletins PDF. Passez à la formule supérieure Primaire Avec Bulletins (10 000 F CFA) ou VIP (20 000 F CFA) pour télécharger et imprimer tous les bulletins.";
+      : "Votre formule École Primaire (7 500 F CFA / 9 mois) n'inclut pas les bulletins PDF. Passez à la formule supérieure Primaire Avec Bulletins (10 000 F CFA) ou VIP (22 000 F CFA) pour télécharger et imprimer tous les bulletins.";
     return {
       autorise: false,
       motif: "sans_bulletin",
@@ -1350,7 +1350,7 @@ function verifierQuotaClasses(ecole, nombreClassesActuelles, niveauBase = null) 
         actuelles: nombreClassesActuelles,
         max: max,
         nom_plan: abo.nom_plan,
-        message: `Votre formule "${abo.nom_plan}" couvre uniquement l'école primaire (Maternelle à CM2). Passez à la formule supérieure VIP (20 000 F / 9 mois) pour ajouter des classes de Collège.`
+        message: `Votre formule "${abo.nom_plan}" couvre uniquement l'école primaire (Maternelle à CM2). Passez à la formule supérieure VIP (22 000 F / 9 mois) pour ajouter des classes de Collège.`
       };
     }
     if (cycle === "college" && !niveauEstCollege) {
@@ -1359,7 +1359,7 @@ function verifierQuotaClasses(ecole, nombreClassesActuelles, niveauBase = null) 
         actuelles: nombreClassesActuelles,
         max: max,
         nom_plan: abo.nom_plan,
-        message: `Votre formule "${abo.nom_plan}" couvre uniquement le Collège (6e à 3e). Passez à la formule supérieure VIP (20 000 F / 9 mois) pour ajouter des classes du Primaire.`
+        message: `Votre formule "${abo.nom_plan}" couvre uniquement le Collège (6e à 3e). Passez à la formule supérieure VIP (22 000 F / 9 mois) pour ajouter des classes du Primaire.`
       };
     }
   }
@@ -1379,7 +1379,7 @@ function verifierQuotaClasses(ecole, nombreClassesActuelles, niveauBase = null) 
   if (atteint) {
     messageLimite = abo.plan === "basique"
       ? "Vous avez atteint la limite d'une seule classe de la formule Basique (2 500 F). Passez à une formule École (Primaire, Collège ou VIP) pour ajouter d'autres classes."
-      : `Vous avez atteint la limite de ${max} classe(s) de votre formule (${abo.nom_plan}). Passez à une formule supérieure (jusqu'à VIP 20 000 F / 9 mois) pour créer davantage de classes.`;
+      : `Vous avez atteint la limite de ${max} classe(s) de votre formule (${abo.nom_plan}). Passez à une formule supérieure (jusqu'à VIP 22 000 F / 9 mois) pour créer davantage de classes.`;
   }
   return {
     autorise: !atteint,
