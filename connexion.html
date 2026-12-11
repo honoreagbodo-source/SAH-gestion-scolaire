@@ -1,0 +1,1892 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Connexion — SAH Gestion Scolaire</title>
+    <meta name="description" content="Espace de connexion sécurisé pour les directeurs, enseignants, secrétaires et gestionnaires d'établissements scolaires.">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Playfair+Display:ital,wght@0,600;0,700;0,800;1,400&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: { 
+                        sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+                        serif: ['"Playfair Display"', 'serif']
+                    },
+                    colors: {
+                        navy: {
+                            50: '#f0f4f8', 100: '#d9e2ec', 200: '#bcccdc', 300: '#9fb3c8',
+                            400: '#486581', 500: '#162c4e', 600: '#0a192f', 700: '#071222',
+                            800: '#050d18', 900: '#02060d', 950: '#010307'
+                        },
+                        orange: {
+                            50: '#fff7ed', 100: '#ffedd5', 200: '#fed7aa', 300: '#fdba74',
+                            400: '#fb923c', 500: '#ff6b00', 600: '#ea580c', 700: '#c2410c',
+                            800: '#9a3412', 900: '#7c2d12'
+                        },
+                        gold: {
+                            50: '#fff7ed', 100: '#ffedd5', 200: '#fed7aa', 300: '#fdba74',
+                            400: '#fb923c', 500: '#ff6b00', 600: '#ea580c', 700: '#c2410c',
+                            800: '#9a3412', 900: '#7c2d12'
+                        },
+                        primary: { 
+                            50: '#f0f4f8', 100: '#d9e2ec', 200: '#bcccdc', 300: '#9fb3c8', 
+                            400: '#486581', 500: '#162c4e', 600: '#0a192f', 700: '#071222', 
+                            800: '#050d18', 900: '#02060d' 
+                        },
+                        accent: { 
+                            50: '#fff7ed', 100: '#ffedd5', 200: '#fed7aa', 300: '#fdba74', 
+                            400: '#fb923c', 500: '#ff6b00', 600: '#ea580c', 700: '#c2410c', 
+                            800: '#9a3412', 900: '#7c2d12' 
+                        }
+                    },
+                    animation: {
+                        'float': 'float 6s ease-in-out infinite',
+                        'slide-up': 'slideUp 0.6s cubic-bezier(0.16, 1, 0.3, 1)'
+                    },
+                    keyframes: {
+                        float: { 
+                            '0%, 100%': { transform: 'translateY(0px)' }, 
+                            '50%': { transform: 'translateY(-15px)' } 
+                        },
+                        slideUp: { 
+                            '0%': { opacity: '0', transform: 'translateY(24px)' }, 
+                            '100%': { opacity: '1', transform: 'translateY(0)' } 
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body { font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif; font-weight: 500; color: #0A192F; }
+        h1, h2, h3, h4 { font-weight: 800; letter-spacing: -0.015em; text-wrap: balance; }
+        label { font-weight: 700 !important; color: #0A192F; }
+        input, select, textarea { font-weight: 600; color: #0F172A; }
+        input::placeholder, textarea::placeholder { font-weight: 400; color: #94A3B8; }
+        button { font-weight: 700; }
+        strong, b { font-weight: 700; }
+        .tabular-nums { font-variant-numeric: tabular-nums; }
+        .hero-gradient { background: linear-gradient(180deg, #ffffff 0%, #FAF8F4 50%, #f0f4f9 100%); }
+        .blob { position: absolute; border-radius: 50%; filter: blur(65px); opacity: 0.45; z-index: 0; pointer-events: none; }
+    </style>
+</head>
+<body class="hero-gradient min-h-screen text-gray-800 flex flex-col justify-between relative overflow-x-hidden">
+
+    <!-- Navigation Bar -->
+    <nav class="fixed top-0 left-0 right-0 z-50 bg-white/85 backdrop-blur-md border-b border-gray-200/80">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-between items-center h-16 sm:h-20">
+                <a href="index.html" class="flex items-center gap-3 no-underline">
+                    <div class="w-10 h-10 sm:w-11 sm:h-11 bg-gradient-to-br from-navy-900 to-navy-800 rounded-xl flex items-center justify-center shadow-md">
+                        <i class="fas fa-graduation-cap text-gold-400 text-lg sm:text-xl"></i>
+                    </div>
+                    <div class="flex flex-col">
+                        <span class="text-xl sm:text-2xl font-bold font-serif text-navy-900 tracking-wide">SAH <span class="text-xs sm:text-sm font-sans font-semibold text-gold-600 uppercase tracking-wider ml-1">Gestion Scolaire</span></span>
+                    </div>
+                </a>
+                
+                <div class="hidden md:flex items-center gap-6 lg:gap-8">
+                    <a href="index.html#fonctionnalites" class="text-gray-600 hover:text-navy-900 font-medium transition text-sm">Fonctionnalités</a>
+                    <a href="index.html#apercu" class="text-gray-600 hover:text-navy-900 font-medium transition text-sm">Aperçu</a>
+                    <a href="index.html#abonnement" class="text-gray-600 hover:text-navy-900 font-medium transition text-sm">Abonnement</a>
+                    <a href="index.html#apropos" class="text-gray-600 hover:text-navy-900 font-medium transition text-sm">À propos</a>
+                    <a href="inscription.html" class="px-4 py-2 bg-navy-900 text-white rounded-lg text-sm font-medium hover:bg-navy-800 transition shadow-sm">
+                        Inscription
+                    </a>
+                </div>
+
+                <button id="menuBtn" class="md:hidden p-2 rounded-lg text-navy-900 hover:bg-gray-100 transition" onclick="toggleMenu()" aria-label="Menu">
+                    <i class="fas fa-bars text-xl" id="menuIcon"></i>
+                </button>
+            </div>
+
+            <!-- Menu mobile -->
+            <div id="mobileMenu" class="hidden md:hidden pb-4 pt-2 border-t border-gray-100 space-y-1">
+                <a href="index.html#fonctionnalites" class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-gray-700 font-medium hover:bg-gray-50 transition"><i class="fas fa-th-large w-5 text-navy-600"></i>Fonctionnalités</a>
+                <a href="index.html#apercu" class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-gray-700 font-medium hover:bg-gray-50 transition"><i class="fas fa-chart-pie w-5 text-navy-600"></i>Aperçu</a>
+                <a href="index.html#abonnement" class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-gray-700 font-medium hover:bg-gray-50 transition"><i class="fas fa-tag w-5 text-navy-600"></i>Abonnement</a>
+                <a href="index.html#apropos" class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-gray-700 font-medium hover:bg-gray-50 transition"><i class="fas fa-info-circle w-5 text-navy-600"></i>À propos</a>
+                <a href="inscription.html" class="block mt-2 px-3 py-2.5 bg-navy-900 text-white rounded-lg font-medium text-center hover:bg-navy-800 transition"><i class="fas fa-plus-circle mr-2"></i>Inscription</a>
+            </div>
+        </div>
+    </nav>
+    
+    <!-- Bouton flottant retour à l'accueil -->
+    <a href="index.html" class="fixed bottom-5 right-5 sm:bottom-8 sm:right-8 z-50 bg-navy-900 hover:bg-navy-800 text-white p-3.5 sm:p-4 rounded-full shadow-2xl hover:-translate-y-1 transition-all duration-300 w-12 h-12 sm:w-14 sm:h-14 flex items-center justify-center border-2 border-gold-400/40" title="Retour au site public">
+        <i class="fas fa-arrow-left text-white text-base sm:text-lg"></i>
+    </a>
+
+    <!-- Login Form Section -->
+    <main class="relative pt-24 pb-12 sm:pt-32 sm:pb-16 lg:pt-36 lg:pb-24 overflow-hidden flex-1 flex items-center">
+        <!-- Decorative blobs -->
+        <div class="blob w-96 h-96 bg-primary-200 top-16 left-0 -translate-x-1/3"></div>
+        <div class="blob w-80 h-80 bg-gold-200 top-36 right-0 translate-x-1/3"></div>
+        <div class="blob w-72 h-72 bg-purple-200 bottom-10 left-1/4"></div>
+        
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 w-full">
+            <div class="grid lg:grid-cols-12 gap-10 lg:gap-14 items-center">
+                
+                <!-- Left - Login Card Form (lg:col-span-7 or 6) -->
+                <div class="animate-slide-up lg:col-span-6 xl:col-span-5 max-w-lg mx-auto w-full">
+                    <div class="bg-white rounded-3xl shadow-2xl p-6 sm:p-9 border border-gray-100/90 relative">
+                        
+                        <!-- Header badge -->
+                        <div class="text-center mb-8">
+                            <div class="w-16 h-16 bg-gradient-to-br from-navy-900 to-navy-800 rounded-2xl flex items-center justify-center mx-auto mb-3.5 shadow-lg shadow-navy-900/15 border border-gold-500/30">
+                                <i class="fas fa-user-shield text-gold-400 text-2xl"></i>
+                            </div>
+                            <span class="text-xs font-bold uppercase tracking-widest text-gold-600 block mb-1">Espace Sécurisé</span>
+                            <h1 class="text-2xl sm:text-3xl font-bold font-serif text-navy-900">Connexion Établissement</h1>
+                            <p class="text-gray-500 text-sm mt-1">Accédez à votre tableau de bord et vos outils de gestion</p>
+                        </div>
+
+                        <!-- Formulaire -->
+                        <form onsubmit="event.preventDefault(); executerConnexion();" class="space-y-4">
+                            
+                            <!-- Sélecteur d'école à choix libre -->
+                            <div id="blocSelectionEcole">
+                                <label for="selectEcole" class="block text-xs font-bold uppercase tracking-wider text-navy-900 mb-1.5 flex items-center justify-between">
+                                    <span class="flex items-center gap-1.5">
+                                        <i class="fas fa-school text-gold-600"></i>
+                                        <span>Établissement Scolaire <span class="text-red-500 font-black">*</span></span>
+                                    </span>
+                                    <span class="text-[10px] uppercase font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded">Au choix</span>
+                                </label>
+                                <div class="relative">
+                                    <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
+                                        <i class="fas fa-building text-gold-600 text-sm"></i>
+                                    </div>
+                                    <select id="selectEcole" class="w-full pl-10 pr-9 py-3.5 bg-white border-2 border-gray-300 rounded-xl text-sm text-gray-800 font-semibold focus:border-gold-500 focus:ring-2 focus:ring-gold-400/20 focus:outline-none transition appearance-none shadow-sm">
+                                        <option value="">-- Choisissez votre établissement scolaire --</option>
+                                    </select>
+                                    <div class="absolute inset-y-0 right-0 pr-3.5 flex items-center pointer-events-none">
+                                        <i class="fas fa-chevron-down text-gray-500 text-xs"></i>
+                                    </div>
+                                </div>
+                                <p id="aideSelectionEcole" class="text-[11px] text-gray-500 mt-1 font-medium">Sélectionnez librement l'établissement auquel vous êtes rattaché (ou utilisez votre e-mail / Gmail ci-dessous).</p>
+                            </div>
+
+                            <!-- Identifiant ou Email -->
+                            <div>
+                                <label for="email" class="block text-xs font-bold uppercase tracking-wider text-navy-900 mb-1.5">
+                                    Identifiant, E-mail ou Téléphone <span class="text-red-500">*</span>
+                                </label>
+                                <div class="relative">
+                                    <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
+                                        <i class="fas fa-user text-gray-400 text-sm"></i>
+                                    </div>
+                                    <input type="text" id="email" required autocomplete="username" oninput="actualiserEtatCreateurConnexion()" class="w-full pl-10 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm text-gray-800 placeholder-gray-400 focus:border-navy-900 focus:bg-white focus:outline-none transition" placeholder="Votre identifiant (ex: paul.mensah) ou e-mail">
+                                </div>
+                            </div>
+
+                            <!-- Mot de passe -->
+                            <div>
+                                <div class="flex justify-between items-center mb-1.5">
+                                    <label for="motDePasse" class="block text-xs font-bold uppercase tracking-wider text-navy-900">
+                                        Mot de passe <span class="text-red-500">*</span>
+                                    </label>
+                                    <button type="button" id="btnToggleMdp" onclick="toggleVisibiliteMdp()" class="text-xs text-gray-500 hover:text-navy-900 font-medium transition flex items-center gap-1">
+                                        <i class="fas fa-eye" id="iconeToggleMdp"></i> <span id="texteToggleMdp">Afficher</span>
+                                    </button>
+                                </div>
+                                <div class="relative">
+                                    <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
+                                        <i class="fas fa-lock text-gray-400 text-sm"></i>
+                                    </div>
+                                    <input type="password" id="motDePasse" required autocomplete="current-password" class="w-full pl-10 pr-10 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm text-gray-800 placeholder-gray-400 focus:border-navy-900 focus:bg-white focus:outline-none transition" placeholder="••••••••" onkeydown="if(event.key==='Enter') executerConnexion();">
+                                </div>
+                                <div class="flex justify-end mt-1.5">
+                                    <button type="button" id="btnMdpOublieMain" onclick="demanderReinitialisationMdp()" class="text-xs text-navy-900 hover:text-gold-600 font-semibold transition underline bg-transparent border-0 p-0 cursor-pointer">
+                                        Mot de passe oublié ?
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Message d'alerte erreur ou succès -->
+                            <div id="msgAlerte" class="hidden p-3.5 rounded-xl text-xs sm:text-sm font-medium border"></div>
+
+                            <!-- Bouton Connexion -->
+                            <button type="submit" id="btnSubmit" class="w-full py-3.5 bg-gradient-to-r from-gold-500 to-gold-600 hover:from-gold-600 hover:to-gold-700 text-navy-950 font-bold rounded-xl transition-all shadow-lg shadow-gold-500/20 hover:shadow-xl hover:shadow-gold-500/30 transform hover:-translate-y-0.5 flex items-center justify-center gap-2">
+                                <i class="fas fa-sign-in-alt"></i>
+                                <span>Se connecter à mon espace</span>
+                            </button>
+
+                            <!-- Séparateur ou -->
+                            <div class="relative flex py-2 items-center">
+                                <div class="flex-grow border-t border-gray-200"></div>
+                                <span class="flex-shrink mx-4 text-xs text-gray-400 font-medium uppercase">ou</span>
+                                <div class="flex-grow border-t border-gray-200"></div>
+                            </div>
+
+                            <!-- Bouton Connexion Google / Gmail -->
+                            <button type="button" onclick="connexionAvecGoogle()" class="w-full py-3 bg-white hover:bg-gray-50 text-gray-700 font-semibold border-2 border-gray-200 rounded-xl transition shadow-sm flex items-center justify-center gap-2.5 text-sm">
+                                <svg class="w-5 h-5" viewBox="0 0 24 24">
+                                    <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.66-5.17 3.66-9.17z"/>
+                                    <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.19v3.15C3.17 21.36 7.23 24 12 24z"/>
+                                    <path fill="#FBBC05" d="M5.28 14.27c-.25-.72-.38-1.49-.38-2.27s.13-1.55.38-2.27V6.58H1.19C.43 8.1 0 9.81 0 12s.43 3.9 1.19 5.42l4.09-3.15z"/>
+                                    <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.23 0 3.17 2.64 1.19 6.58l4.09 3.15c.95-2.83 3.6-4.98 6.72-4.98z"/>
+                                </svg>
+                                <span>Continuer avec Google (Gmail)</span>
+                            </button>
+
+                            <!-- Bouton Création rapide par E-mail -->
+                            <button type="button" onclick="ouvrirCreationRapideEmail()" class="w-full py-2.5 bg-navy-50 hover:bg-navy-100 text-navy-900 font-bold border border-navy-200 rounded-xl transition flex items-center justify-center gap-2 text-xs sm:text-sm">
+                                <i class="fas fa-envelope text-gold-600"></i>
+                                <span>Créer un compte rapidement avec mon e-mail</span>
+                            </button>
+
+                            <!-- Mentions légales & CGU -->
+                            <p class="text-center text-xs text-gray-500 font-medium mt-2">
+                                En vous connectant, vous acceptez nos <button type="button" onclick="ouvrirModalCguConnexion()" class="underline text-navy-900 font-bold hover:text-gold-600 bg-transparent border-0 p-0 cursor-pointer">Conditions Générales d'Utilisation</button> et la politique de confidentialité de la plateforme.
+                            </p>
+                        </form>
+
+                        <!-- Liens utiles -->
+                        <div class="mt-6 pt-5 border-t border-gray-100 flex flex-col sm:flex-row justify-between items-center gap-3 text-xs sm:text-sm">
+                            <a href="inscription.html" class="font-semibold text-navy-900 hover:text-gold-600 transition flex items-center gap-1.5 no-underline">
+                                <i class="fas fa-plus-circle text-gold-500"></i> Inscrire mon école / classe
+                            </a>
+                            <a href="index.html" class="font-semibold text-gray-600 hover:text-navy-900 transition flex items-center gap-1.5 no-underline">
+                                <i class="fas fa-home"></i> Retour à l'accueil
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            
+                <!-- Right - Features Presentation Panel (lg:col-span-6 or 7) -->
+                <div class="hidden lg:block lg:col-span-6 xl:col-span-7 pl-4 xl:pl-8">
+                    <div class="animate-float">
+                        <!-- Big showcase card -->
+                        <div class="bg-navy-900 text-white rounded-3xl p-8 xl:p-10 shadow-2xl border border-navy-700/60 relative overflow-hidden">
+                            <!-- Background glow -->
+                            <div class="absolute -right-16 -top-16 w-60 h-60 bg-gold-500/10 rounded-full filter blur-3xl pointer-events-none"></div>
+                            
+                            <div class="flex items-center gap-3 mb-6">
+                                <span class="px-3 py-1 bg-gold-500/20 border border-gold-500/40 text-gold-400 text-xs font-bold uppercase tracking-wider rounded-full">
+                                    Plateforme SAH 2026/2027
+                                </span>
+                                <span class="flex items-center gap-1.5 text-xs text-green-400 font-medium">
+                                    <span class="w-2 h-2 rounded-full bg-green-400 animate-pulse"></span> Service En ligne
+                                </span>
+                            </div>
+
+                            <h2 class="text-3xl xl:text-4xl font-bold font-serif text-white mb-4 leading-tight">
+                                Toute la gestion de votre école, <span class="text-gold-400 italic">sans complication</span>.
+                            </h2>
+                            <p class="text-gray-300 text-sm xl:text-base mb-8 leading-relaxed">
+                                Un système unifié et fluide pour les directeurs, enseignants et secrétaires : bulletins automatisés, saisie des notes, suivi des élèves et rapports officiels.
+                            </p>
+
+                            <!-- Mini feature cards grid -->
+                            <div class="grid sm:grid-cols-2 gap-4">
+                                <div class="bg-navy-800/80 border border-navy-700 rounded-2xl p-4 transition hover:border-gold-500/40">
+                                    <div class="text-xl mb-2 text-gold-400">📊</div>
+                                    <h3 class="font-bold text-sm text-white mb-1">Notes & Bulletins</h3>
+                                    <p class="text-xs text-gray-300 leading-relaxed">Saisie rapide, calculs automatiques des rangs et génération de bulletins PDF conformes.</p>
+                                </div>
+                                <div class="bg-navy-800/80 border border-navy-700 rounded-2xl p-4 transition hover:border-gold-500/40">
+                                    <div class="text-xl mb-2 text-gold-400">📚</div>
+                                    <h3 class="font-bold text-sm text-white mb-1">Classes & Élèves</h3>
+                                    <p class="text-xs text-gray-300 leading-relaxed">Gestion complète des effectifs, inscriptions et listes officielles par classe.</p>
+                                </div>
+                                <div class="bg-navy-800/80 border border-navy-700 rounded-2xl p-4 transition hover:border-gold-500/40">
+                                    <div class="text-xl mb-2 text-gold-400">📜</div>
+                                    <h3 class="font-bold text-sm text-white mb-1">Bulletins & Rapports</h3>
+                                    <p class="text-xs text-gray-300 leading-relaxed">Édition en un clic des bulletins PDF, ordres de mérite et relevés officiels.</p>
+                                </div>
+                                <div class="bg-navy-800/80 border border-navy-700 rounded-2xl p-4 transition hover:border-gold-500/40">
+                                    <div class="text-xl mb-2 text-gold-400">👥</div>
+                                    <h3 class="font-bold text-sm text-white mb-1">Accès Multi-Rôles</h3>
+                                    <p class="text-xs text-gray-300 leading-relaxed">Chaque utilisateur accède directement à son espace dédié en toute sécurité.</p>
+                                </div>
+                            </div>
+
+                            <!-- Trust footer -->
+                            <div class="mt-8 pt-6 border-t border-navy-800 flex items-center justify-between text-xs text-gray-400">
+                                <span class="flex items-center gap-1.5"><i class="fas fa-lock text-gold-400"></i> Données sécurisées & sauvegardées</span>
+                                <span class="font-medium text-gold-300">Conçu pour l'Afrique francophone</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-white/70 backdrop-blur-md border-t border-gray-200 py-6 sm:py-8 relative z-10">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row justify-between items-center gap-4 text-xs sm:text-sm text-gray-500">
+            <p>&copy; 2026 SAH Gestion Scolaire. Tous droits réservés.</p>
+            <div class="flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
+                <a href="index.html#fonctionnalites" class="hover:text-navy-900 transition">Fonctionnalités</a>
+                <a href="index.html#abonnement" class="hover:text-navy-900 transition">Abonnement</a>
+                <a href="mailto:honoreagbodo@gmail.com" class="hover:text-navy-900 transition">Gmail : honoreagbodo@gmail.com</a>
+                <span class="inline-flex items-center gap-2">
+                    <i class="fab fa-whatsapp text-emerald-600"></i>
+                    <a href="https://wa.me/22897293961" target="_blank" rel="noopener noreferrer" class="hover:text-navy-900 transition">+228 97 29 39 61</a>
+                    <span>/</span>
+                    <a href="https://wa.me/22891990026" target="_blank" rel="noopener noreferrer" class="hover:text-navy-900 transition">+228 91 99 00 26</a>
+                </span>
+            </div>
+        </div>
+    </footer>
+    
+    <!-- Modale Connexion / Ouverture de compte avec Google / E-mail -->
+    <div id="modalConnexionGmail" class="hidden fixed inset-0 z-[100] bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4" onclick="if(event.target===this) fermerModalGmail();">
+        <div class="bg-white rounded-3xl shadow-2xl max-w-md w-full p-6 sm:p-7 border border-gray-100 relative max-h-[92vh] overflow-y-auto">
+            <button type="button" onclick="fermerModalGmail()" class="absolute top-4 right-4 text-gray-400 hover:text-gray-700 text-xl leading-none p-1">&times;</button>
+            <div class="flex items-center gap-3 mb-4">
+                <div class="w-10 h-10 rounded-xl bg-gray-50 border border-gray-200 flex items-center justify-center shrink-0">
+                    <svg class="w-5 h-5" viewBox="0 0 24 24">
+                        <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.66-5.17 3.66-9.17z"/>
+                        <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.19v3.15C3.17 21.36 7.23 24 12 24z"/>
+                        <path fill="#FBBC05" d="M5.28 14.27c-.25-.72-.38-1.49-.38-2.27s.13-1.55.38-2.27V6.58H1.19C.43 8.1 0 9.81 0 12s.43 3.9 1.19 5.42l4.09-3.15z"/>
+                        <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.23 0 3.17 2.64 1.19 6.58l4.09 3.15c.95-2.83 3.6-4.98 6.72-4.98z"/>
+                    </svg>
+                </div>
+                <div>
+                    <h3 class="text-lg font-extrabold text-navy-900 leading-tight" id="gmailModalTitre">Continuer avec Google / E-mail</h3>
+                    <p class="text-xs text-gray-500 mt-0.5" id="gmailModalSousTitre">Connectez-vous ou ouvrez votre compte gratuitement</p>
+                </div>
+            </div>
+
+            <div id="gmailModalMsg" class="hidden mb-4 p-3 rounded-xl text-xs font-medium border"></div>
+
+            <!-- Étape 1 : Saisie de l'adresse Gmail / Email -->
+            <div id="gmailStep1" class="space-y-4">
+                <div>
+                    <label for="gmailInputEmail" class="block text-xs font-bold uppercase tracking-wider text-navy-900 mb-1.5">Votre adresse Gmail ou E-mail *</label>
+                    <input type="email" id="gmailInputEmail" class="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:border-navy-900 focus:bg-white focus:outline-none" placeholder="exemple@gmail.com" onkeydown="if(event.key==='Enter') verifierEmailModal();">
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="fermerModalGmail()" class="px-4 py-2.5 rounded-xl text-xs font-semibold text-gray-600 hover:bg-gray-100">Annuler</button>
+                    <button type="button" id="btnGmailVerifier" onclick="verifierEmailModal()" class="px-5 py-2.5 rounded-xl text-xs font-bold bg-navy-900 text-white hover:bg-navy-800 shadow-sm">Continuer →</button>
+                </div>
+            </div>
+
+            <!-- Étape 2A : Compte existant trouvé -->
+            <div id="gmailStepExistant" class="hidden space-y-4">
+                <div class="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900">
+                    <div class="font-bold text-sm mb-0.5" id="gmailExistantNom">Compte trouvé</div>
+                    <div id="gmailExistantInfo" class="text-emerald-700"></div>
+                </div>
+                <div>
+                    <label for="gmailExistantEcole" class="block text-xs font-bold uppercase tracking-wider text-navy-900 mb-1.5">Établissement scolaire *</label>
+                    <select id="gmailExistantEcole" class="w-full px-3 py-2.5 bg-white border border-gray-300 rounded-xl text-sm font-semibold focus:border-navy-900 focus:outline-none"></select>
+                </div>
+                <div id="gmailExistantBlocMdp">
+                    <label for="gmailExistantMdp" class="block text-xs font-bold uppercase tracking-wider text-navy-900 mb-1.5">Mot de passe *</label>
+                    <input type="password" id="gmailExistantMdp" class="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:border-navy-900 focus:bg-white focus:outline-none" placeholder="Votre mot de passe" onkeydown="if(event.key==='Enter') validerConnexionGmailExistant();">
+                    <div class="flex justify-end mt-1.5">
+                        <button type="button" id="btnMdpOublieGmailModal" onclick="demanderReinitialisationMdpModal()" class="text-[11px] text-navy-900 hover:text-gold-600 font-semibold underline bg-transparent border-0 p-0 cursor-pointer">Mot de passe oublié ?</button>
+                    </div>
+                </div>
+                <div class="flex justify-between items-center pt-2">
+                    <button type="button" onclick="revenirEtape1Gmail()" class="text-xs font-semibold text-gray-500 hover:text-navy-900">← Changer d'e-mail</button>
+                    <button type="button" id="btnGmailConnecterExistant" onclick="validerConnexionGmailExistant()" class="px-5 py-2.5 rounded-xl text-xs font-bold bg-gold-500 text-navy-950 hover:bg-gold-600 shadow-sm">Accéder à mon espace</button>
+                </div>
+            </div>
+
+            <!-- Étape 2B : Création rapide de compte avec e-mail -->
+            <div id="gmailStepNouveau" class="hidden space-y-3.5">
+                <div id="gmailNouveauInfoBox" class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
+                    <b>Création rapide avec votre adresse e-mail</b><br>
+                    Ouvrez votre établissement gratuitement ou rejoignez une école en quelques secondes :
+                </div>
+
+                <div>
+                    <label for="gmailNouveauEmail" class="block text-[11px] font-bold uppercase text-navy-900 mb-1">Votre adresse e-mail (Gmail, etc.) *</label>
+                    <input type="email" id="gmailNouveauEmail" class="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:border-navy-900 focus:bg-white focus:outline-none" placeholder="exemple@gmail.com" oninput="synchroniserEmailNouveauModal()">
+                </div>
+
+                <div class="grid grid-cols-2 gap-2">
+                    <button type="button" id="tabGmailNouvelleEcole" onclick="basculerModeCreationGmail('nouvelle_ecole')" class="py-2 px-2.5 rounded-xl text-xs font-bold border-2 border-navy-900 bg-navy-900 text-white">🏫 Nouvel établissement</button>
+                    <button type="button" id="tabGmailRejoindre" onclick="basculerModeCreationGmail('rejoindre')" class="py-2 px-2.5 rounded-xl text-xs font-bold border-2 border-gray-200 bg-white text-gray-700">👥 Rejoindre une école</button>
+                </div>
+
+                <div id="blocGmailNouvelleEcole" class="space-y-2.5">
+                    <div>
+                        <label class="block text-[11px] font-bold uppercase text-navy-900 mb-1">Nom de l'établissement *</label>
+                        <input type="text" id="gmailNomEcole" class="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:border-navy-900 focus:bg-white focus:outline-none" placeholder="Ex: Complexe Scolaire Espoir">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-bold uppercase text-navy-900 mb-1">Ville / Quartier *</label>
+                        <input type="text" id="gmailLieuEcole" class="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:border-navy-900 focus:bg-white focus:outline-none" placeholder="Ex: Lomé, Agoè">
+                    </div>
+                </div>
+
+                <div id="blocGmailRejoindre" class="hidden space-y-2.5">
+                    <div>
+                        <label class="block text-[11px] font-bold uppercase text-navy-900 mb-1">Choisir l'établissement *</label>
+                        <select id="gmailRejEcole" onchange="chargerClassesRejoindreGmail()" class="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-sm font-semibold focus:border-navy-900 focus:outline-none"></select>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-bold uppercase text-navy-900 mb-1">Votre fonction *</label>
+                        <select id="gmailRejRole" onchange="onGmailRejRoleChange()" class="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-sm font-semibold focus:border-navy-900 focus:outline-none">
+                            <option value="enseignant">👨‍🏫 Enseignant(e)</option>
+                            <option value="secretaire">📋 Secrétaire</option>
+                        </select>
+                        <p class="text-[10px] text-gray-500 mt-1">Seuls les enseignants et secrétaires peuvent rejoindre une école existante.</p>
+                    </div>
+                    <div id="blocGmailRejClasse">
+                        <label class="block text-[11px] font-bold uppercase text-navy-900 mb-1">Classe disponible *</label>
+                        <select id="gmailRejClasse" onchange="onGmailRejClasseChange()" class="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-sm font-semibold focus:border-navy-900 focus:outline-none" disabled>
+                            <option value="">-- Choisissez d'abord l'établissement --</option>
+                        </select>
+                    </div>
+                    <div id="blocGmailRejMatiere" class="hidden">
+                        <label class="block text-[11px] font-bold uppercase text-navy-900 mb-1">Matière enseignée (Collège)</label>
+                        <select id="gmailRejMatiere" class="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-sm font-semibold focus:border-navy-900 focus:outline-none"></select>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div>
+                        <label class="block text-[11px] font-bold uppercase text-navy-900 mb-1">Votre nom complet *</label>
+                        <input type="text" id="gmailNomComplet" oninput="this.dataset.manuel='1'" class="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:border-navy-900 focus:bg-white focus:outline-none" placeholder="Nom et prénoms">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-bold uppercase text-navy-900 mb-1">Téléphone</label>
+                        <input type="tel" id="gmailTelephone" class="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:border-navy-900 focus:bg-white focus:outline-none" placeholder="+228 ...">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-[11px] font-bold uppercase text-navy-900 mb-1">Choisir un mot de passe *</label>
+                    <input type="password" id="gmailNouveauMdp" class="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:border-navy-900 focus:bg-white focus:outline-none" placeholder="Minimum 6 caractères">
+                </div>
+
+                <!-- Acceptation obligatoire des Conditions d'Utilisation -->
+                <div class="p-3 rounded-xl bg-amber-50 border-2 border-amber-300 flex items-start gap-2.5">
+                    <input type="checkbox" id="cguGmailNouveauAccepte" class="mt-0.5 w-4 h-4 accent-navy-900 cursor-pointer shrink-0">
+                    <label for="cguGmailNouveauAccepte" class="text-xs text-navy-900 font-semibold leading-snug cursor-pointer" style="font-weight:600 !important;">
+                        <strong>J'ai lu et j'accepte obligatoirement les <button type="button" onclick="ouvrirModalCguConnexion()" class="underline font-extrabold text-orange-700 hover:text-orange-900 bg-transparent border-0 p-0 cursor-pointer">Conditions Générales d'Utilisation</button></strong> avant de créer mon compte. *
+                    </label>
+                </div>
+
+                <div class="flex justify-between items-center pt-2 gap-2">
+                    <button type="button" onclick="revenirEtape1Gmail()" class="text-xs font-semibold text-gray-500 hover:text-navy-900">← Retour</button>
+                    <button type="button" id="btnGmailCreerCompte" onclick="creerCompteDepuisModalGmail()" class="px-5 py-2.5 rounded-xl text-xs font-extrabold bg-gradient-to-r from-gold-500 to-gold-600 text-navy-950 hover:from-gold-600 hover:to-gold-700 shadow-sm">Ouvrir mon compte gratuit →</button>
+                </div>
+                <div class="text-center pt-1">
+                    <a id="lienInscriptionCompleteEmail" href="inscription.html" class="text-[11px] text-navy-700 font-bold underline hover:text-gold-600">Ou passer par le formulaire d'inscription complet →</a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modale lecture des Conditions Générales d'Utilisation -->
+    <div id="modalCguConnexion" class="hidden fixed inset-0 z-[120] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4" onclick="if(event.target===this) fermerModalCguConnexion();">
+        <div class="bg-white rounded-3xl shadow-2xl max-w-lg w-full p-6 sm:p-7 border border-gray-200 relative max-h-[90vh] overflow-y-auto">
+            <button type="button" onclick="fermerModalCguConnexion()" class="absolute top-4 right-4 text-gray-500 hover:text-gray-800 text-2xl leading-none p-1">&times;</button>
+            <div class="mb-4">
+                <span class="text-[11px] font-extrabold uppercase tracking-wider text-orange-600">Cadre légal &amp; Engagement</span>
+                <h3 class="text-xl font-extrabold font-serif text-navy-900 mt-0.5">Conditions Générales d'Utilisation</h3>
+            </div>
+            <div class="space-y-3 text-xs sm:text-sm text-gray-700 leading-relaxed bg-slate-50 border border-slate-200 rounded-2xl p-4">
+                <p><strong class="text-navy-900">Propriété et confidentialité des données scolaires :</strong> Chaque établissement reste seul propriétaire des données saisies (élèves, notes et bulletins). Les données d'une école ne sont jamais visibles par un autre établissement.</p>
+                <p><strong class="text-navy-900">1. Responsabilité de saisie :</strong> Les notes, moyennes et dossiers saisis par les enseignants et directeurs engagent leur responsabilité pédagogique et administrative.</p>
+                <p><strong class="text-navy-900">2. Sauvegarde &amp; Disponibilité :</strong> La plateforme assure un stockage chiffré dans le cloud avec synchronisation continue pour garantir la pérennité de vos archives scolaires.</p>
+                <p><strong class="text-navy-900">3. Respect du secret pédagogique :</strong> Les comptes utilisateurs sont personnels et ne doivent pas être partagés. Tout accès non autorisé est strictement interdit.</p>
+                <p><strong class="text-navy-900">4. Abonnements &amp; Évolution :</strong> Les abonnements d'établissement sont annuels et évolutifs uniquement vers une formule supérieure ou adaptée à vos besoins.</p>
+            </div>
+            <div class="flex flex-wrap justify-end gap-2 mt-5">
+                <button type="button" onclick="fermerModalCguConnexion()" class="px-4 py-2.5 rounded-xl text-xs font-bold text-gray-600 hover:bg-gray-100">Fermer</button>
+                <button type="button" onclick="accepterCguConnexionDepuisModal()" class="px-5 py-2.5 rounded-xl text-xs font-extrabold bg-navy-900 text-white hover:bg-navy-800 shadow-sm">✓ J'ai lu et j'accepte</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modale réinitialisation par code (utilisateurs d'établissement uniquement — interdite au compte Créateur) -->
+    <div id="modalResetMdp" class="hidden fixed inset-0 z-[130] bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4" onclick="if(event.target===this) fermerModalResetMdp();">
+        <div class="bg-white rounded-3xl shadow-2xl max-w-md w-full p-6 sm:p-7 border border-gray-200 relative max-h-[92vh] overflow-y-auto">
+            <button type="button" onclick="fermerModalResetMdp()" class="absolute top-4 right-4 text-gray-400 hover:text-gray-700 text-xl leading-none p-1">&times;</button>
+            <div class="mb-4">
+                <span class="text-[11px] font-extrabold uppercase tracking-wider text-gold-600">Restauration sécurisée par Gmail</span>
+                <h3 class="text-xl font-extrabold font-serif text-navy-900 mt-0.5">Mot de passe oublié</h3>
+                <p class="text-xs text-gray-500 mt-1" id="resetMdpEmailInfo">Identifiez d'abord votre compte et votre établissement avant la réinitialisation.</p>
+            </div>
+            <div id="resetMdpMsg" class="hidden mb-4 p-3 rounded-xl text-xs font-medium border"></div>
+
+            <!-- Étape 1 : Identification précise du compte (École, Fonction, Identifiant/Nom) -->
+            <form id="resetStepIdentification" onsubmit="event.preventDefault(); verifierCompteAvantOtp();" class="space-y-3.5">
+                <div>
+                    <label for="otpEcoleId" class="block text-xs font-bold uppercase tracking-wider text-navy-900 mb-1">Établissement scolaire *</label>
+                    <select id="otpEcoleId" required class="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-xl text-sm font-semibold focus:border-navy-900 focus:outline-none">
+                        <option value="">-- Choisissez votre établissement --</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="otpRole" class="block text-xs font-bold uppercase tracking-wider text-navy-900 mb-1">Fonction dans l'établissement *</label>
+                    <select id="otpRole" required class="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-xl text-sm font-semibold focus:border-navy-900 focus:outline-none">
+                        <option value="directeur">Directeur / Fondateur d'école</option>
+                        <option value="enseignant">Enseignant(e)</option>
+                        <option value="secretaire">Secrétaire</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="otpIdentifiant" class="block text-xs font-bold uppercase tracking-wider text-navy-900 mb-1">Identifiant ou Nom complet *</label>
+                    <input type="text" id="otpIdentifiant" required class="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:border-navy-900 focus:bg-white focus:outline-none" placeholder="Ex: paul.mensah ou Paul Mensah">
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="fermerModalResetMdp()" class="px-4 py-2.5 rounded-xl text-xs font-semibold text-gray-600 hover:bg-gray-100">Annuler</button>
+                    <button type="submit" id="btnVerifierCompteOtp" class="px-5 py-2.5 rounded-xl text-xs font-extrabold bg-navy-900 text-white hover:bg-navy-800 shadow-sm">Rechercher ce compte →</button>
+                </div>
+            </form>
+
+            <!-- Étape 2 : Confirmation du Gmail et envoi du code -->
+            <div id="resetStepEnvoiCode" class="hidden space-y-3.5">
+                <div id="otpResumeCompte" class="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900"></div>
+                <div id="otpAlerteAucunContact" class="hidden p-3.5 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-900 leading-relaxed"></div>
+
+                <div id="blocOtpEmail">
+                    <label for="otpInputEmail" class="block text-xs font-bold uppercase tracking-wider text-navy-900 mb-1">Confirmez votre adresse Gmail / E-mail *</label>
+                    <input type="email" id="otpInputEmail" class="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:border-navy-900 focus:bg-white focus:outline-none" placeholder="exemple@gmail.com" onkeydown="if(event.key==='Enter'){event.preventDefault(); envoyerCodeOtpRecuperation();}">
+                    <p class="text-[11px] text-gray-500 mt-1" id="otpHintEmail"></p>
+                </div>
+
+                <div class="flex justify-between items-center pt-2 gap-2">
+                    <button type="button" onclick="revenirEtapeIdentificationOtp()" class="text-xs font-semibold text-gray-500 hover:text-navy-900">← Changer de compte</button>
+                    <button type="button" id="btnEnvoyerCodeOtp" onclick="envoyerCodeOtpRecuperation()" class="px-5 py-2.5 rounded-xl text-xs font-extrabold bg-navy-900 text-white hover:bg-navy-800 shadow-sm">📧 Envoyer l'e-mail de réinitialisation →</button>
+                </div>
+            </div>
+
+            <!-- Étape 3 : Lien reçu par e-mail OU saisie du code + nouveau mot de passe -->
+            <form id="resetStepVerifierCode" onsubmit="event.preventDefault(); validerCodeOtpEtNouveauMdp();" class="hidden space-y-3.5">
+                <div id="blocSaisieCodeOtp">
+                    <div class="mb-3 p-3 rounded-xl bg-blue-50 border border-blue-200 text-[11.5px] text-blue-900 leading-relaxed">
+                        <b>Comment procéder :</b><br>
+                        1. Ouvrez votre boîte Gmail (pensez aux <i>Spams</i>) et <b>cliquez sur le lien</b> dans l'e-mail reçu pour changer votre mot de passe directement.<br>
+                        2. Ou si votre e-mail affiche un <b>code à 6 chiffres</b>, saisissez-le ci-dessous.
+                    </div>
+                    <label for="resetCodeOtp" class="block text-xs font-bold uppercase tracking-wider text-navy-900 mb-1">Code à 6 chiffres (si présent dans l'e-mail)</label>
+                    <input type="text" id="resetCodeOtp" inputmode="numeric" autocomplete="one-time-code" class="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-base tracking-widest text-center font-mono focus:border-navy-900 focus:bg-white focus:outline-none" placeholder="Ex: 123456">
+                </div>
+                <div>
+                    <label for="resetNouveauMdp1" class="block text-xs font-bold uppercase tracking-wider text-navy-900 mb-1">Nouveau mot de passe *</label>
+                    <input type="password" id="resetNouveauMdp1" required minlength="8" autocomplete="new-password" class="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:border-navy-900 focus:bg-white focus:outline-none" placeholder="Minimum 8 caractères">
+                </div>
+                <div>
+                    <label for="resetNouveauMdp2" class="block text-xs font-bold uppercase tracking-wider text-navy-900 mb-1">Confirmer le mot de passe *</label>
+                    <input type="password" id="resetNouveauMdp2" required minlength="8" autocomplete="new-password" class="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:border-navy-900 focus:bg-white focus:outline-none" placeholder="Retapez le mot de passe">
+                </div>
+                <div class="flex justify-between items-center pt-2 gap-2">
+                    <button type="button" id="btnRetourStepOtp" onclick="revenirEtape1Otp()" class="text-xs font-semibold text-gray-500 hover:text-navy-900">← Renvoyer / Changer</button>
+                    <button type="submit" id="btnValiderResetMdp" class="px-5 py-2.5 rounded-xl text-xs font-extrabold bg-gradient-to-r from-gold-500 to-gold-600 text-navy-950 hover:from-gold-600 hover:to-gold-700 shadow-sm">Valider &amp; Changer →</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Scripts applicatifs -->
+    <script src="js/constantes.js?v=20261201"></script>
+    <script src="js/supabaseClient.js?v=20261201"></script>
+    <script src="js/auth.js?v=20261201"></script>
+    <script src="js/db.js?v=20261201"></script>
+    <script src="js/abonnements.js?v=20261201"></script>
+    <script src="js/layout.js?v=20261201"></script>
+
+    <script>
+        // Toggle affichage mot de passe
+        function toggleVisibiliteMdp() {
+            const mdpInput = document.getElementById('motDePasse');
+            const icone = document.getElementById('iconeToggleMdp');
+            const texte = document.getElementById('texteToggleMdp');
+            if (!mdpInput) return;
+            
+            if (mdpInput.type === 'password') {
+                mdpInput.type = 'text';
+                icone.classList.replace('fa-eye', 'fa-eye-slash');
+                texte.textContent = 'Masquer';
+            } else {
+                mdpInput.type = 'password';
+                icone.classList.replace('fa-eye-slash', 'fa-eye');
+                texte.textContent = 'Afficher';
+            }
+        }
+
+        // Menu Mobile Toggle
+        function toggleMenu() {
+            const menu = document.getElementById('mobileMenu');
+            const icon = document.getElementById('menuIcon');
+            if (menu) menu.classList.toggle('hidden');
+            if (icon) {
+                icon.classList.toggle('fa-bars');
+                icon.classList.toggle('fa-times');
+            }
+        }
+        window.addEventListener('resize', () => {
+            if (window.innerWidth >= 768) {
+                const menu = document.getElementById('mobileMenu');
+                const icon = document.getElementById('menuIcon');
+                if (menu) menu.classList.add('hidden');
+                if (icon) icon.classList.replace('fa-times', 'fa-bars');
+            }
+        });
+
+        // Chargement fiable et instantané de la liste des écoles existantes
+        async function chargerListeEcoles() {
+            const select = document.getElementById('selectEcole');
+            if (!select) return;
+
+            function peuplerSelect(ecoles) {
+                if (!Array.isArray(ecoles) || ecoles.length === 0) return;
+                const valeurAvant = select.value;
+                const activeId = (typeof localStorage !== 'undefined' ? localStorage.getItem('SAH_ECOLE_ACTIVE_ID') : '') || '';
+                
+                // Option libre par défaut (aucune école pré-imposée)
+                select.innerHTML = '<option value="">-- Choisissez votre établissement scolaire --</option>';
+                
+                const ecolesUniques = new Map();
+                ecoles.forEach(ec => {
+                    if (ec && ec.id && !ecolesUniques.has(String(ec.id))) {
+                        const n = (ec.nom || '').toUpperCase().trim();
+                        if (!n.includes('RÉFÉRENCE') && !n.includes('REFERENCE') && !n.includes('SUPPRIMER') && !n.startsWith('DEMO') && ec.id !== '00000000-0000-0000-0000-000000000001' && ec.id !== 'ecole-la-reference-lome') {
+                            ecolesUniques.set(String(ec.id), ec);
+                        }
+                    }
+                });
+
+                ecolesUniques.forEach(ec => {
+                    const opt = document.createElement('option');
+                    opt.value = ec.id;
+                    const nomPropre = (typeof extraireNomEcole === 'function') 
+                        ? extraireNomEcole(ec, 'ÉTABLISSEMENT SCOLAIRE') 
+                        : (ec.nom && ec.nom !== 'undefined' ? ec.nom : 'ÉTABLISSEMENT SCOLAIRE');
+                    opt.textContent = '🏫 ' + nomPropre + (ec.lieu ? ` — ${ec.lieu}` : '');
+                    select.appendChild(opt);
+                });
+
+                // Ne pas imposer d'école par défaut : laisser l'utilisateur choisir librement dans la liste
+                if (valeurAvant && Array.from(select.options).some(o => o.value === valeurAvant)) {
+                    select.value = valeurAvant;
+                } else {
+                    select.value = "";
+                }
+            }
+
+            // 1. Peuplement immédiat depuis le cache local pour éviter tout délai d'affichage
+            try {
+                const cacheRaw = typeof localStorage !== 'undefined' ? localStorage.getItem('SAH_ECOLES_CACHE') : null;
+                if (cacheRaw) {
+                    const cache = JSON.parse(cacheRaw);
+                    if (Array.isArray(cache) && cache.length > 0) {
+                        peuplerSelect(cache);
+                    }
+                }
+                const store = typeof getLocalStore === 'function' ? getLocalStore() : null;
+                if (store && Array.isArray(store.ecoles) && store.ecoles.length > 0 && select.options.length <= 1) {
+                    peuplerSelect(store.ecoles);
+                }
+            } catch (_) {}
+
+            // 2. Requête en direct vers Supabase pour charger toutes les écoles existantes de la plateforme
+            try {
+                if (typeof listerEcoles === 'function') {
+                    const ecolesDb = await listerEcoles();
+                    if (Array.isArray(ecolesDb) && ecolesDb.length > 0) {
+                        peuplerSelect(ecolesDb);
+                    }
+                }
+            } catch (e) {
+                console.warn("Notice chargement écoles:", e);
+            }
+        }
+
+        function estIdentifiantCreateur(val) {
+            const v = String(val || '').trim().toLowerCase();
+            return v === 'honoreagbodo@gmail.com' || v === 'honore';
+        }
+
+        function actualiserEtatCreateurConnexion() {
+            const val = document.getElementById('email')?.value || '';
+            const aide = document.getElementById('aideSelectionEcole');
+            const selectEcole = document.getElementById('selectEcole');
+            const btnMdpOublie = document.getElementById('btnMdpOublieMain');
+            if (estIdentifiantCreateur(val)) {
+                if (selectEcole) {
+                    selectEcole.classList.remove('border-red-500', 'ring-2', 'ring-red-400');
+                }
+                if (btnMdpOublie) {
+                    btnMdpOublie.classList.add('hidden');
+                }
+                if (aide) {
+                    aide.innerHTML = '<span class="text-emerald-700 font-bold">👑 Accès Créateur reconnu : aucune école requise (accès direct à la vue globale sur tout).</span>';
+                }
+            } else {
+                if (btnMdpOublie) {
+                    btnMdpOublie.classList.remove('hidden');
+                }
+                if (aide) {
+                    aide.textContent = "Sélectionnez librement l'établissement auquel vous êtes rattaché (ou utilisez votre e-mail / Gmail ci-dessous).";
+                }
+            }
+        }
+
+        const MSG_BLOCAGE_RESET_CREATEUR = "Sécurité maximale : le mot de passe du compte Créateur ne peut jamais être modifié ou réinitialisé depuis le site public. Gérez votre accès uniquement depuis votre console Supabase.";
+
+        let OTP_CIBLE = '';
+        let OTP_COMPTE_IDENTIFIE = null;
+        let RECOVERY_USER_SESSION = null;
+
+        function revenirEtapeIdentificationOtp() {
+            RECOVERY_USER_SESSION = null;
+            OTP_COMPTE_IDENTIFIE = null;
+            document.getElementById('resetMdpMsg')?.classList.add('hidden');
+            document.getElementById('resetStepIdentification')?.classList.remove('hidden');
+            document.getElementById('resetStepEnvoiCode')?.classList.add('hidden');
+            document.getElementById('resetStepVerifierCode')?.classList.add('hidden');
+        }
+
+        function revenirEtape1Otp() {
+            if (!OTP_COMPTE_IDENTIFIE) {
+                revenirEtapeIdentificationOtp();
+                return;
+            }
+            RECOVERY_USER_SESSION = null;
+            document.getElementById('resetMdpMsg')?.classList.add('hidden');
+            document.getElementById('resetStepIdentification')?.classList.add('hidden');
+            document.getElementById('resetStepEnvoiCode')?.classList.remove('hidden');
+            document.getElementById('resetStepVerifierCode')?.classList.add('hidden');
+            document.getElementById('blocSaisieCodeOtp')?.classList.remove('hidden');
+            const codeEl = document.getElementById('resetCodeOtp');
+            if (codeEl) codeEl.required = false;
+        }
+
+        function ouvrirModalRecuperationOtp(preSaisie = '') {
+            const val = String(preSaisie || '').trim();
+            if (estIdentifiantCreateur(val)) {
+                afficherAlerte(MSG_BLOCAGE_RESET_CREATEUR, 'erreur');
+                return;
+            }
+            const modal = document.getElementById('modalResetMdp');
+            if (!modal) return;
+            revenirEtapeIdentificationOtp();
+
+            const selEcoleModal = document.getElementById('otpEcoleId');
+            const ecoleActuelle = document.getElementById('selectEcole')?.value.trim() || '';
+            remplirSelectEcolesModal(selEcoleModal, ecoleActuelle);
+
+            const identInput = document.getElementById('otpIdentifiant');
+            if (identInput) identInput.value = val;
+
+            const info = document.getElementById('resetMdpEmailInfo');
+            if (info) {
+                info.textContent = "Renseignez d'abord l'établissement, votre fonction et votre identifiant avant l'envoi de l'e-mail.";
+            }
+
+            modal.classList.remove('hidden');
+            setTimeout(() => {
+                if (!selEcoleModal?.value) selEcoleModal?.focus();
+                else identInput?.focus();
+            }, 80);
+        }
+
+        async function verifierCompteAvantOtp() {
+            document.getElementById('resetMdpMsg')?.classList.add('hidden');
+            const ecoleId = document.getElementById('otpEcoleId')?.value.trim() || '';
+            const role = document.getElementById('otpRole')?.value.trim() || '';
+            const identifiant = document.getElementById('otpIdentifiant')?.value.trim() || '';
+
+            if (!ecoleId) {
+                afficherMsgResetMdp('Veuillez choisir votre établissement scolaire.');
+                document.getElementById('otpEcoleId')?.focus();
+                return;
+            }
+            if (!role || role === 'super_admin') {
+                afficherMsgResetMdp('Veuillez sélectionner une fonction d\'établissement valide.');
+                return;
+            }
+            if (!identifiant) {
+                afficherMsgResetMdp('Veuillez indiquer votre identifiant ou nom complet.');
+                document.getElementById('otpIdentifiant')?.focus();
+                return;
+            }
+            if (estIdentifiantCreateur(identifiant)) {
+                afficherMsgResetMdp(MSG_BLOCAGE_RESET_CREATEUR);
+                return;
+            }
+
+            const btn = document.getElementById('btnVerifierCompteOtp');
+            if (btn) { btn.disabled = true; btn.textContent = 'Recherche...'; }
+
+            try {
+                let trouve = null;
+
+                if (typeof supabaseClient !== 'undefined' && typeof supabaseClient.rpc === 'function') {
+                    const { data: rpcRes, error: rpcErr } = await supabaseClient.rpc('verifier_compte_pour_recuperation', {
+                        p_ecole_id: ecoleId,
+                        p_role: role,
+                        p_identifiant: identifiant
+                    });
+                    if (!rpcErr && rpcRes) {
+                        const row = Array.isArray(rpcRes) ? rpcRes[0] : rpcRes;
+                        if (row && row.trouve) {
+                            trouve = row;
+                        } else if (row && row.trouve === false) {
+                            throw new Error("Aucun compte ne correspond à cet établissement, cette fonction et cet identifiant.");
+                        }
+                    }
+                }
+
+                // Fallback si le RPC n'est pas encore déployé sur Supabase
+                if (!trouve && typeof rechercherCompteParEmail === 'function' && identifiant.includes('@')) {
+                    const rech = await rechercherCompteParEmail(identifiant.toLowerCase());
+                    if (rech?.existe && rech.profil) {
+                        if (rech.profil.role === 'super_admin' || estIdentifiantCreateur(rech.profil.email || rech.profil.identifiant)) {
+                            throw new Error(MSG_BLOCAGE_RESET_CREATEUR);
+                        }
+                        if (rech.profil.ecole_id && String(rech.profil.ecole_id) !== String(ecoleId)) {
+                            throw new Error("Aucun compte ne correspond à cet établissement, cette fonction et cet identifiant.");
+                        }
+                        if (rech.profil.role && String(rech.profil.role).toLowerCase() !== role.toLowerCase()) {
+                            throw new Error("Aucun compte ne correspond à cet établissement, cette fonction et cet identifiant.");
+                        }
+                        const ecOpt = document.getElementById('otpEcoleId')?.selectedOptions?.[0]?.textContent || '';
+                        const em = String(rech.profil.email || '').toLowerCase();
+                        const emValide = em.includes('@') && !em.endsWith('@sah-ecole.local');
+                        const telBrutFb = String(rech.profil.telephone || '').replace(/[^0-9+]/g, '');
+                        trouve = {
+                            trouve: true,
+                            nom_ecole: ecOpt,
+                            nom_complet: rech.profil.nom_complet || identifiant,
+                            role: rech.profil.role || role,
+                            a_email: emValide,
+                            email_masque: emValide ? (em.split('@')[0].slice(0, 2) + '***@' + em.split('@')[1]) : '',
+                            a_telephone: telBrutFb.length >= 6,
+                            tel_masque: telBrutFb.length >= 4 ? ('•••• ' + telBrutFb.slice(-4)) : '',
+                            _modeFallback: true
+                        };
+                    }
+                }
+
+                if (!trouve || !trouve.trouve) {
+                    throw new Error("Compte introuvable pour cet établissement, cette fonction et cet identifiant.");
+                }
+
+                OTP_COMPTE_IDENTIFIE = {
+                    ecole_id: ecoleId,
+                    role,
+                    identifiant,
+                    ...trouve
+                };
+
+                const libRole = {
+                    directeur: 'Directeur',
+                    enseignant: 'Enseignant',
+                    secretaire: 'Secrétaire'
+                }[role] || role;
+
+                const resumeEl = document.getElementById('otpResumeCompte');
+                if (resumeEl) {
+                    resumeEl.innerHTML = `
+                        <div class="font-bold text-sm text-emerald-950">✅ Compte trouvé : ${escHtmlConn(trouve.nom_complet || identifiant)}</div>
+                        <div class="text-emerald-800 mt-0.5">${escHtmlConn(libRole)} · ${escHtmlConn(trouve.nom_ecole || 'Établissement')}</div>
+                    `;
+                }
+
+                const alerteAucunEl = document.getElementById('otpAlerteAucunContact');
+                const blocOtpEmailEl = document.getElementById('blocOtpEmail');
+                const btnEnvoyerOtpEl = document.getElementById('btnEnvoyerCodeOtp');
+                if (alerteAucunEl) {
+                    if (!trouve.a_email) {
+                        alerteAucunEl.innerHTML = `
+                            <b>⚠️ Aucune adresse Gmail / e-mail réelle n'est enregistrée sur ce compte.</b><br>
+                            Contactez le <b>Directeur</b> de votre établissement pour qu'il ajoute votre Gmail dans <i>Administration → Comptes</i> ou vous génère un nouvel accès avec votre Gmail.
+                        `;
+                        alerteAucunEl.classList.remove('hidden');
+                        blocOtpEmailEl?.classList.add('hidden');
+                        btnEnvoyerOtpEl?.classList.add('hidden');
+                    } else {
+                        alerteAucunEl.classList.add('hidden');
+                        blocOtpEmailEl?.classList.remove('hidden');
+                        btnEnvoyerOtpEl?.classList.remove('hidden');
+                    }
+                }
+
+                const hintEm = document.getElementById('otpHintEmail');
+                if (hintEm) {
+                    hintEm.textContent = trouve.a_email && trouve.email_masque
+                        ? `Adresse enregistrée : ${trouve.email_masque}`
+                        : "Aucune adresse Gmail n'est enregistrée sur ce compte.";
+                }
+
+                document.getElementById('resetStepIdentification')?.classList.add('hidden');
+                document.getElementById('resetStepEnvoiCode')?.classList.remove('hidden');
+
+                const inpEm = document.getElementById('otpInputEmail');
+                if (inpEm) inpEm.value = (identifiant.includes('@') && !identifiant.toLowerCase().endsWith('@sah-ecole.local')) ? identifiant.toLowerCase() : '';
+            } catch (err) {
+                afficherMsgResetMdp(err?.message || "Impossible d'identifier ce compte.");
+            } finally {
+                if (btn) { btn.disabled = false; btn.textContent = 'Rechercher ce compte →'; }
+            }
+        }
+
+        function demanderReinitialisationMdp() {
+            const saisie = (document.getElementById('email')?.value || '').trim();
+            if (estIdentifiantCreateur(saisie)) {
+                afficherAlerte(MSG_BLOCAGE_RESET_CREATEUR, 'erreur');
+                return;
+            }
+            ouvrirModalRecuperationOtp(saisie);
+        }
+
+        function demanderReinitialisationMdpModal() {
+            const saisie = (GMAIL_EMAIL_ACTUEL || document.getElementById('gmailInputEmail')?.value || '').trim();
+            if (estIdentifiantCreateur(saisie)) {
+                afficherMsgModalGmail(MSG_BLOCAGE_RESET_CREATEUR);
+                return;
+            }
+            fermerModalGmail();
+            ouvrirModalRecuperationOtp(saisie);
+        }
+
+        function ouvrirModalResetMdp(session = null) {
+            const emailUser = String(session?.user?.email || '').toLowerCase();
+            if (estIdentifiantCreateur(emailUser)) {
+                try { supabaseClient?.auth?.signOut?.(); } catch (_) {}
+                afficherAlerte(MSG_BLOCAGE_RESET_CREATEUR, 'erreur');
+                return;
+            }
+            RECOVERY_USER_SESSION = session || RECOVERY_USER_SESSION;
+            const modal = document.getElementById('modalResetMdp');
+            if (!modal) return;
+            const info = document.getElementById('resetMdpEmailInfo');
+            if (info) {
+                info.textContent = emailUser
+                    ? `Compte concerné : ${emailUser}. Choisissez votre nouveau mot de passe (minimum 8 caractères).`
+                    : 'Saisissez votre nouveau mot de passe sécurisé (minimum 8 caractères).';
+            }
+            document.getElementById('resetMdpMsg')?.classList.add('hidden');
+            document.getElementById('resetStepIdentification')?.classList.add('hidden');
+            document.getElementById('resetStepEnvoiCode')?.classList.add('hidden');
+            document.getElementById('resetStepVerifierCode')?.classList.remove('hidden');
+            document.getElementById('blocSaisieCodeOtp')?.classList.add('hidden');
+            const codeEl = document.getElementById('resetCodeOtp');
+            if (codeEl) codeEl.required = false;
+            const m1 = document.getElementById('resetNouveauMdp1');
+            const m2 = document.getElementById('resetNouveauMdp2');
+            if (m1) m1.value = '';
+            if (m2) m2.value = '';
+            modal.classList.remove('hidden');
+            setTimeout(() => m1?.focus(), 80);
+        }
+
+        function fermerModalResetMdp() {
+            document.getElementById('modalResetMdp')?.classList.add('hidden');
+        }
+
+        function afficherMsgResetMdp(texte, type = 'erreur') {
+            const box = document.getElementById('resetMdpMsg');
+            if (!box) return;
+            box.classList.remove('hidden', 'bg-red-50', 'text-red-800', 'border-red-200', 'bg-green-50', 'text-green-800', 'border-green-200');
+            if (type === 'succes') box.classList.add('bg-green-50', 'text-green-800', 'border-green-200');
+            else box.classList.add('bg-red-50', 'text-red-800', 'border-red-200');
+            box.textContent = String(texte || '');
+            box.classList.remove('hidden');
+        }
+
+        async function envoyerCodeOtpRecuperation() {
+            document.getElementById('resetMdpMsg')?.classList.add('hidden');
+            if (!OTP_COMPTE_IDENTIFIE) {
+                revenirEtapeIdentificationOtp();
+                afficherMsgResetMdp("Identifiez d'abord le compte à restaurer.");
+                return;
+            }
+            const btn = document.getElementById('btnEnvoyerCodeOtp');
+            const email = (document.getElementById('otpInputEmail')?.value || '').trim().toLowerCase();
+            if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.endsWith('@sah-ecole.local')) {
+                afficherMsgResetMdp('Veuillez saisir une véritable adresse Gmail ou e-mail personnelle.');
+                return;
+            }
+            if (estIdentifiantCreateur(email)) {
+                afficherMsgResetMdp(MSG_BLOCAGE_RESET_CREATEUR);
+                return;
+            }
+            if (btn) { btn.disabled = true; btn.textContent = 'Vérification & envoi...'; }
+            try {
+                if (!OTP_COMPTE_IDENTIFIE._modeFallback && typeof supabaseClient.rpc === 'function') {
+                    const { data: matchOk, error: errMatch } = await supabaseClient.rpc('verifier_contact_recuperation', {
+                        p_ecole_id: OTP_COMPTE_IDENTIFIE.ecole_id,
+                        p_role: OTP_COMPTE_IDENTIFIE.role,
+                        p_identifiant: OTP_COMPTE_IDENTIFIE.identifiant,
+                        p_canal: 'email',
+                        p_contact: email
+                    });
+                    if (!errMatch && matchOk === false) {
+                        throw new Error("Cette adresse Gmail ne correspond pas à celle enregistrée pour ce compte.");
+                    }
+                }
+
+                const urlRetourReset = (typeof window !== 'undefined' && window.location)
+                    ? (window.location.origin + '/connexion.html?recovery=1')
+                    : undefined;
+
+                const { error } = await supabaseClient.auth.resetPasswordForEmail(email, {
+                    redirectTo: urlRetourReset
+                });
+                if (error) throw error;
+                OTP_CIBLE = email;
+                document.getElementById('resetStepEnvoiCode')?.classList.add('hidden');
+                document.getElementById('resetStepVerifierCode')?.classList.remove('hidden');
+                document.getElementById('blocSaisieCodeOtp')?.classList.remove('hidden');
+                const codeEl = document.getElementById('resetCodeOtp');
+                if (codeEl) { codeEl.required = false; codeEl.value = ''; }
+                afficherMsgResetMdp(`E-mail de réinitialisation envoyé à ${email} ! Cliquez sur le lien reçu dans votre Gmail (ou saisissez le code à 6 chiffres s'il figure dans l'e-mail).`, 'succes');
+            } catch (err) {
+                const m = String(err?.message || '');
+                if (m.toLowerCase().includes('rate limit') || m.toLowerCase().includes('security purposes')) {
+                    afficherMsgResetMdp("Un e-mail vient déjà d'être envoyé récemment. Patientez quelques secondes avant de réessayer et vérifiez votre boîte Gmail (y compris les Spams).");
+                } else if (m.toLowerCase().includes('signups not allowed')) {
+                    afficherMsgResetMdp("Ce compte n'est pas encore activé pour la réinitialisation par e-mail. Contactez le directeur de votre établissement.");
+                } else {
+                    afficherMsgResetMdp(m || "Impossible d'envoyer l'e-mail de réinitialisation sur cette adresse Gmail.");
+                }
+            } finally {
+                if (btn) { btn.disabled = false; btn.textContent = "📧 Envoyer l'e-mail de réinitialisation →"; }
+            }
+        }
+
+        async function validerCodeOtpEtNouveauMdp() {
+            const m1 = (document.getElementById('resetNouveauMdp1')?.value || '').trim();
+            const m2 = (document.getElementById('resetNouveauMdp2')?.value || '').trim();
+            const code = (document.getElementById('resetCodeOtp')?.value || '').replace(/\s+/g, '');
+            const besoinCode = !document.getElementById('blocSaisieCodeOtp')?.classList.contains('hidden');
+
+            if (besoinCode && code.length < 4) {
+                afficherMsgResetMdp('Si votre e-mail contient un lien sans code à 6 chiffres, cliquez directement sur le lien dans votre Gmail pour ouvrir automatiquement cette fenêtre et changer votre mot de passe.');
+                document.getElementById('resetCodeOtp')?.focus();
+                return;
+            }
+            if (m1.length < 8) {
+                afficherMsgResetMdp('Le nouveau mot de passe doit contenir au moins 8 caractères.');
+                return;
+            }
+            if (m1 !== m2) {
+                afficherMsgResetMdp('Les deux mots de passe saisis ne correspondent pas.');
+                return;
+            }
+
+            const btn = document.getElementById('btnValiderResetMdp');
+            if (btn) {
+                btn.disabled = true;
+                btn.textContent = 'Enregistrement...';
+            }
+
+            try {
+                let userRec = RECOVERY_USER_SESSION?.user || null;
+
+                if (besoinCode) {
+                    if (!OTP_CIBLE) throw new Error('Adresse Gmail cible manquante. Recommencez la demande.');
+                    if (estIdentifiantCreateur(OTP_CIBLE)) throw new Error(MSG_BLOCAGE_RESET_CREATEUR);
+
+                    let verif = await supabaseClient.auth.verifyOtp({ email: OTP_CIBLE, token: code, type: 'recovery' });
+                    if (verif.error) {
+                        verif = await supabaseClient.auth.verifyOtp({ email: OTP_CIBLE, token: code, type: 'email' });
+                    }
+                    if (verif.error) {
+                        verif = await supabaseClient.auth.verifyOtp({ email: OTP_CIBLE, token: code, type: 'magiclink' });
+                    }
+                    if (verif.error) throw new Error('Code invalide ou expiré. Vérifiez le code ou cliquez directement sur le lien reçu sur votre Gmail.');
+                    userRec = verif.data?.user || userRec;
+                }
+
+                const emailVerifie = String(userRec?.email || OTP_CIBLE || '').toLowerCase();
+                if (estIdentifiantCreateur(emailVerifie)) {
+                    try { await supabaseClient.auth.signOut(); } catch (_) {}
+                    throw new Error(MSG_BLOCAGE_RESET_CREATEUR);
+                }
+
+                const { data, error } = await supabaseClient.auth.updateUser({ password: m1 });
+                if (error) throw error;
+                userRec = data?.user || userRec;
+                const emailUser = String(userRec?.email || emailVerifie || '').toLowerCase();
+
+                if (typeof hacherMotDePasse === 'function') {
+                    const hashMdp = await hacherMotDePasse(m1);
+                    if (userRec?.id && hashMdp) {
+                        try {
+                            await supabaseClient.from('profiles').update({ mot_de_passe: hashMdp }).eq('id', userRec.id);
+                        } catch (_) {}
+                        try {
+                            if (typeof getLocalStore === 'function' && typeof saveLocalStore === 'function') {
+                                const store = getLocalStore();
+                                if (Array.isArray(store?.profiles)) {
+                                    const p = store.profiles.find(x => x.id === userRec.id || (emailUser && String(x.email || '').toLowerCase() === emailUser));
+                                    if (p) {
+                                        p.mot_de_passe = hashMdp;
+                                        saveLocalStore(store);
+                                    }
+                                }
+                            }
+                        } catch (_) {}
+                    }
+                }
+
+                try { await supabaseClient.auth.signOut(); } catch (_) {}
+                if (emailUser) {
+                    const emailInput = document.getElementById('email');
+                    if (emailInput) {
+                        emailInput.value = emailUser;
+                        actualiserEtatCreateurConnexion();
+                    }
+                }
+                try { history.replaceState(null, '', window.location.pathname + window.location.search); } catch (_) {}
+                afficherMsgResetMdp('✅ Code vérifié et nouveau mot de passe enregistré ! Vous pouvez maintenant vous connecter.', 'succes');
+                afficherAlerte('Votre nouveau mot de passe est actif. Sélectionnez votre école et connectez-vous.', 'succes');
+                setTimeout(() => {
+                    fermerModalResetMdp();
+                    document.getElementById('motDePasse')?.focus();
+                }, 1000);
+            } catch (err) {
+                afficherMsgResetMdp(err?.message || 'Impossible de vérifier le code ou de modifier le mot de passe.');
+            } finally {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.textContent = 'Vérifier & Changer →';
+                }
+            }
+        }
+
+        // Exécution de la connexion
+        async function executerConnexion() {
+            const selectEcole = document.getElementById('selectEcole');
+            let ecoleId = selectEcole ? selectEcole.value.trim() : '';
+            const identifiant = document.getElementById('email').value.trim();
+            const mdp = document.getElementById('motDePasse').value.trim();
+            const msg = document.getElementById('msgAlerte');
+            const btn = document.getElementById('btnSubmit');
+
+            if (msg) msg.classList.add('hidden');
+            if (selectEcole) {
+                selectEcole.classList.remove('border-red-500', 'ring-2', 'ring-red-400');
+            }
+
+            if (!identifiant || !mdp) {
+                afficherAlerte('Veuillez renseigner votre identifiant/e-mail et votre mot de passe.', 'erreur');
+                return;
+            }
+
+            const identMin = identifiant.toLowerCase();
+
+            const estCreateur = estIdentifiantCreateur(identMin);
+
+            // Pour le créateur (super_admin) : aucune école obligatoire et aucune école attribuée automatiquement
+            if (estCreateur) {
+                if (ecoleId === 'toutes' || ecoleId === 'super_admin_direct') {
+                    ecoleId = '';
+                }
+            } else if (!ecoleId || ecoleId === '' || ecoleId === 'toutes' || ecoleId === 'super_admin_direct') {
+                // Si un collaborateur n'a pas encore choisi d'école dans la liste
+                if (identMin.includes('@') && typeof rechercherCompteParEmail === 'function') {
+                    btn.disabled = true;
+                    btn.innerHTML = '<i class="fas fa-circle-notch fa-spin"></i> Vérification des accès...';
+                    const recherche = await rechercherCompteParEmail(identMin);
+                    btn.disabled = false;
+                    btn.innerHTML = '<i class="fas fa-sign-in-alt"></i> <span>Se connecter à mon espace</span>';
+
+                    if (!recherche.existe) {
+                        afficherAlerte("Nom d'utilisateur ou mot de passe incorrect.", 'erreur');
+                        return;
+                    }
+                    if (recherche.profil?.ecole_id) {
+                        ecoleId = recherche.profil.ecole_id;
+                    }
+                }
+
+                if (!ecoleId || ecoleId === '') {
+                    afficherAlerte('⚠️ Veuillez choisir votre établissement scolaire dans la liste (ou cliquez sur Google / Gmail pour créer un nouveau compte).', 'erreur');
+                    if (selectEcole) {
+                        selectEcole.focus();
+                        selectEcole.classList.add('border-red-500', 'ring-2', 'ring-red-400');
+                        selectEcole.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    }
+                    return;
+                }
+            }
+
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-circle-notch fa-spin"></i> Vérification des accès...';
+
+            try {
+                const profil = await seConnecter(identifiant, mdp, ecoleId);
+
+                if (!profil) {
+                    throw new Error("Impossible de charger votre profil utilisateur.");
+                }
+
+                window.location.href = 'index.html?vue=dashboard';
+
+            } catch (e) {
+                console.error("Erreur de connexion :", e);
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fas fa-sign-in-alt"></i> <span>Se connecter à mon espace</span>';
+                afficherAlerte(e.message || "Nom d'utilisateur ou mot de passe incorrect.", 'erreur');
+            }
+        }
+
+        function escHtmlConn(v) {
+            return typeof escapeHtml === 'function'
+                ? escapeHtml(v)
+                : String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+        }
+        function escJsConn(v) {
+            return typeof escapeJsStr === 'function'
+                ? escapeJsStr(v)
+                : String(v ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '\\"').replace(/\n/g, '\\n').replace(/\r/g, '\\r').replace(/</g, '\\x3C');
+        }
+
+        function afficherAlerteEmailNonAssocie(email, mdp, ecoleId) {
+            const msg = document.getElementById('msgAlerte');
+            if (!msg) return;
+            msg.classList.remove('hidden', 'bg-red-50', 'text-red-700', 'border-red-200', 'bg-green-50', 'text-green-700', 'border-green-200', 'bg-amber-50', 'text-amber-900', 'border-amber-200');
+            msg.classList.add('bg-amber-50', 'text-amber-900', 'border-amber-200');
+            window._SAH_PENDING_MDP = mdp || '';
+            const emailSafe = escJsConn(email);
+            const ecoleSafe = escJsConn(ecoleId || '');
+            msg.innerHTML = `
+                <div class="space-y-2">
+                    <div><i class="fas fa-info-circle text-amber-600 mr-1.5"></i> Aucun compte n'est encore associé à <b>${escHtmlConn(email)}</b>.</div>
+                    <div class="flex flex-wrap gap-2">
+                        <button type="button" onclick="ouvrirCreationCompteEmail('${emailSafe}', window._SAH_PENDING_MDP || '', '${ecoleSafe}')" class="px-3 py-1.5 bg-navy-900 text-white rounded-lg text-xs font-bold hover:bg-navy-800 transition">
+                            🆕 Ouvrir un compte avec cet e-mail
+                        </button>
+                        <a href="inscription.html?email=${encodeURIComponent(email)}" class="px-3 py-1.5 bg-white border border-amber-300 text-navy-900 rounded-lg text-xs font-semibold hover:bg-amber-100 transition no-underline">
+                            Inscription complète →
+                        </a>
+                    </div>
+                </div>
+            `;
+            msg.classList.remove('hidden');
+        }
+
+        function afficherAlerte(texte, type) {
+            const msg = document.getElementById('msgAlerte');
+            if (!msg) return;
+            msg.classList.remove('hidden', 'bg-red-50', 'text-red-700', 'text-red-800', 'border-red-200', 'bg-green-50', 'text-green-700', 'text-green-800', 'border-green-200', 'bg-amber-50', 'text-amber-900', 'border-amber-200');
+            
+            if (type === 'succes') {
+                msg.classList.add('bg-green-50', 'text-green-800', 'border-green-200');
+                msg.innerHTML = `<i class="fas fa-check-circle text-green-600 mr-1.5"></i> ${escHtmlConn(texte)}`;
+            } else {
+                msg.classList.add('bg-red-50', 'text-red-800', 'border-red-200');
+                msg.innerHTML = `<i class="fas fa-exclamation-circle text-red-600 mr-1.5"></i> ${escHtmlConn(texte)}`;
+            }
+            msg.classList.remove('hidden');
+        }
+
+        // ─── CONNEXION / OUVERTURE DE COMPTE GOOGLE & GMAIL ───
+        let GMAIL_EMAIL_ACTUEL = '';
+        let GMAIL_PROFIL_TROUVE = null;
+        let GMAIL_MODE_CREATION = 'nouvelle_ecole';
+
+        function remplirSelectEcolesModal(selectEl, ecoleDefautId = '') {
+            if (!selectEl) return;
+            const mainSelect = document.getElementById('selectEcole');
+            selectEl.innerHTML = '<option value="">-- Choisissez un établissement --</option>';
+            if (mainSelect) {
+                Array.from(mainSelect.options).forEach(opt => {
+                    if (opt.value) {
+                        const clone = opt.cloneNode(true);
+                        selectEl.appendChild(clone);
+                    }
+                });
+            }
+            if (ecoleDefautId && Array.from(selectEl.options).some(o => o.value === ecoleDefautId)) {
+                selectEl.value = ecoleDefautId;
+            }
+        }
+
+        function afficherMsgModalGmail(texte, type = 'erreur') {
+            const box = document.getElementById('gmailModalMsg');
+            if (!box) return;
+            box.classList.remove('hidden', 'bg-red-50', 'text-red-800', 'border-red-200', 'bg-green-50', 'text-green-800', 'border-green-200');
+            if (type === 'succes') {
+                box.classList.add('bg-green-50', 'text-green-800', 'border-green-200');
+            } else {
+                box.classList.add('bg-red-50', 'text-red-800', 'border-red-200');
+            }
+            box.textContent = String(texte || '');
+            box.classList.remove('hidden');
+        }
+
+        function revenirEtape1Gmail() {
+            document.getElementById('gmailModalMsg')?.classList.add('hidden');
+            document.getElementById('gmailStep1')?.classList.remove('hidden');
+            document.getElementById('gmailStepExistant')?.classList.add('hidden');
+            document.getElementById('gmailStepNouveau')?.classList.add('hidden');
+        }
+
+        function fermerModalGmail() {
+            document.getElementById('modalConnexionGmail')?.classList.add('hidden');
+        }
+
+        function basculerModeCreationGmail(mode) {
+            GMAIL_MODE_CREATION = mode;
+            const bNouvelle = document.getElementById('blocGmailNouvelleEcole');
+            const bRej = document.getElementById('blocGmailRejoindre');
+            const tabN = document.getElementById('tabGmailNouvelleEcole');
+            const tabR = document.getElementById('tabGmailRejoindre');
+            if (mode === 'nouvelle_ecole') {
+                bNouvelle?.classList.remove('hidden');
+                bRej?.classList.add('hidden');
+                tabN.className = 'py-2 px-2.5 rounded-xl text-xs font-bold border-2 border-navy-900 bg-navy-900 text-white';
+                tabR.className = 'py-2 px-2.5 rounded-xl text-xs font-bold border-2 border-gray-200 bg-white text-gray-700';
+            } else {
+                bNouvelle?.classList.add('hidden');
+                bRej?.classList.remove('hidden');
+                tabR.className = 'py-2 px-2.5 rounded-xl text-xs font-bold border-2 border-navy-900 bg-navy-900 text-white';
+                tabN.className = 'py-2 px-2.5 rounded-xl text-xs font-bold border-2 border-gray-200 bg-white text-gray-700';
+                onGmailRejRoleChange();
+                chargerClassesRejoindreGmail();
+            }
+        }
+
+        function synchroniserEmailNouveauModal() {
+            const val = (document.getElementById('gmailNouveauEmail')?.value || '').trim().toLowerCase();
+            GMAIL_EMAIL_ACTUEL = val;
+            const lien = document.getElementById('lienInscriptionCompleteEmail');
+            if (lien) lien.href = 'inscription.html' + (val ? '?email=' + encodeURIComponent(val) : '');
+            const prefix = val.includes('@') ? val.split('@')[0].replace(/[._-]+/g, ' ').trim() : '';
+            const nomInput = document.getElementById('gmailNomComplet');
+            if (nomInput && !nomInput.dataset.manuel && prefix) {
+                nomInput.value = prefix.replace(/\b\w/g, c => c.toUpperCase());
+            }
+        }
+
+        function onGmailRejRoleChange() {
+            const role = document.getElementById('gmailRejRole')?.value || 'enseignant';
+            const blocClasse = document.getElementById('blocGmailRejClasse');
+            const blocMat = document.getElementById('blocGmailRejMatiere');
+            if (role === 'enseignant') {
+                blocClasse?.classList.remove('hidden');
+                onGmailRejClasseChange();
+            } else {
+                blocClasse?.classList.add('hidden');
+                blocMat?.classList.add('hidden');
+            }
+        }
+
+        function onGmailRejClasseChange() {
+            const sel = document.getElementById('gmailRejClasse');
+            const blocMat = document.getElementById('blocGmailRejMatiere');
+            const selMat = document.getElementById('gmailRejMatiere');
+            if (!sel || !blocMat) return;
+            const opt = sel.options[sel.selectedIndex];
+            const niveau = opt?.dataset?.niveau || '';
+            if (niveau && typeof estCollege === 'function' && estCollege(niveau) && selMat) {
+                const mats = typeof MATIERES_COLLEGE !== 'undefined' ? MATIERES_COLLEGE : ['Mathématiques', 'Français', 'Anglais', 'SVT', 'PCT', 'Histoire-Géographie'];
+                selMat.innerHTML = mats.map(m => `<option value="${escHtmlConn(m)}">${escHtmlConn(m)}</option>`).join('');
+                blocMat.classList.remove('hidden');
+            } else {
+                blocMat.classList.add('hidden');
+            }
+        }
+
+        async function chargerClassesRejoindreGmail() {
+            const ecoleId = document.getElementById('gmailRejEcole')?.value.trim() || '';
+            const selClasse = document.getElementById('gmailRejClasse');
+            const blocMat = document.getElementById('blocGmailRejMatiere');
+            if (!selClasse) return;
+            selClasse.innerHTML = '<option value="">-- Chargement des classes... --</option>';
+            blocMat?.classList.add('hidden');
+            if (!ecoleId) {
+                selClasse.innerHTML = '<option value="">-- Choisissez d\'abord l\'établissement --</option>';
+                selClasse.disabled = true;
+                return;
+            }
+            try {
+                const classes = typeof listerClasses === 'function' ? await listerClasses(ecoleId) : [];
+                let profilsEcole = [];
+                if (typeof listerProfilsValides === 'function') {
+                    try { profilsEcole = await listerProfilsValides(ecoleId); } catch (_) {}
+                }
+                const enseignantsParClasse = new Map();
+                (profilsEcole || []).forEach(p => {
+                    if (p.classe_id && p.role === 'enseignant') {
+                        if (!enseignantsParClasse.has(p.classe_id)) enseignantsParClasse.set(p.classe_id, []);
+                        enseignantsParClasse.get(p.classe_id).push((p.titre || 'M.') + ' ' + (p.nom_complet || ''));
+                    }
+                });
+
+                selClasse.innerHTML = '<option value="">-- Sélectionner une classe disponible --</option>';
+                if (!classes || classes.length === 0) {
+                    selClasse.innerHTML = '<option value="">Aucune classe disponible dans cette école</option>';
+                    selClasse.disabled = true;
+                    return;
+                }
+
+                classes.forEach(c => {
+                    const profs = enseignantsParClasse.get(c.id) || [];
+                    const prof = profs[0] || (c.enseignant_nom ? ((c.enseignant_titre || 'M.') + ' ' + c.enseignant_nom) : '');
+                    const estClCollege = typeof estCollege === 'function' && estCollege(c.niveau_base);
+                    const opt = document.createElement('option');
+                    opt.value = c.id;
+                    opt.dataset.niveau = c.niveau_base || '';
+                    if (prof && !estClCollege) {
+                        opt.disabled = true;
+                        opt.textContent = `🔒 ${c.nom} (Déjà occupée : ${prof})`;
+                    } else if (estClCollege && profs.length > 0) {
+                        opt.textContent = `${c.nom} (${profs.length} prof${profs.length > 1 ? 's' : ''})`;
+                    } else {
+                        opt.textContent = c.nom;
+                    }
+                    selClasse.appendChild(opt);
+                });
+                selClasse.disabled = false;
+            } catch (_) {
+                selClasse.innerHTML = '<option value="">-- Erreur chargement des classes --</option>';
+                selClasse.disabled = true;
+            }
+        }
+
+        function ouvrirModalGmail(emailPre = '') {
+            const modal = document.getElementById('modalConnexionGmail');
+            if (!modal) return;
+            revenirEtape1Gmail();
+            const input = document.getElementById('gmailInputEmail');
+            const mainVal = document.getElementById('email')?.value.trim() || '';
+            if (input) input.value = emailPre || (mainVal.includes('@') ? mainVal : '');
+            modal.classList.remove('hidden');
+            setTimeout(() => input?.focus(), 80);
+        }
+
+        function ouvrirCreationRapideEmail() {
+            const mainVal = document.getElementById('email')?.value.trim() || '';
+            const mainMdp = document.getElementById('motDePasse')?.value.trim() || '';
+            const ecSel = document.getElementById('selectEcole')?.value || '';
+            ouvrirCreationCompteEmail(mainVal.includes('@') ? mainVal : '', mainMdp, ecSel);
+        }
+
+        function ouvrirCreationCompteEmail(email, mdp = '', ecoleId = '') {
+            const modal = document.getElementById('modalConnexionGmail');
+            if (!modal) return;
+            GMAIL_EMAIL_ACTUEL = (email || '').trim().toLowerCase();
+            GMAIL_PROFIL_TROUVE = null;
+            document.getElementById('gmailModalMsg')?.classList.add('hidden');
+            document.getElementById('gmailStep1')?.classList.add('hidden');
+            document.getElementById('gmailStepExistant')?.classList.add('hidden');
+            document.getElementById('gmailStepNouveau')?.classList.remove('hidden');
+            const emailInputNouveau = document.getElementById('gmailNouveauEmail');
+            if (emailInputNouveau) emailInputNouveau.value = GMAIL_EMAIL_ACTUEL;
+            const infoBox = document.getElementById('gmailNouveauInfoBox');
+            if (infoBox) {
+                infoBox.innerHTML = GMAIL_EMAIL_ACTUEL
+                    ? `<b>Aucun compte n'est encore associé à ${escHtmlConn(GMAIL_EMAIL_ACTUEL)}.</b><br>Créez votre compte gratuitement en quelques secondes ci-dessous :`
+                    : `<b>Création rapide avec votre adresse e-mail</b><br>Ouvrez votre établissement gratuitement ou rejoignez une école en quelques secondes :`;
+            }
+            document.getElementById('lienInscriptionCompleteEmail').href = 'inscription.html' + (GMAIL_EMAIL_ACTUEL ? '?email=' + encodeURIComponent(GMAIL_EMAIL_ACTUEL) : '');
+
+            const ecSel = ecoleId || document.getElementById('selectEcole')?.value || '';
+            remplirSelectEcolesModal(document.getElementById('gmailRejEcole'), ecSel);
+            if (mdp) document.getElementById('gmailNouveauMdp').value = mdp;
+            const prefix = GMAIL_EMAIL_ACTUEL.includes('@') ? GMAIL_EMAIL_ACTUEL.split('@')[0].replace(/[._-]+/g, ' ').trim() : '';
+            if (!document.getElementById('gmailNomComplet').value && prefix) {
+                document.getElementById('gmailNomComplet').value = prefix.replace(/\b\w/g, c => c.toUpperCase());
+            }
+            basculerModeCreationGmail(ecSel ? 'rejoindre' : 'nouvelle_ecole');
+            const cbCgu = document.getElementById('cguGmailNouveauAccepte');
+            if (cbCgu) cbCgu.checked = false;
+            modal.classList.remove('hidden');
+            setTimeout(() => (GMAIL_EMAIL_ACTUEL ? document.getElementById('gmailNomComplet') : emailInputNouveau)?.focus(), 80);
+        }
+
+        function ouvrirModalCguConnexion() {
+            document.getElementById('modalCguConnexion')?.classList.remove('hidden');
+        }
+        function fermerModalCguConnexion() {
+            document.getElementById('modalCguConnexion')?.classList.add('hidden');
+        }
+        function accepterCguConnexionDepuisModal() {
+            const cb = document.getElementById('cguGmailNouveauAccepte');
+            if (cb) cb.checked = true;
+            try { localStorage.setItem('SAH_CONDITIONS_ACCEPTEES_V1', 'true'); } catch (_) {}
+            fermerModalCguConnexion();
+        }
+
+        async function connexionAvecGoogle() {
+            const selectEcole = document.getElementById('selectEcole');
+            const ecoleId = selectEcole ? selectEcole.value.trim() : '';
+            if (ecoleId) {
+                localStorage.setItem('SAH_ECOLE_ACTIVE_ID', ecoleId);
+            }
+
+            // Vérifier d'abord si OAuth Google est réellement activé sur Supabase (évite l'erreur "Unsupported provider: provider is not enabled")
+            try {
+                if (typeof supabaseClient.estProviderOAuthActif === 'function') {
+                    const oauthActif = await supabaseClient.estProviderOAuthActif('google');
+                    if (oauthActif) {
+                        const { error } = await supabaseClient.auth.signInWithOAuth({
+                            provider: 'google',
+                            options: { redirectTo: window.location.origin + '/index.html?vue=dashboard' }
+                        });
+                        if (!error) return;
+                    }
+                }
+            } catch (_) {}
+
+            // Sinon, ouvrir l'assistant Gmail intégré (connexion ou création gratuite immédiate)
+            ouvrirModalGmail();
+        }
+
+        async function verifierEmailModal() {
+            const email = (document.getElementById('gmailInputEmail')?.value || '').trim().toLowerCase();
+            if (!email || !email.includes('@')) {
+                afficherMsgModalGmail('Veuillez saisir une adresse e-mail ou Gmail valide.');
+                return;
+            }
+            const btn = document.getElementById('btnGmailVerifier');
+            btn.disabled = true;
+            btn.textContent = 'Vérification...';
+            document.getElementById('gmailModalMsg')?.classList.add('hidden');
+
+            try {
+                GMAIL_EMAIL_ACTUEL = email;
+                const recherche = typeof rechercherCompteParEmail === 'function'
+                    ? await rechercherCompteParEmail(email)
+                    : { existe: false, profil: null };
+
+                if (recherche.existe && recherche.profil) {
+                    GMAIL_PROFIL_TROUVE = recherche.profil;
+                    document.getElementById('gmailStep1').classList.add('hidden');
+                    document.getElementById('gmailStepExistant').classList.remove('hidden');
+                    document.getElementById('gmailExistantNom').textContent = recherche.profil.nom_complet || email;
+                    document.getElementById('gmailExistantInfo').textContent = `${email} · Rôle : ${recherche.profil.role || 'directeur'}`;
+
+                    const estCreateurModal = (email === 'honoreagbodo@gmail.com');
+                    const selExistant = document.getElementById('gmailExistantEcole');
+                    if (estCreateurModal) {
+                        remplirSelectEcolesModal(selExistant, '');
+                        if (selExistant && selExistant.options.length > 0) {
+                            selExistant.options[0].textContent = '🌐 Vue Globale Créateur (Aucune école requise)';
+                            selExistant.value = '';
+                        }
+                    } else {
+                        const ecDef = document.getElementById('selectEcole')?.value || recherche.profil.ecole_id || '';
+                        remplirSelectEcolesModal(selExistant, ecDef);
+                    }
+
+                    const blocMdp = document.getElementById('gmailExistantBlocMdp');
+                    const inputMdpExistant = document.getElementById('gmailExistantMdp');
+                    const btnOublieGmail = document.getElementById('btnMdpOublieGmailModal');
+                    if (inputMdpExistant) inputMdpExistant.value = '';
+                    if (btnOublieGmail) btnOublieGmail.classList.toggle('hidden', estCreateurModal);
+                    blocMdp.classList.remove('hidden');
+                    if (estCreateurModal) {
+                        afficherMsgModalGmail(
+                            'Accès Créateur Global : saisissez votre mot de passe Fondateur (la réinitialisation publique est désactivée par sécurité).',
+                            'succes'
+                        );
+                    }
+                } else {
+                    ouvrirCreationCompteEmail(email, '', document.getElementById('selectEcole')?.value || '');
+                }
+            } catch (err) {
+                afficherMsgModalGmail(err.message || 'Erreur lors de la vérification.');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Continuer →';
+            }
+        }
+
+        async function validerConnexionGmailExistant() {
+            const ecoleId = document.getElementById('gmailExistantEcole')?.value.trim() || '';
+            const mdp = document.getElementById('gmailExistantMdp')?.value.trim() || '';
+            const estCreateurModal = estIdentifiantCreateur(GMAIL_EMAIL_ACTUEL);
+            if (!ecoleId && !estCreateurModal) {
+                afficherMsgModalGmail('Veuillez choisir votre établissement scolaire dans la liste.');
+                return;
+            }
+            if (!mdp) {
+                afficherMsgModalGmail('Veuillez saisir votre mot de passe pour confirmer votre identité.');
+                document.getElementById('gmailExistantMdp')?.focus();
+                return;
+            }
+            const btn = document.getElementById('btnGmailConnecterExistant');
+            btn.disabled = true;
+            btn.textContent = 'Connexion...';
+            try {
+                await seConnecter(GMAIL_EMAIL_ACTUEL, mdp, ecoleId || null);
+                window.location.href = 'index.html?vue=dashboard';
+            } catch (e) {
+                afficherMsgModalGmail(e.message || "Nom d'utilisateur ou mot de passe incorrect.");
+                btn.disabled = false;
+                btn.textContent = 'Accéder à mon espace';
+            }
+        }
+
+        async function creerCompteDepuisModalGmail() {
+            const emailSaisi = (document.getElementById('gmailNouveauEmail')?.value || GMAIL_EMAIL_ACTUEL || '').trim().toLowerCase();
+            const email = emailSaisi;
+            GMAIL_EMAIL_ACTUEL = email;
+            const nomComplet = document.getElementById('gmailNomComplet')?.value.trim();
+            const telephone = document.getElementById('gmailTelephone')?.value.trim() || '';
+            const mdp = document.getElementById('gmailNouveauMdp')?.value || '';
+
+            if (typeof estEmailReelValide === 'function' ? !estEmailReelValide(email) : (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.endsWith('@sah-ecole.local') || estIdentifiantCreateur(email))) {
+                afficherMsgModalGmail('Veuillez saisir une véritable adresse Gmail ou e-mail personnelle (ex: nom@gmail.com).');
+                return;
+            }
+            if (!nomComplet || !mdp || mdp.length < 6) {
+                afficherMsgModalGmail('Veuillez renseigner votre nom complet et un mot de passe (minimum 6 caractères).');
+                return;
+            }
+            if (!document.getElementById('cguGmailNouveauAccepte')?.checked) {
+                afficherMsgModalGmail("⚠️ Veuillez lire et accepter les Conditions Générales d'Utilisation avant de créer votre compte.");
+                document.getElementById('cguGmailNouveauAccepte')?.focus();
+                return;
+            }
+
+            const btn = document.getElementById('btnGmailCreerCompte');
+            btn.disabled = true;
+            btn.textContent = 'Création en cours...';
+
+            try {
+                // Vérifier si cet e-mail a déjà un compte existant
+                if (typeof rechercherCompteParEmail === 'function') {
+                    const existeDeja = await rechercherCompteParEmail(email);
+                    if (existeDeja?.existe) {
+                        throw new Error(`Un compte existe déjà avec l'e-mail "${email}". Cliquez sur "← Retour" ou "Continuer avec Google (Gmail)" pour vous connecter.`);
+                    }
+                }
+
+                let ecoleIdCible = '';
+                let roleCible = 'directeur';
+                let classeIdCible = null;
+                let matiereCible = null;
+
+                if (GMAIL_MODE_CREATION === 'nouvelle_ecole') {
+                    const nomEcole = document.getElementById('gmailNomEcole')?.value.trim();
+                    const lieuEcole = document.getElementById('gmailLieuEcole')?.value.trim();
+                    if (!nomEcole || !lieuEcole) {
+                        throw new Error("Veuillez saisir le nom et la ville de votre établissement.");
+                    }
+                    const deviseGratuite = typeof encoderDeviseAbonnement === 'function'
+                        ? encoderDeviseAbonnement('', {
+                            plan: 'gratuit',
+                            nom_plan: 'Inscription Gratuite',
+                            nb_classes_max: 999,
+                            bulletins_inclus: false,
+                            cycle_autorise: 'tous',
+                            prix: 0,
+                            modules: ['notes_bulletins'],
+                            statut: 'actif',
+                            type_compte: 'ecole',
+                            est_solo: false
+                        })
+                        : '';
+                    const ecoleCreee = await creerEcole(nomEcole, lieuEcole, telephone, '', deviseGratuite, '');
+                    ecoleIdCible = ecoleCreee.id;
+                    roleCible = 'directeur';
+                } else {
+                    ecoleIdCible = document.getElementById('gmailRejEcole')?.value.trim() || '';
+                    const roleBrut = (document.getElementById('gmailRejRole')?.value || 'enseignant').toLowerCase();
+                    const rolesAutorisesRejoindre = ['enseignant', 'secretaire'];
+                    if (!rolesAutorisesRejoindre.includes(roleBrut)) {
+                        throw new Error("Impossible de rejoindre une école existante avec ce rôle. Choisissez Enseignant ou Secrétaire.");
+                    }
+                    roleCible = roleBrut;
+                    if (!ecoleIdCible) {
+                        throw new Error("Veuillez choisir l'établissement à rejoindre.");
+                    }
+
+                    if (roleCible === 'enseignant') {
+                        const selCl = document.getElementById('gmailRejClasse');
+                        classeIdCible = selCl?.value.trim() || '';
+                        if (!classeIdCible) {
+                            throw new Error("Veuillez choisir une classe disponible pour votre compte enseignant.");
+                        }
+                        if (typeof verifierEnseignantClasseDisponible === 'function') {
+                            const verifDispo = await verifierEnseignantClasseDisponible(ecoleIdCible, classeIdCible);
+                            if (!verifDispo.disponible) {
+                                throw new Error(`Cette classe est déjà occupée par ${verifDispo.enseignant?.titre || 'M.'} ${verifDispo.enseignant?.nom_complet || 'un enseignant'}. Veuillez choisir une autre classe libre.`);
+                            }
+                        }
+                        const blocMat = document.getElementById('blocGmailRejMatiere');
+                        if (blocMat && !blocMat.classList.contains('hidden')) {
+                            matiereCible = document.getElementById('gmailRejMatiere')?.value || null;
+                        }
+                    }
+
+                    if (typeof verifierMembrePersonnelExistant === 'function') {
+                        const verifMembre = await verifierMembrePersonnelExistant(ecoleIdCible, {
+                            identifiant: email.split('@')[0],
+                            nom_complet: nomComplet,
+                            telephone: telephone,
+                            email: email,
+                            role: roleCible
+                        });
+                        if (verifMembre.existe) {
+                            throw new Error(verifMembre.message);
+                        }
+                    }
+
+                    try {
+                        const cacheRaw = localStorage.getItem('SAH_ECOLE_' + ecoleIdCible);
+                        const ecolesCache = JSON.parse(localStorage.getItem('SAH_ECOLES_CACHE') || '[]');
+                        const ecoleRej = cacheRaw ? JSON.parse(cacheRaw) : ecolesCache.find(e => e && String(e.id) === String(ecoleIdCible));
+                        if (ecoleRej && typeof getAbonnementEcole === 'function') {
+                            const aboRej = getAbonnementEcole(ecoleRej);
+                            if (aboRej.plan === 'basique') {
+                                throw new Error("Cet espace utilise la formule Basique Enseignant Seul (1 seul enseignant). Impossible d'y rattacher d'autres membres.");
+                            }
+                            if (aboRej.plan === 'gratuit' || aboRej.statut !== 'actif') {
+                                throw new Error("Cet établissement est en mode Inscription Gratuite. Le directeur doit activer un abonnement École avant d'accueillir de nouveaux membres.");
+                            }
+                        }
+                    } catch (errAbo) {
+                        if (errAbo && errAbo.message && (errAbo.message.includes('Basique') || errAbo.message.includes('Gratuite'))) {
+                            throw errAbo;
+                        }
+                    }
+                }
+
+                const identifiant = email.split('@')[0];
+                const estConnecteServeur = typeof supabaseClient?.estConnecteASupabase === 'function' && supabaseClient.estConnecteASupabase();
+                const { data: authData, error: authErr } = await supabaseClient.auth.signUp({
+                    email: email,
+                    password: mdp,
+                    options: {
+                        requireRealAuth: estConnecteServeur,
+                        data: {
+                            nom_complet: nomComplet,
+                            telephone: telephone,
+                            ecole_id: ecoleIdCible,
+                            classe_id: classeIdCible,
+                            matiere: matiereCible,
+                            role: roleCible,
+                            demande_role: roleCible,
+                            identifiant: identifiant
+                        }
+                    }
+                });
+                if (authErr) {
+                    if (String(authErr.message || '').toLowerCase().includes('already registered')) {
+                        throw new Error(`L'adresse "${email}" est déjà associée à un compte existant. Revenez en arrière pour vous connecter.`);
+                    }
+                    throw authErr;
+                }
+
+                const userId = authData?.user?.id || (typeof genererUUID === 'function' ? genererUUID() : 'usr-' + Date.now());
+                try {
+                    await supabaseClient.from('profiles').upsert({
+                        id: userId,
+                        email: email,
+                        nom_complet: nomComplet,
+                        titre: 'M.',
+                        telephone: telephone,
+                        ecole_id: ecoleIdCible,
+                        classe_id: classeIdCible,
+                        matiere: matiereCible,
+                        role: roleCible,
+                        identifiant: identifiant
+                    });
+                } catch (_) {}
+
+                const profilCree = {
+                    id: userId,
+                    email: email,
+                    identifiant: identifiant,
+                    nom_complet: nomComplet,
+                    telephone: telephone,
+                    ecole_id: ecoleIdCible,
+                    classe_id: classeIdCible,
+                    matiere: matiereCible,
+                    role: roleCible
+                };
+
+                // Sauvegarder aussi le hachage PBKDF2 dans le store local (jamais en clair)
+                if (typeof getLocalStore === 'function' && typeof saveLocalStore === 'function') {
+                    const hashMdp = typeof hacherMotDePasse === 'function' ? await hacherMotDePasse(mdp) : '';
+                    const store = getLocalStore();
+                    if (!Array.isArray(store.profiles)) store.profiles = [];
+                    const idx = store.profiles.findIndex(p => p.id === userId || (p.email || '').toLowerCase() === email);
+                    const enreg = hashMdp ? { ...profilCree, mot_de_passe: hashMdp } : { ...profilCree };
+                    if (idx >= 0) store.profiles[idx] = { ...store.profiles[idx], ...enreg };
+                    else store.profiles.push(enreg);
+                    saveLocalStore(store);
+                }
+
+                try { localStorage.setItem('SAH_CONDITIONS_ACCEPTEES_V1', 'true'); } catch (_) {}
+                await connecterProfilDirectement(profilCree, ecoleIdCible, { authVerifie: true });
+                afficherMsgModalGmail('✅ Compte ouvert avec succès ! Redirection en cours...', 'succes');
+                setTimeout(() => { window.location.href = 'index.html?vue=dashboard'; }, 700);
+
+            } catch (e) {
+                afficherMsgModalGmail(e.message || 'Erreur lors de la création du compte.');
+                btn.disabled = false;
+                btn.textContent = 'Ouvrir mon compte gratuit →';
+            }
+        }
+
+        // Init
+        document.addEventListener('DOMContentLoaded', async () => {
+            let recoveryModalOuvert = false;
+            try {
+                const hash = window.location.hash || '';
+                const search = window.location.search || '';
+                const hashParams = new URLSearchParams(hash.startsWith('#') ? hash.slice(1) : hash);
+                const searchParams = new URLSearchParams(search);
+                const errDesc = hashParams.get('error_description') || searchParams.get('error_description');
+                if (errDesc) {
+                    afficherAlerte('Le lien de réinitialisation a expiré ou est invalide. Cliquez à nouveau sur « Mot de passe oublié ? » pour recevoir un nouveau lien.', 'erreur');
+                }
+
+                if (typeof supabaseClient !== 'undefined' && supabaseClient.auth && typeof supabaseClient.auth.onAuthStateChange === 'function') {
+                    supabaseClient.auth.onAuthStateChange((event, session) => {
+                        if (event === 'PASSWORD_RECOVERY') {
+                            recoveryModalOuvert = true;
+                            ouvrirModalResetMdp(session);
+                        }
+                    });
+                }
+
+                const estRetourRecovery =
+                    hash.includes('type=recovery') ||
+                    search.includes('type=recovery') ||
+                    searchParams.get('recovery') === '1' ||
+                    hash.includes('type=magiclink') ||
+                    hash.includes('access_token=') ||
+                    searchParams.has('code');
+                if (estRetourRecovery) {
+                    if (searchParams.has('code') && typeof supabaseClient?.realClient?.auth?.exchangeCodeForSession === 'function') {
+                        try { await supabaseClient.realClient.auth.exchangeCodeForSession(searchParams.get('code')); } catch (_) {}
+                    }
+                    const tenterOuvertureRecovery = async () => {
+                        if (recoveryModalOuvert) return true;
+                        try {
+                            const sessRes = await supabaseClient?.auth?.getSession?.();
+                            if (sessRes?.data?.session) {
+                                recoveryModalOuvert = true;
+                                ouvrirModalResetMdp(sessRes.data.session);
+                                return true;
+                            }
+                        } catch (_) {}
+                        return false;
+                    };
+                    if (!(await tenterOuvertureRecovery())) {
+                        setTimeout(tenterOuvertureRecovery, 350);
+                        setTimeout(tenterOuvertureRecovery, 900);
+                    }
+                }
+            } catch (_) {}
+
+            await chargerListeEcoles();
+            actualiserEtatCreateurConnexion();
+
+            const emailInput = document.getElementById('email');
+            if (emailInput) setTimeout(() => emailInput.focus(), 100);
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,2301 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>SAH — Classes & Comptes</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<link rel="stylesheet" href="css/style.css?v=2.2">
+<style>
+  .row {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    margin-bottom: 12px;
+  }
+  .row > div {
+    flex: 1;
+    min-width: 150px;
+  }
+  .row > div label {
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--navy);
+    margin-bottom: 5px;
+  }
+  .table-responsive {
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    margin-top: 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: #fff;
+  }
+  .table-responsive table {
+    width: 100%;
+    min-width: 620px;
+    border-collapse: collapse;
+  }
+  .table-responsive th {
+    background: #F8FAFC;
+    color: #475569;
+    font-size: 11.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    padding: 12px 14px;
+    border-bottom: 1.5px solid var(--border);
+    white-space: nowrap;
+    text-align: left;
+  }
+  .table-responsive td {
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--border-light);
+    vertical-align: middle;
+    font-size: 13.5px;
+  }
+  .table-responsive tr:last-child td {
+    border-bottom: none;
+  }
+  .table-responsive tr:hover td {
+    background: #FAFBFD;
+  }
+  .compte-attente-carte {
+    background: #FAF8F4;
+    border: 1px solid #E2D9C8;
+    border-radius: 10px;
+    padding: 14px 16px;
+    margin-bottom: 12px;
+    transition: box-shadow 0.15s ease;
+  }
+  .compte-attente-carte:hover {
+    box-shadow: 0 3px 10px rgba(0,0,0,0.05);
+  }
+  .details-ecole-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 12px;
+    background: #F8FAFC;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px;
+    font-size: 13.5px;
+  }
+  .details-ecole-item {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .details-ecole-item span {
+    font-size: 11.5px;
+    color: var(--muted);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+  }
+  .details-ecole-item b {
+    color: var(--navy);
+    font-size: 14px;
+  }
+  .panneau-onglet {
+    display: none;
+  }
+  .panneau-onglet.actif {
+    display: block;
+    animation: fadeInAdmin 0.2s ease;
+  }
+  @keyframes fadeInAdmin {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+</style>
+</head>
+<body>
+<script src="js/supabaseClient.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/constantes.js"></script>
+<script src="js/db.js"></script>
+<script src="js/abonnements.js"></script>
+<script src="js/pdfExport.js"></script>
+<script src="js/layout.js"></script>
+<script>
+let MON_PROFIL = null;
+let ECOLES_ADMIN = [];
+let CLASSES_ADMIN = [];
+let ECOLE_SELECTIONNEE = null;
+let ONGLET_ACTIF = "classes";
+let DERNIER_COUPON_CREE = null;
+let ECOLE_COUPON_CREE = null;
+let _PROFILS_ADMIN_MAP = new Map();
+const ANNEE_SCOLAIRE_ACTUELLE = "2026-2027";
+
+function _genererMotDePasseAleatoireAdmin(longueur = 10) {
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789!@#";
+  const taille = Math.max(8, Number(longueur) || 10);
+  const bytes = new Uint8Array(taille);
+  if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < taille; i++) bytes[i] = Math.floor(Math.random() * 256);
+  }
+  let res = "";
+  for (let i = 0; i < taille; i++) {
+    res += alphabet[bytes[i] % alphabet.length];
+  }
+  return res;
+}
+
+function _verifierCibleProfilAdmin(profilId, ecoleIdExplicite = null, nouveauRole = null) {
+  if (!MON_PROFIL || !["super_admin", "directeur"].includes(MON_PROFIL.role)) {
+    return { ok: false, message: "⛔ Action non autorisée." };
+  }
+  if (MON_PROFIL.role === "super_admin") return { ok: true };
+  if (nouveauRole === "super_admin") {
+    return { ok: false, message: "⛔ Action refusée : Seul un Super Administrateur peut accorder ce privilège." };
+  }
+  const cible = _PROFILS_ADMIN_MAP.get(profilId);
+  if (cible && cible.role === "super_admin") {
+    return { ok: false, message: "⛔ Action refusée sur un compte Super Administrateur." };
+  }
+  if (cible && cible.ecole_id && cible.ecole_id !== MON_PROFIL.ecole_id) {
+    return { ok: false, message: "⛔ Action refusée : ce compte appartient à un autre établissement." };
+  }
+  if (ecoleIdExplicite && MON_PROFIL.ecole_id && ecoleIdExplicite !== MON_PROFIL.ecole_id) {
+    return { ok: false, message: "⛔ Action refusée : établissement non autorisé." };
+  }
+  return { ok: true };
+}
+
+function actualiserTitreSectionAdmin(onglet) {
+  if (MON_PROFIL?.role === "secretaire") {
+    definirEnTete("Gestion des classes", "Créer et organiser les classes de votre établissement");
+    return;
+  }
+  const titres = {
+    etablissements: ["Établissements du réseau", "Gestion des écoles, licences et créations"],
+    classes:        ["Classes de l'établissement", "Créer et organiser les classes et enseignants titulaires"],
+    creer_compte:   ["Créer un compte", "Générer un accès Enseignant ou Secrétaire"],
+    comptes:        ["Comptes & Rôles", "Validation des demandes, modification des rôles et classes"],
+    abonnement:     ["Abonnement & Quotas", "Formule active, capacité en classes et impressions"]
+  };
+  const [titre, sousTitre] = titres[onglet] || titres.classes;
+  definirEnTete(titre, sousTitre);
+}
+
+function changerOnglet(nouvelOnglet) {
+  const role = MON_PROFIL?.role;
+  if (role === "secretaire") {
+    ONGLET_ACTIF = "classes";
+  } else {
+    ONGLET_ACTIF = typeof normaliserOngletAdmin === "function"
+      ? normaliserOngletAdmin(nouvelOnglet, role)
+      : (["etablissements", "classes", "creer_compte", "comptes", "abonnement"].includes(nouvelOnglet) ? nouvelOnglet : "classes");
+  }
+
+  document.querySelectorAll(".panneau-onglet").forEach(p => {
+    p.classList.toggle("actif", p.id === `panneau-${ONGLET_ACTIF}`);
+  });
+  document.querySelectorAll("#sidebarSousMenuAdmin [data-admin-onglet]").forEach(lien => {
+    lien.classList.toggle("actif", lien.dataset.adminOnglet === ONGLET_ACTIF);
+  });
+  actualiserTitreSectionAdmin(ONGLET_ACTIF);
+  try {
+    const url = new URL(window.location.href);
+    url.searchParams.set("onglet", ONGLET_ACTIF);
+    window.history.replaceState(null, "", url.pathname + url.search);
+  } catch (_) {}
+}
+window.changerOnglet = changerOnglet;
+window.changerOngletAdmin = changerOnglet;
+
+async function init() {
+  const session = await getSessionActuelle();
+  if (!session) { window.location.href = "index.html"; return; }
+  MON_PROFIL = await getMonProfil();
+  if (!MON_PROFIL || !["super_admin","directeur","secretaire"].includes(MON_PROFIL.role)) {
+    montageLayout(MON_PROFIL, MON_PROFIL?.role === "secretaire" ? "classes" : "admin");
+    definirEnTete("Classes & Comptes", "Accès restreint");
+    document.getElementById("contenuPage").innerHTML = '<div class="carte">⛔ Accès réservé aux directeurs et administrateurs.</div>';
+    return;
+  }
+
+  const urlParams = new URLSearchParams(window.location.search);
+  const hashVal = window.location.hash ? window.location.hash.replace("#", "") : "";
+  const rawParam = urlParams.get("onglet") || urlParams.get("tab") || hashVal || "classes";
+  ONGLET_ACTIF = MON_PROFIL.role === "secretaire"
+    ? "classes"
+    : (typeof normaliserOngletAdmin === "function" ? normaliserOngletAdmin(rawParam, MON_PROFIL.role) : "classes");
+
+  montageLayout(MON_PROFIL, MON_PROFIL?.role === "secretaire" ? "classes" : "admin");
+  actualiserTitreSectionAdmin(ONGLET_ACTIF);
+  await rendreTout();
+
+  if (hashVal) {
+    const cibleHash = document.getElementById(hashVal);
+    if (cibleHash) {
+      setTimeout(() => cibleHash.scrollIntoView({ behavior: "smooth", block: "start" }), 100);
+    }
+  }
+}
+
+async function rendreTout() {
+  const main = document.getElementById("contenuPage");
+  let html = "";
+
+  // ─── 1. GESTION MULTI-ÉCOLES & LICENCES (SUPER ADMIN UNIQUEMENT) ───
+  if (MON_PROFIL.role === "super_admin") {
+    html += `
+      <div id="panneau-etablissements" class="panneau-onglet ${ONGLET_ACTIF === 'etablissements' ? 'actif' : ''}">
+      <div class="carte" id="sectionPaiementsAttenteSuperAdmin" style="border:1.5px solid #F59E0B;background:#FFFBEB;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px;">
+          <div>
+            <h3 style="margin:0;color:var(--navy);">💳 Paiements d'abonnements à vérifier <span id="badgeNbPaiementsAttente" class="badge badge-or" style="font-size:11px;margin-left:6px;">0 en attente</span></h3>
+            <p style="color:#78350F;font-size:12.5px;margin:3px 0 0 0;">Vérifiez la référence reçue par SMS Mobile Money ou PayPal avant d'activer l'abonnement. Les alertes e-mail sont envoyées à <b>honoreagbodo@gmail.com</b>.</p>
+          </div>
+          <button class="btn btn-fantome btn-sm" onclick="chargerPaiementsSuperAdmin()">🔄 Actualiser</button>
+        </div>
+        <div id="msgPaiementsSuperAdmin" class="msg" style="margin-bottom:10px;"></div>
+        <div id="zonePaiementsSuperAdmin"><div class="empty">Chargement des demandes de paiement...</div></div>
+      </div>
+
+      <div class="carte" id="sectionToutesEcoles">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+          <div>
+            <h3 style="margin:0;">🏢 Établissements du réseau</h3>
+            <p style="color:var(--muted);font-size:13px;margin:2px 0 0 0;">Sélectionnez un établissement à piloter ou créez-en un nouveau.</p>
+          </div>
+          <button class="btn btn-or btn-sm" onclick="document.getElementById('sectionCreerEcole').scrollIntoView({behavior:'smooth'})">➕ Nouvelle École</button>
+        </div>
+        <div id="zoneTableToutesEcoles"><div class="empty">Chargement des établissements...</div></div>
+      </div>
+
+      <div class="carte" id="sectionLicencesGlobales" style="background:#FAF8F4;border:1px solid var(--gold);">
+        <h3 style="margin:0 0 4px 0;color:var(--navy);">💎 Licence d'un établissement</h3>
+        <p style="color:var(--muted);font-size:13px;margin:0 0 14px 0;">Attribuez ou ajustez rapidement la formule d'un établissement.</p>
+        <div class="row">
+          <div style="flex:2;">
+            <label>Établissement</label>
+            <select id="selEcoleLicenceSuperAdmin" onchange="surChangementEcoleLicenceSuperAdmin(this.value)" style="font-weight:700;">
+              <option value="">-- Choisir une école --</option>
+            </select>
+          </div>
+          <div>
+            <label>Formule</label>
+            <select id="selFormuleLicenceSuperAdmin" onchange="const f = typeof resoudreFormuleParId==='function'?resoudreFormuleParId(this.value):null; if(f && document.getElementById('nbClassesLicenceSuperAdmin')) document.getElementById('nbClassesLicenceSuperAdmin').value = f.classesMax;">
+              <option value="vip">👑 VIP — Classes illimitées · 9 mois (20 000 F)</option>
+              <option value="college_seul">🎓 Collège Seul — 4 classes · 9 mois (10 000 F)</option>
+              <option value="primaire_avec_bulletin">⭐ École Primaire — limite 12 classes · Avec bulletins · 9 mois (10 000 F)</option>
+              <option value="primaire_sans_bulletin">📘 École Primaire — 0-6 classes · Sans bulletin · 9 mois (7 500 F)</option>
+              <option value="basique">👤 Basique — 1 seul enseignant · 1 classe · 9 mois (2 500 F)</option>
+              <option value="gratuit">🎁 Inscription Gratuite — Classes illimitées · Exploration libre (0 F)</option>
+            </select>
+          </div>
+          <div>
+            <label>Classes max</label>
+            <input type="number" id="nbClassesLicenceSuperAdmin" min="1" max="999" value="999">
+          </div>
+          <div>
+            <label>Validité jusqu'au</label>
+            <input type="date" id="dateFinLicenceSuperAdmin">
+          </div>
+        </div>
+        <div id="apercuLicenceActuelle" style="margin-bottom:12px;"></div>
+        <button class="btn btn-or btn-sm" onclick="sauvegarderLicenceSuperAdmin()">💾 Enregistrer la licence</button>
+        <div id="msgLicenceSuperAdmin" class="msg" style="margin-top:10px;"></div>
+      </div>
+
+      <div class="carte" id="sectionCreerEcole">
+        <h3 style="margin-top:0;">🏫 Créer un nouvel établissement</h3>
+        <div class="row">
+          <div><label>Nom de l'école *</label><input id="nouvEcoleNom" placeholder="Ex: EPL SAINT-JEAN"></div>
+          <div><label>Ville / Lieu</label><input id="nouvEcoleLieu" placeholder="Ex: Lomé, Togo"></div>
+        </div>
+        <div class="row">
+          <div><label>Téléphone</label><input id="nouvEcoleTel" placeholder="Ex: +228 90 00 00 00"></div>
+          <div><label>IEPP</label><input id="nouvEcoleIepp" placeholder="Ex: Lomé Centre"></div>
+          <div><label>DRE</label><input id="nouvEcoleDre" placeholder="Ex: Maritime"></div>
+        </div>
+        <label>Devise de l'école</label><input id="nouvEcoleDevise" placeholder="Ex: Travail - Discipline - Succès">
+        <button class="btn-green" onclick="onCreerEcole()" style="margin-top:12px;">✅ Enregistrer la nouvelle école</button>
+        <div id="msgEcole" class="msg"></div>
+      </div>
+      </div>`;
+  }
+
+  // ─── Sélection de l'école à administrer (isolation stricte par établissement) ───
+  if (MON_PROFIL.role === "super_admin") {
+    const ecolesDispos = await listerEcoles();
+    ECOLES_ADMIN = ecolesDispos.length > 0
+      ? ecolesDispos
+      : (MON_PROFIL.ecole_id ? [normaliserEcole(MON_PROFIL.ecoles || { id: MON_PROFIL.ecole_id }, MON_PROFIL.ecole_id)] : []);
+
+    if (ECOLES_ADMIN.length && !ECOLE_SELECTIONNEE) {
+      const activeId = localStorage.getItem("SAH_ECOLE_ACTIVE_ID") || localStorage.getItem("vue_superadmin_ecole_id");
+      const match = ECOLES_ADMIN.find(e => e.id === activeId) || ECOLES_ADMIN.find(e => e.id === MON_PROFIL.ecole_id);
+      ECOLE_SELECTIONNEE = match || ECOLES_ADMIN[0];
+    }
+  } else {
+    let ecoleUser = null;
+    if (MON_PROFIL.ecole_id) {
+      ecoleUser = await getEcoleById(MON_PROFIL.ecole_id)
+        || normaliserEcole(MON_PROFIL.ecoles || { id: MON_PROFIL.ecole_id }, MON_PROFIL.ecole_id);
+    }
+    ECOLES_ADMIN = ecoleUser ? [ecoleUser] : [];
+    ECOLE_SELECTIONNEE = ecoleUser || null;
+  }
+
+  if (ECOLE_SELECTIONNEE) {
+    ECOLE_SELECTIONNEE = normaliserEcole(ECOLE_SELECTIONNEE, ECOLE_SELECTIONNEE.id);
+  }
+
+  // Uniquement si le directeur n'a encore aucune école reliée
+  if (MON_PROFIL.role === "directeur" && !ECOLE_SELECTIONNEE) {
+    html += `
+      <div class="carte" id="sectionEcoleDirecteur" style="background:#FAF8F4;border:1.5px solid var(--gold);">
+        <h3>🏫 Enregistrer votre Établissement Scolaire</h3>
+        <p style="color:var(--muted);font-size:13px;margin:0 0 14px 0;">Renseignez les informations de base de votre école pour démarrer la gestion des classes et des comptes :</p>
+        <div class="row">
+          <div><label>Nom de l'école *</label><input id="directeurNouvEcoleNom" placeholder="Ex: CS LES CHAMPIONS"></div>
+          <div><label>Ville / Lieu</label><input id="directeurNouvEcoleLieu" placeholder="Ex: Lomé, Togo"></div>
+        </div>
+        <div class="row">
+          <div><label>Téléphone de contact</label><input id="directeurNouvEcoleTel" placeholder="Ex: +228 90 00 00 00"></div>
+          <div><label>IEPP / Inspection</label><input id="directeurNouvEcoleIepp" placeholder="Ex: Lomé Ouest"></div>
+          <div><label>DRE</label><input id="directeurNouvEcoleDre" placeholder="Ex: Maritime"></div>
+        </div>
+        <div style="margin-bottom:12px;">
+          <label>Devise de l'école</label>
+          <input id="directeurNouvEcoleDevise" placeholder="Ex: Rigueur - Travail - Succès">
+        </div>
+        <button class="btn btn-or" onclick="onCreerEcoleDirecteur()">✅ Enregistrer et relier mon école</button>
+        <div id="msgDirecteurEcole" class="msg" style="margin-top:10px;"></div>
+      </div>`;
+  }
+
+  // ─── 2. GESTION DES CLASSES ───
+  html += `
+    <div id="panneau-classes" class="panneau-onglet ${ONGLET_ACTIF === 'classes' ? 'actif' : ''}">
+    <div class="carte" id="sectionClassesGlobales">
+      <div id="sectionClasses"></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+        <h3 style="margin:0;">📚 Classes de l'établissement (<span id="nomEcoleClassesActuelle">${escapeHtml(typeof extraireNomEcole === 'function' ? extraireNomEcole(ECOLE_SELECTIONNEE, 'ÉTABLISSEMENT SCOLAIRE') : (ECOLE_SELECTIONNEE?.nom || 'ÉTABLISSEMENT SCOLAIRE'))}</span>)</h3>
+        <span id="badgeQuotaClasses" class="badge badge-bleu" style="font-size:12px;">Quota : ...</span>
+      </div>
+
+      ${(MON_PROFIL.role === "super_admin" && ECOLES_ADMIN.length > 1) ? `
+        <label style="margin-top:10px;">Établissement à configurer :</label>
+        <select id="selEcoleClasses" onchange="onChangeEcoleClasses()" style="font-weight:600;">
+          ${ECOLES_ADMIN.map(e => `<option value="${escapeHtml(e.id)}" ${e.id === ECOLE_SELECTIONNEE?.id ? 'selected' : ''}>${escapeHtml(typeof extraireNomEcole === 'function' ? extraireNomEcole(e, 'ÉTABLISSEMENT SCOLAIRE') : (e.nom || 'ÉTABLISSEMENT SCOLAIRE'))} (${escapeHtml(e.lieu || 'Lomé')})</option>`).join("")}
+        </select>
+      ` : `<input type="hidden" id="selEcoleClasses" value="${escapeHtml(ECOLES_ADMIN[0]?.id || '')}">`}
+
+      <div class="row" style="margin-top:14px;">
+        <div><label>Niveau</label>
+          <select id="nouvClasseNiveau">${CLASSES_DE_BASE.map(n => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join("")}</select>
+        </div>
+        <div><label>Suffixe (optionnel)</label>
+          <select id="nouvClasseSuffixe"><option value="">Aucun</option>${SUFFIXES_CLASSE.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join("")}</select>
+        </div>
+        <div><label>Année scolaire</label><input id="nouvClasseAnnee" value="${escapeHtml(ANNEE_SCOLAIRE_ACTUELLE || "2026-2027")}"></div>
+      </div>
+      <button class="btn btn-green" onclick="onCreerClasse()">➕ Ajouter la classe</button>
+      <div id="msgClasse" class="msg"></div>
+      <div class="table-responsive">
+        <table id="tableClasses">
+          <thead>
+            <tr>
+              <th>Classe</th>
+              <th>Année Scolaire</th>
+              <th>Enseignant Responsable</th>
+              <th style="text-align:right;">Actions</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+    </div>`;
+
+  // ─── 3. CRÉATION DE COMPTE PERSONNEL ───
+  if (["super_admin", "directeur"].includes(MON_PROFIL.role) && ECOLES_ADMIN.length) {
+    html += `
+      <div id="panneau-creer_compte" class="panneau-onglet ${ONGLET_ACTIF === 'creer_compte' ? 'actif' : ''}">
+      <div class="carte" id="sectionAccesEnseignants">
+        <h3 style="margin-top:0;margin-bottom:4px;">⚡ Créer un compte Enseignant / Secrétaire</h3>
+        <p style="color:var(--muted);font-size:13px;margin:0 0 14px 0;">
+          Créez un accès et obtenez la fiche d'identifiants à transmettre.
+        </p>
+
+        ${MON_PROFIL.role === "super_admin" ? `
+          <div style="margin-bottom:14px;background:#FAF8F4;border:1px solid #CBD5E1;padding:10px 14px;border-radius:8px;">
+            <label style="font-weight:700;color:var(--navy);">Établissement de destination :</label>
+            <select id="selEcoleNouvProf" onchange="onChangeEcoleNouvProf(this.value)" style="font-weight:600;padding:8px 12px;border-radius:8px;width:100%;">
+              ${ECOLES_ADMIN.map(e => `<option value="${escapeHtml(e.id)}" ${e.id === ECOLE_SELECTIONNEE?.id ? 'selected' : ''}>${escapeHtml(typeof extraireNomEcole === 'function' ? extraireNomEcole(e, 'ÉTABLISSEMENT SCOLAIRE') : (e.nom || 'ÉTABLISSEMENT SCOLAIRE'))} (${escapeHtml(e.lieu || 'Lomé')})</option>`).join("")}
+            </select>
+          </div>
+        ` : ''}
+
+        <div class="row">
+          <div>
+            <label>Nom complet *</label>
+            <input id="nouvProfNom" placeholder="Ex: Paul Mensah">
+          </div>
+          <div>
+            <label>Rôle</label>
+            <select id="nouvProfRole" onchange="surRoleNouvProfChange()">
+              <option value="enseignant">Enseignant(e)</option>
+              <option value="secretaire">Secrétaire</option>
+              ${MON_PROFIL.role === "super_admin" ? '<option value="directeur">Directeur(trice)</option>' : ''}
+            </select>
+          </div>
+          <div id="colNouvProfClasse">
+            <label>Classe assignée</label>
+            <select id="nouvProfClasse" onchange="surClasseNouvProfChange()"><option value="">-- Sélectionner une classe --</option></select>
+          </div>
+          <div>
+            <label>Téléphone</label>
+            <input type="tel" id="nouvProfTel" placeholder="Ex: +228 90 12 34 56">
+          </div>
+          <div>
+            <label>Adresse Gmail / E-mail *</label>
+            <input type="email" id="nouvProfEmail" required placeholder="Ex: paul.mensah@gmail.com">
+          </div>
+          <div>
+            <label>Mot de passe initial</label>
+            <input id="nouvProfMdp" value="${escapeHtml(_genererMotDePasseAleatoireAdmin(10))}" autocomplete="new-password">
+          </div>
+        </div>
+        <p style="font-size:11.5px;color:var(--muted);margin:6px 0 0 0;">
+          💡 L'adresse <b>Gmail / E-mail</b> est obligatoire à l'ouverture de chaque compte afin que le membre puisse récupérer son mot de passe par code Gmail en cas d'oubli.
+        </p>
+
+        <div id="colNouvProfMatiere" style="display:none;margin-top:12px;background:#F8FAFC;border:1px solid #CBD5E1;border-radius:10px;padding:12px 14px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+            <label style="margin:0;color:var(--navy);font-weight:700;">📚 Matière(s) enseignée(s) au Collège *</label>
+            <div style="display:flex;align-items:center;gap:10px;">
+              <span id="compteurMatieresNouvProf" style="font-size:12px;color:var(--muted);font-weight:600;">0 sélectionnée(s)</span>
+              <button type="button" class="btn btn-sm btn-fantome" style="padding:3px 9px;font-size:11.5px;margin:0;" onclick="basculerToutesMatieresNouvProf()">Tout cocher / décocher</button>
+            </div>
+          </div>
+          <div id="nouvProfMatieresListe" style="display:grid;grid-template-columns:repeat(auto-fill, minmax(175px, 1fr));gap:8px;"></div>
+        </div>
+
+        <button class="btn btn-or" onclick="onCreerAccesEnseignant()" style="margin-top:14px;">
+          🎟️ Créer le compte
+        </button>
+        <div id="msgNouvProf" class="msg"></div>
+        <div id="ficheAccesGeneree"></div>
+      </div>
+      </div>
+    `;
+  }
+
+  // ─── 4. COMPTES EN ATTENTE & ACTIFS ───
+  if (MON_PROFIL.role !== "secretaire") {
+    html += `
+      <div id="panneau-comptes" class="panneau-onglet ${ONGLET_ACTIF === 'comptes' ? 'actif' : ''}">
+      <div class="carte" id="sectionComptesAttente">
+        <div class="card-header-flex">
+          <h3 style="margin:0;">👤 Comptes en attente de validation <span id="badgeNombreComptesAttenteRouge" style="color:#DC2626;font-size:11.5px;font-weight:800;background:#FEE2E2;padding:2px 6px;border-radius:10px;margin-left:6px;display:none;">0</span></h3>
+        </div>
+        <div id="zoneAttente" style="margin-top:10px;"><div class="empty">Chargement...</div></div>
+      </div>
+
+      <div class="carte" id="sectionTousComptes">
+        <div id="sectionPersonnel"></div>
+        <div class="card-header-flex">
+          <h3 style="margin:0;">👥 Comptes actifs & Rôles</h3>
+        </div>
+        <p style="color:var(--muted);font-size:13px;margin:2px 0 12px 0;">Modifiez les rôles, réassignez les classes ou supprimez un compte.</p>
+        <div id="msgComptes" class="msg"></div>
+        <div id="zoneValides"><div class="empty">Chargement...</div></div>
+      </div>
+      </div>`;
+  }
+
+  // ─── 5. ABONNEMENT & QUOTAS (COMPACT) ───
+  if (["super_admin", "directeur"].includes(MON_PROFIL.role) && ECOLES_ADMIN.length) {
+    html += `
+      <div id="panneau-abonnement" class="panneau-onglet ${ONGLET_ACTIF === 'abonnement' ? 'actif' : ''}">
+      <div class="carte" id="sectionAbonnement">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+          <div>
+            <h3 style="margin:0 0 2px 0;">💳 Abonnement & Quotas</h3>
+            <p style="color:var(--muted);font-size:12.5px;margin:0;">Capacité actuelle en classes, élèves et impressions.</p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn btn-or btn-sm" onclick="ouvrirModalPaiementExpress({ecole: ECOLE_SELECTIONNEE, onSucces: () => chargerDetailsAbonnement()})">⚡ Activer / Renouveler</button>
+            ${MON_PROFIL.role === "super_admin" ? '<button class="btn btn-fantome btn-sm" onclick="togglePanneauAbonnement()">⚙️ Changer de formule</button>' : ''}
+          </div>
+        </div>
+
+        <div id="recapAbonnement" style="margin-top:14px;">Chargement de l'abonnement...</div>
+
+        <div id="panneauAbonnement" style="display:none;background:#FAF8F4;border:1px solid var(--border);border-radius:10px;padding:16px;margin-top:14px;">
+          <div class="row">
+            <div>
+              <label>Formule</label>
+              <select id="selFormuleAbo" onchange="surChangementFormulePredefinie()">
+                <option value="gratuit">🎁 Inscription Gratuite (0 F · Classes illimitées · Exploration)</option>
+                <option value="basique">Basique — 1 seul enseignant · 1 classe · Sans bulletin (2 500 F / 9 mois)</option>
+                <option value="primaire_sans_bulletin">École Primaire seule (0-6 classes · Sans bulletin) — 7 500 F / 9 mois</option>
+                <option value="primaire_avec_bulletin">École Primaire seule (limite 12 classes · Avec bulletins) — 10 000 F / 9 mois</option>
+                <option value="college_seul">Collège Seul (4 classes · Bulletins tous trimestres) — 10 000 F / 9 mois</option>
+                <option value="vip">VIP — Classes illimitées (9 mois) (20 000 F / 9 mois)</option>
+              </select>
+            </div>
+            <div>
+              <label>Classes max</label>
+              <input type="number" id="nbClassesMaxAbo" min="1" max="999" value="12">
+            </div>
+          </div>
+          <div style="margin-top:10px;display:flex;gap:10px;">
+            <button class="btn btn-or btn-sm" onclick="sauvegarderNouvelAbonnement()">💾 Valider</button>
+            <button class="btn btn-fantome btn-sm" onclick="togglePanneauAbonnement()">Annuler</button>
+          </div>
+          <div id="msgAbonnement" class="msg"></div>
+        </div>
+      </div>
+      </div>`;
+  }
+
+  main.innerHTML = html;
+
+  if (MON_PROFIL.role === "super_admin") {
+    await chargerCockpitSuperAdmin();
+  }
+
+  if (ECOLES_ADMIN.length) {
+    await chargerDetailsAbonnement();
+    await onChangeEcoleClasses();
+  }
+  if (MON_PROFIL.role !== "secretaire") await chargerComptes();
+}
+
+
+// ─── ÉCOLES ───
+async function onCreerEcole() {
+  if (MON_PROFIL?.role !== "super_admin") {
+    return afficherMsg("msgEcole", "error", "⛔ Action réservée au Super Administrateur.");
+  }
+  const nom = document.getElementById("nouvEcoleNom").value.trim();
+  if (!nom) return afficherMsg("msgEcole", "error", "Le nom de l'école est requis.");
+  try {
+    await creerEcole(nom,
+      document.getElementById("nouvEcoleLieu").value.trim(),
+      document.getElementById("nouvEcoleTel").value.trim(),
+      document.getElementById("nouvEcoleIepp").value.trim(),
+      document.getElementById("nouvEcoleDevise").value.trim(),
+      document.getElementById("nouvEcoleDre").value.trim());
+    afficherMsg("msgEcole", "success", "✅ École créée !");
+    setTimeout(rendreTout, 1000);
+  } catch (e) {
+    if (e.isRlsEcoles || e.code === "42501" || (e.message && e.message.toLowerCase().includes("row-level security"))) {
+      afficherMsg("msgEcole", "error", "❌ Sécurité base de données : autorisation requise pour créer un établissement.");
+    } else {
+      afficherMsg("msgEcole", "error", "❌ " + (e.message || "Erreur inconnue"));
+    }
+  }
+}
+
+// ─── SUPER ADMIN COCKPIT & PILOTAGE GLOBAL ───
+async function chargerPaiementsSuperAdmin() {
+  if (MON_PROFIL?.role !== "super_admin") return;
+  const zone = document.getElementById("zonePaiementsSuperAdmin");
+  const badge = document.getElementById("badgeNbPaiementsAttente");
+  if (!zone) return;
+
+  try {
+    const paiements = typeof listerPaiementsSuperAdmin === "function"
+      ? await listerPaiementsSuperAdmin()
+      : [];
+
+    const enAttente = paiements.filter(p => p.statut === "en_attente");
+    if (badge) {
+      badge.textContent = `${enAttente.length} en attente`;
+      badge.className = `badge ${enAttente.length > 0 ? 'badge-rose' : 'badge-vert'}`;
+    }
+
+    if (!paiements.length) {
+      zone.innerHTML = `<div class="empty" style="background:#fff;border-radius:8px;">Aucune demande de paiement enregistrée pour le moment.</div>`;
+      return;
+    }
+
+    const libMoyen = (m) => ({
+      moov_money: "Moov Money",
+      mixx_money: "Mixx Money",
+      paypal: "PayPal"
+    }[m] || m || "—");
+
+    zone.innerHTML = `
+      <div style="overflow-x:auto;background:#fff;border-radius:10px;border:1px solid #FDE68A;">
+        <table>
+          <thead>
+            <tr>
+              <th>Établissement / Demandeur</th>
+              <th>Formule &amp; Montant</th>
+              <th>Moyen &amp; Payeur</th>
+              <th>Référence / Date</th>
+              <th>Statut</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${paiements.slice(0, 30).map(p => {
+              const estAtt = p.statut === "en_attente";
+              const estVal = p.statut === "valide";
+              const dateAff = p.created_at ? new Date(p.created_at).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" }) : "—";
+              const jsPid = escapeHtml(escapeJsStr(p.id || ""));
+              const jsEcId = escapeHtml(escapeJsStr(p.ecole_id || ""));
+              const jsPlan = escapeHtml(escapeJsStr(p.plan || ""));
+              const jsRef = escapeHtml(escapeJsStr(p.reference_transaction || ""));
+              const jsEcNom = escapeHtml(escapeJsStr(p.ecole_nom || ""));
+              return `
+                <tr style="${estAtt ? 'background:#FEF3C7;' : ''}">
+                  <td>
+                    <b>${escapeHtml(p.ecole_nom)}</b> ${p.est_solo ? '<span class="badge badge-bleu" style="font-size:10px;">Solo</span>' : ''}
+                    ${p.demandeur_nom || p.demandeur_email ? `<br><small style="color:#475569;">${escapeHtml(p.demandeur_nom || "")} ${p.demandeur_email ? "(" + escapeHtml(p.demandeur_email) + ")" : ""}</small>` : ""}
+                  </td>
+                  <td>
+                    <b>${escapeHtml(p.nom_plan)}</b><br>
+                    <small style="color:#B45309;font-weight:700;">${Number(p.montant || 0).toLocaleString("fr-FR")} F CFA</small>
+                  </td>
+                  <td>
+                    <div>${escapeHtml(libMoyen(p.moyen_paiement))}</div>
+                    <small style="color:#475569;">📞 ${escapeHtml(p.telephone_payeur || "—")}</small>
+                  </td>
+                  <td>
+                    <code style="font-weight:800;font-size:12px;color:#0F172A;">${escapeHtml(p.reference_transaction || "—")}</code><br>
+                    <small style="color:#64748B;">${escapeHtml(dateAff)}</small>
+                  </td>
+                  <td>
+                    ${estAtt
+                      ? '<span class="badge badge-or">⏳ En attente</span>'
+                      : (estVal
+                        ? '<span class="badge badge-vert">✅ Validé</span>'
+                        : '<span class="badge badge-rose">❌ Refusé</span>')}
+                  </td>
+                  <td>
+                    ${estAtt ? `
+                      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                        <button type="button" class="btn btn-sm btn-green" style="padding:5px 10px;font-size:11.5px;" onclick="onValiderPaiementSuperAdmin('${jsPid}','${jsEcId}','${jsPlan}','${jsRef}','${jsEcNom}')">✅ Valider</button>
+                        <button type="button" class="btn btn-sm btn-red" style="padding:5px 10px;font-size:11.5px;" onclick="onRefuserPaiementSuperAdmin('${jsPid}','${jsEcId}','${jsRef}','${jsEcNom}')">❌ Refuser</button>
+                      </div>
+                    ` : '<small style="color:#94A3B8;">Traité</small>'}
+                  </td>
+                </tr>
+              `;
+            }).join("")}
+          </tbody>
+        </table>
+      </div>
+    `;
+  } catch (err) {
+    zone.innerHTML = `<div class="empty">Impossible de charger la liste des paiements (${escapeHtml(err.message || err)}).</div>`;
+  }
+}
+
+async function onValiderPaiementSuperAdmin(paiementId, ecoleId, planId, referenceTransaction, ecoleNom) {
+  afficherDialogueConfirmation({
+    icone: "✅",
+    titre: "Valider le paiement et activer",
+    message: `Confirmez-vous avoir bien reçu l'argent pour <b>${escapeHtml(ecoleNom)}</b> (Référence : <code>${escapeHtml(referenceTransaction)}</code>) ?<br><br>L'abonnement sera immédiatement activé pour <b>9 mois</b> à compter d'aujourd'hui.`,
+    texteBouton: "✅ Oui, Valider et Activer",
+    boutonClasse: "btn-green",
+    onConfirmer: async () => {
+      try {
+        afficherMsg("msgPaiementsSuperAdmin", "info", "Activation de l'abonnement en cours...");
+        await validerPaiementSuperAdmin({
+          paiementId: paiementId || null,
+          ecoleId,
+          planId,
+          referenceTransaction
+        });
+        afficherMsg("msgPaiementsSuperAdmin", "success", `✅ Paiement confirmé et abonnement activé pour ${ecoleNom} !`);
+        await chargerPaiementsSuperAdmin();
+        await chargerCockpitSuperAdmin();
+      } catch (e) {
+        afficherMsg("msgPaiementsSuperAdmin", "error", "❌ Erreur validation : " + (e.message || e));
+      }
+    }
+  });
+}
+
+async function onRefuserPaiementSuperAdmin(paiementId, ecoleId, referenceTransaction, ecoleNom) {
+  afficherDialogueConfirmation({
+    icone: "❌",
+    titre: "Refuser ce paiement",
+    message: `Le paiement soumis par <b>${escapeHtml(ecoleNom)}</b> (Référence : <code>${escapeHtml(referenceTransaction)}</code>) est introuvable ou invalide ?<br><br>L'abonnement ne sera pas activé et l'utilisateur en sera informé.`,
+    texteBouton: "❌ Oui, Refuser",
+    boutonClasse: "btn-red",
+    onConfirmer: async () => {
+      try {
+        afficherMsg("msgPaiementsSuperAdmin", "info", "Enregistrement du refus...");
+        await refuserPaiementSuperAdmin({
+          paiementId: paiementId || null,
+          ecoleId,
+          referenceTransaction,
+          motif: "Référence de paiement non retrouvée sur Mobile Money / PayPal."
+        });
+        afficherMsg("msgPaiementsSuperAdmin", "success", `Demande refusée pour ${ecoleNom}.`);
+        await chargerPaiementsSuperAdmin();
+        await chargerCockpitSuperAdmin();
+      } catch (e) {
+        afficherMsg("msgPaiementsSuperAdmin", "error", "❌ Erreur refus : " + (e.message || e));
+      }
+    }
+  });
+}
+
+async function chargerCockpitSuperAdmin() {
+  if (MON_PROFIL?.role !== "super_admin") return;
+  try {
+    await chargerPaiementsSuperAdmin();
+    // 1. Charger le tableau complet des écoles
+    const ecoles = await listerEcoles();
+    ECOLES_POUR_LICENCE_SUPER_ADMIN = ecoles || [];
+
+    // Mettre à jour le sélecteur d'école pour l'attribution des licences
+    const selLicence = document.getElementById("selEcoleLicenceSuperAdmin");
+    if (selLicence && ecoles && ecoles.length > 0) {
+      const ecoleActiveId = ECOLE_SELECTIONNEE?.id || ecoles[0].id;
+      selLicence.innerHTML = ecoles.map(e => `<option value="${escapeHtml(e.id)}" ${e.id === ecoleActiveId ? 'selected' : ''}>${escapeHtml(typeof extraireNomEcole === 'function' ? extraireNomEcole(e, 'ÉTABLISSEMENT SCOLAIRE') : (e.nom || 'ÉTABLISSEMENT SCOLAIRE'))} (${escapeHtml(e.lieu || 'Lomé')})</option>`).join("");
+      surChangementEcoleLicenceSuperAdmin(ecoleActiveId);
+    }
+
+    const zoneTable = document.getElementById("zoneTableToutesEcoles");
+    if (!zoneTable) return;
+
+    if (!ecoles || ecoles.length === 0) {
+      zoneTable.innerHTML = `<div class="empty">Aucune école enregistrée sur la plateforme pour le moment. Cliquez sur "Créer une école" ci-dessous pour ajouter votre premier établissement.</div>`;
+      return;
+    }
+
+    // Récupérer les classes pour compter par école
+    let toutesClasses = [];
+    let classesParEcoleRpc = null;
+    try {
+      const { data: cls, error: clsErr } = await supabaseClient.from("classes").select("id, ecole_id");
+      if (!clsErr && Array.isArray(cls)) {
+        toutesClasses = cls;
+      } else if (typeof supabaseClient.rpc === "function") {
+        const { data: rpcStats, error: rpcErr } = await supabaseClient.rpc("statistiques_reseau_super_admin");
+        const parsedStats = typeof rpcStats === "string" ? JSON.parse(rpcStats) : rpcStats;
+        if (!rpcErr && parsedStats && Array.isArray(parsedStats.par_ecole)) {
+          classesParEcoleRpc = new Map(parsedStats.par_ecole.map(x => [String(x.ecole_id), Number(x.nb_classes || 0)]));
+        }
+      }
+      if (!classesParEcoleRpc && clsErr && (typeof supabaseClient?.estConnecteASupabase !== "function" || !supabaseClient.estConnecteASupabase())) {
+        const store = typeof getLocalStore === "function" ? getLocalStore() : null;
+        toutesClasses = store?.classes || [];
+      }
+    } catch (_) {
+      const store = typeof getLocalStore === "function" ? getLocalStore() : null;
+      toutesClasses = store?.classes || [];
+    }
+
+    zoneTable.innerHTML = `
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Établissement</th>
+              <th>Localisation & Contact</th>
+              <th>Formule / Licence</th>
+              <th>Classes Actives</th>
+              <th>Actions Super Admin</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${ecoles.map(e => {
+              const nomPropre = (typeof extraireNomEcole === 'function' ? extraireNomEcole(e, 'ÉTABLISSEMENT SCOLAIRE') : (e.nom || 'ÉTABLISSEMENT SCOLAIRE'));
+              const devisePropre = typeof extraireDevisePropre === 'function' ? extraireDevisePropre(e.devise, '') : '';
+              const abo = getAbonnementEcole(e);
+              const decompte = typeof calculerDecompteAbonnement === 'function' ? calculerDecompteAbonnement(abo) : null;
+              const nbClassesEcole = classesParEcoleRpc
+                ? (classesParEcoleRpc.get(String(e.id)) || 0)
+                : toutesClasses.filter(c => String(c.ecole_id) === String(e.id)).length;
+              const estActiveActuellement = (ECOLE_SELECTIONNEE?.id === e.id);
+              const jsEcoleId = escapeHtml(escapeJsStr(e.id));
+              const jsNomPropre = escapeHtml(escapeJsStr(nomPropre));
+              const badgeCouleur = abo.statut === 'actif' && abo.plan !== 'gratuit' ? 'vert' : (abo.statut === 'expire' ? 'rose' : 'or');
+
+              return `
+                <tr style="${estActiveActuellement ? 'background:#FAF8F4;' : ''}">
+                  <td>
+                    <div style="display:flex;align-items:center;gap:8px;">
+                      <b>${escapeHtml(nomPropre)}</b>
+                      ${estActiveActuellement ? '<span class="badge badge-or" style="font-size:10px;">ÉCOLE EN COURS DE PILOTAGE</span>' : ''}
+                    </div>
+                    ${devisePropre && devisePropre.toLowerCase() !== 'non defini' ? `<small style="color:#666;font-style:italic;">${escapeHtml(devisePropre)}</small>` : ''}
+                  </td>
+                  <td>
+                    <div>📍 ${escapeHtml(e.lieu || "Lomé, Togo")}</div>
+                    <small style="color:#666;">📞 ${escapeHtml(e.telephone || "—")} · IEPP: ${escapeHtml(e.iepp || "—")}</small>
+                  </td>
+                  <td>
+                    <div><span class="badge badge-${badgeCouleur}">${escapeHtml(abo.nom_plan)}</span></div>
+                    <small style="color:#666;">Capacité : ${abo.nb_classes_max === 999 ? 'Illimitée' : escapeHtml(abo.nb_classes_max) + ' cl.'}</small>
+                    ${decompte ? `<br><small style="font-weight:700;color:${decompte.expire ? '#DC2626' : (decompte.suspendu ? '#D97706' : '#059669')};">${escapeHtml(decompte.libelle)}</small>` : ''}
+                  </td>
+                  <td>
+                    <b>${nbClassesEcole}</b> / ${abo.nb_classes_max === 999 ? '∞' : escapeHtml(abo.nb_classes_max)}
+                  </td>
+                  <td>
+                    <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                      <button class="btn btn-sm btn-or" style="padding:5px 10px;font-size:11.5px;" onclick="onChangerEcoleActiveSuperAdmin('${jsEcoleId}')" title="Basculer et administrer cette école">
+                        ⚡ Piloter
+                      </button>
+                      <button class="btn btn-sm btn-fantome" style="padding:5px 10px;font-size:11.5px;" onclick="ouvrirPanneauLicenceRapide('${jsEcoleId}', '${jsNomPropre}')" title="Attribuer ou modifier la licence">
+                        💎 Licence
+                      </button>
+                      ${(abo.statut === 'suspendu' || abo.statut === 'en_pause')
+                        ? `<button class="btn btn-sm btn-green" style="padding:5px 10px;font-size:11.5px;" onclick="onReprendreEcoleSuperAdmin('${jsEcoleId}', '${jsNomPropre}')" title="Réactiver l'école">▶️ Reprendre</button>`
+                        : `<button class="btn btn-sm" style="padding:5px 10px;font-size:11.5px;background:#D97706;color:#fff;" onclick="onPauserEcoleSuperAdmin('${jsEcoleId}', '${jsNomPropre}')" title="Mettre l'école en pause">⏸️ Pause</button>`
+                      }
+                      <button class="btn-sm btn-red" style="padding:5px 10px;font-size:11.5px;" onclick="onSupprimerEcoleSuperAdmin('${jsEcoleId}', '${jsNomPropre}')" title="Supprimer l'école">
+                        🗑️
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              `;
+            }).join("")}
+          </tbody>
+        </table>
+      </div>
+    `;
+  } catch (err) {
+    console.error("Erreur chargement cockpit super admin :", err);
+  }
+}
+
+// ─── GESTION AVANCÉE DES LICENCES VIP (SUPER ADMIN) ───
+let ECOLES_POUR_LICENCE_SUPER_ADMIN = [];
+
+async function surChangementEcoleLicenceSuperAdmin(ecoleId) {
+  if (!ecoleId) return;
+  const ecole = ECOLES_POUR_LICENCE_SUPER_ADMIN.find(e => e.id === ecoleId) || ECOLES_ADMIN.find(e => e.id === ecoleId);
+  if (!ecole) return;
+
+  const abo = getAbonnementEcole(ecole);
+  const decompte = typeof calculerDecompteAbonnement === "function" ? calculerDecompteAbonnement(abo) : null;
+  const elApercu = document.getElementById("apercuLicenceActuelle");
+  if (elApercu) {
+    elApercu.innerHTML = `
+      <div style="background:#FAF8F4;border:1px solid #E2E8F0;border-radius:8px;padding:8px 12px;">
+        <small style="color:var(--muted);font-weight:700;text-transform:uppercase;font-size:10px;">Licence active (9 mois) :</small>
+        <div style="font-weight:800;color:var(--navy);font-size:13.5px;margin-top:2px;">
+          ${escapeHtml(abo.nom_plan || 'Standard')} <span class="badge badge-${abo.statut === 'actif' ? 'vert' : (abo.statut === 'expire' ? 'rose' : 'or')}" style="font-size:10px;">${escapeHtml((abo.statut || 'actif').toUpperCase())}</span>
+        </div>
+        <div style="font-size:11.5px;color:var(--muted);margin-top:2px;">
+          Capacité : <b>${abo.nb_classes_max === 999 ? 'Classes illimitées' : escapeHtml(abo.nb_classes_max) + ' classes'}</b>
+          ${decompte ? ` · <b style="color:${decompte.expire ? '#DC2626' : '#059669'};">${escapeHtml(decompte.libelle)}</b>` : ''}
+        </div>
+      </div>
+    `;
+  }
+
+  // Pré-remplir les options (9 mois par défaut à compter d'aujourd'hui)
+  const selPlan = document.getElementById("selFormuleLicenceSuperAdmin");
+  const inpClasses = document.getElementById("nbClassesLicenceSuperAdmin");
+  const inpDateFin = document.getElementById("dateFinLicenceSuperAdmin");
+
+  if (selPlan) selPlan.value = (abo.plan === "gratuit" && abo.plan_precedent) ? abo.plan_precedent : (abo.plan || "vip");
+  if (inpClasses) inpClasses.value = abo.nb_classes_max || 999;
+  if (inpDateFin && abo.date_fin && abo.statut === "actif") {
+    inpDateFin.value = abo.date_fin.split("T")[0];
+  } else if (inpDateFin) {
+    const def9Mois = typeof calculerDateFin9Mois === "function"
+      ? calculerDateFin9Mois(new Date())
+      : new Date(Date.now() + 270 * 86400000).toISOString();
+    inpDateFin.value = def9Mois.split("T")[0];
+  }
+}
+
+async function sauvegarderLicenceSuperAdmin() {
+  if (MON_PROFIL?.role !== "super_admin") {
+    return afficherMsg("msgLicenceSuperAdmin", "error", "⛔ Action réservée au Super Administrateur.");
+  }
+  const selEcole = document.getElementById("selEcoleLicenceSuperAdmin");
+  const ecoleId = selEcole?.value;
+  if (!ecoleId) {
+    return afficherMsg("msgLicenceSuperAdmin", "error", "Veuillez sélectionner un établissement.");
+  }
+
+  const plan = document.getElementById("selFormuleLicenceSuperAdmin").value;
+  const formule = typeof resoudreFormuleParId === "function" ? resoudreFormuleParId(plan) : null;
+  const nbClasses = parseInt(document.getElementById("nbClassesLicenceSuperAdmin").value, 10) || (formule ? formule.classesMax : 6);
+  const dateFinVal = document.getElementById("dateFinLicenceSuperAdmin").value;
+
+  const modules = ["notes_bulletins"];
+  const nomPlan = formule ? formule.nom : "Formule Personnalisée";
+  const maintenantIso = new Date().toISOString();
+  const dateFinIso = dateFinVal
+    ? new Date(dateFinVal + "T23:59:59").toISOString()
+    : (typeof calculerDateFin9Mois === "function" ? calculerDateFin9Mois(new Date()) : new Date(Date.now() + 270 * 86400000).toISOString());
+
+  try {
+    afficherMsg("msgLicenceSuperAdmin", "info", "Enregistrement de la licence...");
+    await sauvegarderAbonnementEcole(ecoleId, {
+      plan: formule ? formule.id : plan,
+      nom_plan: nomPlan,
+      nb_classes_max: nbClasses,
+      bulletins_inclus: formule ? formule.bulletinsInclus : true,
+      cycle_autorise: formule ? formule.cycleAutorise : "tous",
+      prix: formule ? formule.prixBase : 0,
+      modules: modules,
+      statut: "actif",
+      date_debut: maintenantIso,
+      date_fin: dateFinIso
+    });
+
+    afficherMsg("msgLicenceSuperAdmin", "success", `✅ Licence "${nomPlan}" activée avec succès pour cet établissement !`);
+    await chargerCockpitSuperAdmin();
+    await surChangementEcoleLicenceSuperAdmin(ecoleId);
+  } catch (err) {
+    afficherMsg("msgLicenceSuperAdmin", "error", "❌ Erreur activation licence : " + err.message);
+  }
+}
+
+function ouvrirPanneauLicenceRapide(ecoleId, ecoleNom) {
+  const sel = document.getElementById("selEcoleLicenceSuperAdmin");
+  if (sel) {
+    sel.value = ecoleId;
+    surChangementEcoleLicenceSuperAdmin(ecoleId);
+  }
+  const sec = document.getElementById("sectionLicencesGlobales");
+  if (sec) sec.scrollIntoView({ behavior: "smooth" });
+}
+
+async function onChangeEcoleNouvProf(ecoleId) {
+  if (MON_PROFIL?.role !== "super_admin") {
+    ecoleId = MON_PROFIL?.ecole_id || ecoleId;
+  }
+  if (!ecoleId) return;
+  const classes = await listerClasses(ecoleId);
+  CLASSES_ADMIN = classes;
+  const profilsEcole = await listerProfilsValides(ecoleId);
+  const enseignantsParClasse = new Map();
+  (profilsEcole || []).forEach(p => {
+    if (p.classe_id && p.role === "enseignant") {
+      if (!enseignantsParClasse.has(p.classe_id)) enseignantsParClasse.set(p.classe_id, []);
+      enseignantsParClasse.get(p.classe_id).push(p);
+    }
+  });
+
+  const sel = document.getElementById("nouvProfClasse");
+  if (sel) {
+    sel.innerHTML = '<option value="">-- Sélectionner une classe --</option>' +
+      classes.map(c => {
+        const profs = enseignantsParClasse.get(c.id) || [];
+        let label = c.nom;
+        if (estCollege(c.niveau_base)) {
+          if (profs.length > 0) label = `${c.nom} (${profs.length} enseignant${profs.length > 1 ? "s" : ""})`;
+        } else {
+          const prof = profs[0]
+            ? ((profs[0].titre || "M.") + " " + (profs[0].nom_complet || ""))
+            : (c.enseignant_nom ? ((c.enseignant_titre || "M.") + " " + c.enseignant_nom) : "");
+          if (prof) label = `${c.nom} (Occupée : ${prof})`;
+        }
+        return `<option value="${escapeHtml(c.id)}" data-niveau="${escapeHtml(c.niveau_base)}">${escapeHtml(label)}</option>`;
+      }).join("");
+    surClasseNouvProfChange();
+  }
+}
+
+function afficherDialogueConfirmation({
+  icone = "⚠️",
+  titre = "Confirmation",
+  message = "Êtes-vous certain de vouloir effectuer cette action ?",
+  texteBouton = "Confirmer",
+  boutonClasse = "btn-red",
+  onConfirmer = null
+}) {
+  let modal = document.getElementById("modalConfirmationAction");
+  if (!modal) {
+    modal = document.createElement("div");
+    modal.id = "modalConfirmationAction";
+    modal.style.cssText = "position:fixed;inset:0;background:rgba(11,23,40,0.7);z-index:999999;display:flex;align-items:center;justify-content:center;padding:16px;backdrop-filter:blur(3px);";
+    document.body.appendChild(modal);
+  }
+  const classesAutorisees = ["btn-red", "btn-or", "btn-green", "btn-fantome"];
+  const classeBoutonSure = classesAutorisees.includes(boutonClasse) ? boutonClasse : "btn-red";
+
+  modal.innerHTML = `
+    <div style="background:#fff;border-radius:14px;max-width:480px;width:100%;box-shadow:0 25px 50px -12px rgba(0,0,0,0.35);overflow:hidden;border:1px solid #CBD5E1;">
+      <div style="padding:18px 20px;border-bottom:1px solid #E2E8F0;display:flex;align-items:center;gap:12px;background:#F8FAFC;">
+        <span style="font-size:26px;">${escapeHtml(icone)}</span>
+        <h3 style="margin:0;font-size:17px;color:var(--navy);font-weight:700;">${escapeHtml(titre)}</h3>
+      </div>
+      <div style="padding:20px;font-size:14px;color:#334155;line-height:1.6;">
+        ${message}
+      </div>
+      <div style="padding:14px 20px;background:#F8FAFC;border-top:1px solid #E2E8F0;display:flex;justify-content:flex-end;gap:10px;">
+        <button class="btn btn-fantome" id="btnAnnulerModalConf" style="padding:8px 16px;">Annuler</button>
+        <button class="btn ${classeBoutonSure}" id="btnValiderModalConf" style="padding:8px 18px;font-weight:700;">${escapeHtml(texteBouton)}</button>
+      </div>
+    </div>
+  `;
+
+  modal.style.display = "flex";
+
+  const fermer = () => { modal.style.display = "none"; };
+  document.getElementById("btnAnnulerModalConf").onclick = fermer;
+  document.getElementById("btnValiderModalConf").onclick = async () => {
+    fermer();
+    if (typeof onConfirmer === "function") {
+      await onConfirmer();
+    }
+  };
+}
+
+async function onSupprimerEcoleSuperAdmin(ecoleId, ecoleNom) {
+  if (MON_PROFIL?.role !== "super_admin") {
+    return afficherMsg("msgEcole", "error", "⛔ Action réservée au Super Administrateur.");
+  }
+  const safeEcoleNom = escapeHtml(ecoleNom);
+  afficherDialogueConfirmation({
+    icone: "🏫",
+    titre: "Supprimer l'établissement scolaire",
+    message: `Êtes-vous absolument certain de vouloir supprimer définitivement l'école <b>"${safeEcoleNom}"</b> ainsi que toutes ses classes, élèves et notes associées ?<br><br><span style="color:#991B1B;">Cette action est irréversible.</span>`,
+    texteBouton: "🗑️ Oui, Supprimer l'école",
+    boutonClasse: "btn-red",
+    onConfirmer: async () => {
+      try {
+        await supprimerEcoleDb(ecoleId);
+        afficherMsg("msgEcole", "success", `✅ École "${ecoleNom}" supprimée avec succès.`);
+        setTimeout(() => window.location.reload(), 600);
+      } catch (e) {
+        afficherMsg("msgEcole", "error", "❌ Erreur suppression : " + (e.message || "Erreur"));
+      }
+    }
+  });
+}
+
+async function onPauserEcoleSuperAdmin(ecoleId, ecoleNom) {
+  if (MON_PROFIL?.role !== "super_admin") return;
+  afficherDialogueConfirmation({
+    icone: "⏸️",
+    titre: "Mettre l'école en pause",
+    message: `Voulez-vous suspendre (mettre en pause) l'accès pour l'école <b>${escapeHtml(ecoleNom)}</b> ?`,
+    texteBouton: "⏸️ Oui, Mettre en pause",
+    boutonClasse: "btn-or",
+    onConfirmer: async () => {
+      try {
+        await pauserEcoleSuperAdmin(ecoleId);
+        afficherMsg("msgEcole", "success", `École "${ecoleNom}" mise en pause avec succès.`);
+        await chargerCockpitSuperAdmin();
+      } catch (e) {
+        afficherMsg("msgEcole", "error", "❌ Erreur pause : " + (e.message || e));
+      }
+    }
+  });
+}
+
+async function onReprendreEcoleSuperAdmin(ecoleId, ecoleNom) {
+  if (MON_PROFIL?.role !== "super_admin") return;
+  afficherDialogueConfirmation({
+    icone: "▶️",
+    titre: "Reprendre l'activité de l'école",
+    message: `Voulez-vous réactiver (reprendre) l'accès pour l'école <b>${escapeHtml(ecoleNom)}</b> ?`,
+    texteBouton: "▶️ Oui, Reprendre",
+    boutonClasse: "btn-green",
+    onConfirmer: async () => {
+      try {
+        await reprendreEcoleSuperAdmin(ecoleId);
+        afficherMsg("msgEcole", "success", `École "${ecoleNom}" réactivée avec succès.`);
+        await chargerCockpitSuperAdmin();
+      } catch (e) {
+        afficherMsg("msgEcole", "error", "❌ Erreur reprise : " + (e.message || e));
+      }
+    }
+  });
+}
+
+
+// ─── ABONNEMENT & QUOTAS ───
+async function getEcoleCourante() {
+  if (MON_PROFIL?.role !== "super_admin") {
+    const fixedId = MON_PROFIL?.ecole_id || ECOLES_ADMIN[0]?.id;
+    if (!fixedId) return ECOLE_SELECTIONNEE || ECOLES_ADMIN[0] || null;
+    const { data, error } = await supabaseClient.from("ecoles").select("*").eq("id", fixedId).single();
+    if (error || !data) return ECOLE_SELECTIONNEE || ECOLES_ADMIN[0] || null;
+    ECOLE_SELECTIONNEE = data;
+    return data;
+  }
+  const sel = document.getElementById("selEcoleClasses");
+  const ecoleId = sel ? sel.value : (ECOLES_ADMIN[0]?.id || MON_PROFIL.ecole_id);
+  // Toujours récupérer l'état frais depuis Supabase
+  const { data, error } = await supabaseClient.from("ecoles").select("*").eq("id", ecoleId).single();
+  if (error || !data) return ECOLE_SELECTIONNEE || ECOLES_ADMIN[0];
+  ECOLE_SELECTIONNEE = data;
+  return data;
+}
+
+async function chargerDetailsAbonnement() {
+  const zone = document.getElementById("recapAbonnement");
+  if (!zone) return;
+  const ecole = await getEcoleCourante();
+  if (!ecole || !ecole.id) {
+    zone.innerHTML = `<div class="vide">Aucun établissement sélectionné pour le moment.</div>`;
+    return;
+  }
+  const abo = getAbonnementEcole(ecole);
+  const decompte = typeof calculerDecompteAbonnement === "function" ? calculerDecompteAbonnement(abo) : null;
+  const classes = await listerClasses(ecole.id);
+  const totalEleves = await compterElevesEcole(ecole.id);
+
+  const maxClasses = abo.nb_classes_max || 6;
+  const isExpire = abo.statut === "expire";
+  const isSuspendu = abo.statut === "suspendu";
+  const isGratuit = (abo.plan === "gratuit" || abo.statut !== "actif");
+  const bulletinsInclus = !isGratuit && abo.bulletins_inclus !== false;
+  const prixAffiche = Number(abo.prix) > 0 ? `${Number(abo.prix).toLocaleString('fr-FR')} F CFA / 9 mois` : "0 F CFA";
+
+  let statutBulletins = "Inclus (Tous trimestres)";
+  if (isExpire) {
+    statutBulletins = "⛔ Bloqués (Abonnement expiré)";
+  } else if (isSuspendu) {
+    statutBulletins = "⏸️ Suspendus (École en pause)";
+  } else if (isGratuit) {
+    statutBulletins = "🔒 Abonnement requis au démarrage";
+  } else if (!bulletinsInclus) {
+    statutBulletins = "Non inclus (Formule Sans Bulletin)";
+  }
+
+  const banniereExpire = isExpire
+    ? `<div style="background:#FEF2F2;border:1.5px solid #EF4444;border-radius:10px;padding:12px 14px;font-size:12.5px;color:#991B1B;margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
+         <div>⛔ <b>Abonnement scolaire (9 mois) expiré${decompte?.dateFinFr ? " le " + escapeHtml(decompte.dateFinFr) : ""} :</b> Les fonctionnalités de l'abonnement sont bloquées. Veuillez souscrire un nouvel abonnement pour retrouver l'accès.</div>
+         <button type="button" class="btn btn-red btn-sm" onclick="ouvrirModalPaiementExpress({motif:'abonnement_expire', ecole: ECOLE_SELECTIONNEE, onSucces: () => chargerDetailsAbonnement()})">🔄 Refaire un abonnement</button>
+       </div>`
+    : (isSuspendu
+      ? `<div style="background:#FFFBEB;border:1.5px solid #F59E0B;border-radius:10px;padding:12px 14px;font-size:12.5px;color:#92400E;margin-bottom:12px;">
+           ⏸️ <b>Établissement mis en pause :</b> L'accès est temporairement suspendu par l'administrateur.
+         </div>`
+      : "");
+
+  const banniereAttente = (abo.paiement_en_attente && abo.paiement_en_attente.statut === "en_attente")
+    ? `<div style="background:#FFFBEB;border:1.5px solid #F59E0B;border-radius:10px;padding:10px 14px;font-size:12.5px;color:#92400E;margin-bottom:12px;">
+         ⏳ <b>Paiement en cours de vérification :</b> Formule <b>${escapeHtml(abo.paiement_en_attente.nom_plan_demande || "")}</b> · Référence <code>${escapeHtml(abo.paiement_en_attente.reference_transaction || "")}</code>. Votre abonnement (9 mois) sera activé dès confirmation par l'administrateur.
+       </div>`
+    : (abo.paiement_refuse && abo.statut === "refuse"
+      ? `<div style="background:#FEF2F2;border:1.5px solid #EF4444;border-radius:10px;padding:10px 14px;font-size:12.5px;color:#991B1B;margin-bottom:12px;">
+           ❌ <b>Dernier paiement non confirmé :</b> ${escapeHtml(abo.paiement_refuse.motif || "Référence non retrouvée.")} Cliquez sur <b>⚡ Activer / Renouveler</b> pour réessayer.
+         </div>`
+      : "");
+
+  const badgeStatutLabel = isExpire ? "EXPIRÉ" : (isSuspendu ? "EN PAUSE" : (isGratuit ? (abo.statut === "en_attente" ? "EN ATTENTE" : "EXPLORATION") : escapeHtml(String(abo.statut || "").toUpperCase())));
+  const dateDebutFr = abo.date_debut ? new Date(abo.date_debut).toLocaleDateString("fr-FR") : "—";
+  const dateFinFr = abo.date_fin ? new Date(abo.date_fin).toLocaleDateString("fr-FR") : "—";
+
+  zone.innerHTML = `
+    ${banniereExpire}
+    ${banniereAttente}
+    <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(180px, 1fr));gap:12px;background:#F8FAFC;border:1px solid var(--border);border-radius:10px;padding:14px;">
+      <div>
+        <small style="color:var(--muted);text-transform:uppercase;font-size:11px;font-weight:700;">Formule active</small>
+        <div style="font-size:15px;font-weight:700;color:var(--navy);margin-top:2px;">
+          ${escapeHtml(abo.nom_plan)} <span class="badge badge-${isExpire ? 'rose' : (abo.statut === 'actif' && !isGratuit ? 'vert' : 'or')}" style="font-size:10.5px;">${badgeStatutLabel}</span>
+        </div>
+        <div style="font-size:12px;color:var(--gold-dark);font-weight:700;margin-top:2px;">${prixAffiche}</div>
+      </div>
+      <div>
+        <small style="color:var(--muted);text-transform:uppercase;font-size:11px;font-weight:700;">Validité (9 mois)</small>
+        <div style="font-size:13.5px;font-weight:800;color:${isExpire ? '#DC2626' : (isSuspendu ? '#D97706' : (decompte ? '#059669' : 'var(--muted)'))};margin-top:2px;">
+          ${decompte ? escapeHtml(decompte.libelle) : 'Non activé (9 mois après validation)'}
+        </div>
+        ${!isGratuit || isExpire ? `<div style="font-size:11.5px;color:var(--muted);margin-top:2px;">Du ${escapeHtml(dateDebutFr)} au ${escapeHtml(dateFinFr)}</div>` : ''}
+      </div>
+      <div>
+        <small style="color:var(--muted);text-transform:uppercase;font-size:11px;font-weight:700;">Élèves inscrits</small>
+        <div style="font-size:15.5px;font-weight:700;color:${isGratuit ? '#B45309' : 'var(--navy)'};margin-top:2px;">
+          ${isGratuit ? `${totalEleves} (${isExpire ? '⛔ Expiré' : '🔒 Abonnement requis'})` : `${totalEleves} / Illimité`}
+        </div>
+      </div>
+      <div>
+        <small style="color:var(--muted);text-transform:uppercase;font-size:11px;font-weight:700;">Classes</small>
+        <div style="font-size:15.5px;font-weight:700;color:${(!isGratuit && classes.length >= maxClasses) ? 'var(--red)' : 'var(--navy)'};margin-top:2px;">
+          ${classes.length} / ${(isGratuit || maxClasses === 999) ? '∞' : maxClasses}
+        </div>
+      </div>
+      <div>
+        <small style="color:var(--muted);text-transform:uppercase;font-size:11px;font-weight:700;">Activités &amp; Bulletins PDF</small>
+        <div style="font-size:14px;font-weight:700;color:${bulletinsInclus ? '#059669' : 'var(--red)'};margin-top:2px;">
+          ${statutBulletins}
+        </div>
+      </div>
+    </div>
+  `;
+
+  // Pré-remplir le formulaire de modification
+  const selFormule = document.getElementById("selFormuleAbo");
+  if (selFormule) {
+    selFormule.value = abo.plan || "vip";
+    const inpMax = document.getElementById("nbClassesMaxAbo");
+    if (inpMax) inpMax.value = abo.nb_classes_max || 6;
+  }
+
+  // Mettre à jour le badge de quota au-dessus de la liste des classes
+  const badgeQuota = document.getElementById("badgeQuotaClasses");
+  if (badgeQuota) {
+    badgeQuota.textContent = `Quota : ${classes.length} / ${maxClasses === 999 ? '∞' : maxClasses} classes`;
+    badgeQuota.className = `badge ${classes.length >= maxClasses ? 'badge-rose' : 'badge-bleu'}`;
+  }
+}
+
+function togglePanneauAbonnement() {
+  const p = document.getElementById("panneauAbonnement");
+  if (p) p.style.display = p.style.display === "none" ? "block" : "none";
+}
+
+function surChangementFormulePredefinie() {
+  const plan = document.getElementById("selFormuleAbo").value;
+  const formule = typeof resoudreFormuleParId === "function" ? resoudreFormuleParId(plan) : FORMULES_PREDEFINIES.find(f => f.id === plan);
+  if (formule) {
+    const inpMax = document.getElementById("nbClassesMaxAbo");
+    if (inpMax) inpMax.value = formule.classesMax;
+  }
+}
+
+async function sauvegarderNouvelAbonnement() {
+  if (MON_PROFIL?.role !== "super_admin") {
+    afficherMsg("msgAbonnement", "error", "⛔ Action réservée au Super Administrateur.");
+    return;
+  }
+  const ecole = await getEcoleCourante();
+  if (!ecole) {
+    afficherMsg("msgAbonnement", "error", "Veuillez sélectionner un établissement scolaire.");
+    return;
+  }
+  const plan = document.getElementById("selFormuleAbo").value;
+  const formule = typeof resoudreFormuleParId === "function" ? resoudreFormuleParId(plan) : FORMULES_PREDEFINIES.find(f => f.id === plan);
+  let classesMax = parseInt(document.getElementById("nbClassesMaxAbo").value, 10) || (formule ? formule.classesMax : 6);
+  if (formule && formule.classesMax >= 999) classesMax = 999;
+
+  const modules = ["notes_bulletins"];
+
+  const maintenantIso = new Date().toISOString();
+  const dateFinIso = (formule ? formule.id : plan) !== "gratuit" && typeof calculerDateFin9Mois === "function"
+    ? calculerDateFin9Mois(maintenantIso)
+    : null;
+  const aboData = {
+    plan: formule ? formule.id : plan,
+    nom_plan: formule ? formule.nom : "Personnalisé",
+    nb_classes_max: classesMax,
+    bulletins_inclus: formule ? formule.bulletinsInclus : true,
+    cycle_autorise: formule ? formule.cycleAutorise : "tous",
+    prix: formule ? formule.prixBase : 0,
+    modules: modules,
+    statut: "actif",
+    date_debut: maintenantIso,
+    date_fin: dateFinIso
+  };
+
+  try {
+    afficherMsg("msgAbonnement", "info", "Enregistrement en cours...");
+    await sauvegarderAbonnementEcole(ecole.id, aboData);
+
+    // Mettre à jour l'état mémoire
+    const { data: ecUp } = await supabaseClient.from("ecoles").select("*").eq("id", ecole.id).single();
+    if (ecUp) {
+      ECOLE_SELECTIONNEE = ecUp;
+      const idx = ECOLES_ADMIN.findIndex(e => e.id === ecole.id);
+      if (idx !== -1) ECOLES_ADMIN[idx] = ecUp;
+    }
+
+    afficherMsg("msgAbonnement", "success", "✅ Formule d'abonnement et quotas enregistrés avec succès !");
+    setTimeout(() => {
+      togglePanneauAbonnement();
+      chargerDetailsAbonnement();
+    }, 800);
+  } catch(e) {
+    afficherMsg("msgAbonnement", "error", "❌ Erreur : " + e.message);
+  }
+}
+
+// ─── CRÉATION DIRECTE D'ACCÈS ENSEIGNANT / PERSONNEL ───
+function remplirCasesMatieresNouvProf(matieresPreselectionnees = []) {
+  const cont = document.getElementById("nouvProfMatieresListe");
+  if (!cont) return;
+  const setPre = new Set(typeof parserMatieresProfil === "function" ? parserMatieresProfil(matieresPreselectionnees) : []);
+  cont.innerHTML = MATIERES_COLLEGE.map(m => `
+    <label style="display:flex;align-items:center;gap:8px;background:#fff;border:1px solid #E2E8F0;border-radius:7px;padding:7px 10px;margin:0;cursor:pointer;font-size:12.5px;font-weight:600;color:var(--navy);">
+      <input type="checkbox" class="chk-nouv-prof-matiere" value="${escapeHtml(m)}" ${setPre.has(m) ? "checked" : ""} onchange="actualiserCompteurMatieresNouvProf()" style="width:auto;margin:0;accent-color:var(--navy);">
+      <span>${escapeHtml(m)}</span>
+    </label>
+  `).join("");
+  actualiserCompteurMatieresNouvProf();
+}
+
+function actualiserCompteurMatieresNouvProf() {
+  const nb = document.querySelectorAll("#nouvProfMatieresListe .chk-nouv-prof-matiere:checked").length;
+  const el = document.getElementById("compteurMatieresNouvProf");
+  if (el) el.textContent = `${nb} sélectionnée${nb > 1 ? "s" : ""}`;
+}
+
+function basculerToutesMatieresNouvProf() {
+  const cases = [...document.querySelectorAll("#nouvProfMatieresListe .chk-nouv-prof-matiere")];
+  if (!cases.length) return;
+  const toutCoche = cases.every(c => c.checked);
+  cases.forEach(c => { c.checked = !toutCoche; });
+  actualiserCompteurMatieresNouvProf();
+}
+
+function getMatieresSelectionneesNouvProf() {
+  return [...document.querySelectorAll("#nouvProfMatieresListe .chk-nouv-prof-matiere:checked")].map(c => c.value);
+}
+
+function surClasseNouvProfChange() {
+  const sel = document.getElementById("nouvProfClasse");
+  const role = document.getElementById("nouvProfRole")?.value;
+  const colMat = document.getElementById("colNouvProfMatiere");
+  if (!colMat) return;
+  if (role !== "enseignant" || !sel || !sel.value) {
+    colMat.style.display = "none";
+    return;
+  }
+  const opt = sel.options[sel.selectedIndex];
+  const niv = opt ? opt.dataset.niveau : "";
+  if (niv && estCollege(niv)) {
+    colMat.style.display = "block";
+    if (!document.querySelectorAll("#nouvProfMatieresListe .chk-nouv-prof-matiere").length) {
+      remplirCasesMatieresNouvProf();
+    }
+  } else {
+    colMat.style.display = "none";
+  }
+}
+
+function surRoleNouvProfChange() {
+  const role = document.getElementById("nouvProfRole").value;
+  const colClasse = document.getElementById("colNouvProfClasse");
+  if (colClasse) colClasse.style.display = (role === "enseignant") ? "block" : "none";
+  surClasseNouvProfChange();
+}
+
+async function telechargerCouponAcces() {
+  if (!DERNIER_COUPON_CREE) {
+    afficherMsg("msgNouvProf", "error", "Aucun coupon généré à télécharger.");
+    return;
+  }
+  await telechargerPdfCouponAcces(DERNIER_COUPON_CREE, ECOLE_COUPON_CREE);
+}
+
+async function onCreerAccesEnseignant() {
+  if (!["super_admin", "directeur"].includes(MON_PROFIL?.role)) {
+    return afficherMsg("msgNouvProf", "error", "⛔ Action réservée au directeur et à l'administrateur.");
+  }
+  const nom = document.getElementById("nouvProfNom").value.trim();
+  const role = document.getElementById("nouvProfRole").value;
+  const telBrut = (document.getElementById("nouvProfTel")?.value || "").trim();
+  const telNorm = typeof normaliserTelephoneE164 === "function" ? normaliserTelephoneE164(telBrut) : telBrut;
+  const emailReel = (document.getElementById("nouvProfEmail")?.value || "").trim().toLowerCase();
+  if (role === "super_admin" || (role === "directeur" && MON_PROFIL.role !== "super_admin")) {
+    return afficherMsg("msgNouvProf", "error", "⛔ Vous ne pouvez pas attribuer ce rôle.");
+  }
+  if (!["enseignant", "secretaire", "directeur"].includes(role)) {
+    return afficherMsg("msgNouvProf", "error", "Rôle demandé invalide.");
+  }
+  if (!emailReel) {
+    return afficherMsg("msgNouvProf", "error", "Veuillez obligatoirement renseigner une adresse Gmail / e-mail pour permettre la récupération du compte en cas d'oubli.");
+  }
+  if (typeof estEmailReelValide === "function" ? !estEmailReelValide(emailReel) : (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailReel) || emailReel.endsWith("@sah-ecole.local") || emailReel === "honoreagbodo@gmail.com")) {
+    return afficherMsg("msgNouvProf", "error", "⛔ Veuillez saisir une véritable adresse Gmail ou e-mail personnelle (ex: nom@gmail.com).");
+  }
+  if (telBrut && (!telNorm || telNorm.replace(/[^0-9]/g, "").length < 8)) {
+    return afficherMsg("msgNouvProf", "error", "Numéro de téléphone invalide (minimum 8 chiffres, ex: 90123456 ou +22890123456).");
+  }
+  const classeId = role === "enseignant" ? (document.getElementById("nouvProfClasse")?.value || null) : null;
+  const classeSelObj = classeId ? CLASSES_ADMIN.find(c => c.id === classeId) : null;
+  const estClasseCollege = !!(role === "enseignant" && classeSelObj && estCollege(classeSelObj.niveau_base));
+  const matieresChoisies = estClasseCollege ? getMatieresSelectionneesNouvProf() : [];
+  const matiere = (estClasseCollege && typeof formaterMatieresProfil === "function")
+    ? formaterMatieresProfil(matieresChoisies)
+    : (matieresChoisies.length ? matieresChoisies.join(", ") : null);
+  const mdpSaisi = (document.getElementById("nouvProfMdp").value || "").trim();
+  const mdp = mdpSaisi || _genererMotDePasseAleatoireAdmin(10);
+  const zoneFiche = document.getElementById("ficheAccesGeneree");
+
+  if (!nom) {
+    return afficherMsg("msgNouvProf", "error", "Veuillez saisir le nom complet de l'enseignant ou collaborateur.");
+  }
+  if (mdp.length < 6) {
+    return afficherMsg("msgNouvProf", "error", "Le mot de passe initial doit contenir au moins 6 caractères.");
+  }
+
+  let ecole = await getEcoleCourante();
+  if (MON_PROFIL.role === "super_admin") {
+    const selEcoleProf = document.getElementById("selEcoleNouvProf");
+    if (selEcoleProf && selEcoleProf.value) {
+      const trouv = (ECOLES_ADMIN || []).find(e => e.id === selEcoleProf.value) || (typeof ECOLES_POUR_LICENCE_SUPER_ADMIN !== "undefined" ? ECOLES_POUR_LICENCE_SUPER_ADMIN.find(e => e.id === selEcoleProf.value) : null);
+      if (trouv) ecole = trouv;
+    }
+  }
+
+  if (!ecole || !ecole.id || (MON_PROFIL.role !== "super_admin" && ecole.id !== MON_PROFIL.ecole_id)) {
+    return afficherMsg("msgNouvProf", "error", "Veuillez sélectionner un établissement valide.");
+  }
+
+  // Création de l'identifiant propre (ex: paul.mensah)
+  const identifiant = nom.toLowerCase()
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, ".")
+    .replace(/^\.+|\.+$/g, "");
+
+  const emailConnexion = emailReel || identifiantVersEmail(identifiant);
+
+  // 0. VÉRIFICATION ABONNEMENT ACTIF POUR AJOUTER DU PERSONNEL
+  if (MON_PROFIL.role !== "super_admin" && typeof verifierQuotaPersonnel === "function") {
+    const profilsEcole = await listerProfilsValides(ecole.id);
+    const verifQuotaPerso = verifierQuotaPersonnel(ecole, profilsEcole, role);
+    if (!verifQuotaPerso.autorise) {
+      afficherMsg("msgNouvProf", "error", "⛔ " + verifQuotaPerso.message);
+      if (typeof ouvrirModalPaiementExpress === "function") {
+        ouvrirModalPaiementExpress({
+          motif: verifQuotaPerso.motif,
+          message: verifQuotaPerso.message,
+          ecole: ecole,
+          besoinBulletins: false,
+          onSucces: () => location.reload()
+        });
+      }
+      return;
+    }
+  }
+
+  // 1. VÉRIFICATION STRICTE DE NON-DOUBLON DE PERSONNEL
+  const verifMembre = await verifierMembrePersonnelExistant(ecole.id, { identifiant, nom_complet: nom, telephone: telNorm, email: emailConnexion, role });
+  if (verifMembre.existe) {
+    return afficherMsg("msgNouvProf", "error", `❌ Impossible de créer le compte : ${verifMembre.message}`);
+  }
+
+  // 2. VÉRIFICATION AFFECTATION CLASSE (Primaire = 1 titulaire unique ; Collège = 1 ou plusieurs matières obligatoires)
+  if (role === "enseignant") {
+    if (!classeId) {
+      return afficherMsg("msgNouvProf", "error", "Veuillez obligatoirement sélectionner une classe pour cet enseignant.");
+    }
+    if (estClasseCollege && (!matieresChoisies || matieresChoisies.length === 0)) {
+      return afficherMsg("msgNouvProf", "error", "Veuillez sélectionner au moins une matière pour cette classe de collège.");
+    }
+    const verifDispo = await verifierEnseignantClasseDisponible(ecole.id, classeId);
+    if (!verifDispo.disponible) {
+      const pEx = verifDispo.enseignant;
+      const nomCl = classeSelObj?.nom || "sélectionnée";
+      return afficherMsg("msgNouvProf", "error", `❌ Affectation refusée : La classe "${nomCl}" a déjà un enseignant titulaire assigné (${pEx.titre || 'M.'} ${pEx.nom_complet}). Une classe du primaire ne peut avoir qu'un seul enseignant titulaire.`);
+    }
+  }
+
+  try {
+    afficherMsg("msgNouvProf", "info", "Création du compte en cours...");
+
+    const userId = (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function")
+      ? crypto.randomUUID()
+      : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
+          const r = Math.random() * 16 | 0, v = c === 'x' ? r : (r & 0x3 | 0x8);
+          return v.toString(16);
+        });
+
+    let authUserId = userId;
+    const estConnecteServeur = typeof supabaseClient?.estConnecteASupabase === "function" && supabaseClient.estConnecteASupabase();
+    const { data: authRes, error: authErr } = await supabaseClient.auth.signUp({
+      email: emailConnexion,
+      password: mdp,
+      options: {
+        preserveCurrentSession: true,
+        requireRealAuth: estConnecteServeur,
+        data: {
+          nom_complet: nom,
+          role: role,
+          ecole_id: ecole.id,
+          classe_id: classeId,
+          matiere: matiere,
+          telephone: telNorm,
+          identifiant: identifiant
+        }
+      }
+    });
+    if (authErr) {
+      const errLow = String(authErr.message || "").toLowerCase();
+      if (errLow.includes("already registered")) {
+        throw new Error(emailReel
+          ? `L'adresse e-mail "${emailReel}" est déjà enregistrée sur un autre compte.`
+          : `L'identifiant "${identifiant}" existe déjà dans l'authentification. Saisissez aussi un e-mail Gmail réel ou un autre prénom.`);
+      }
+      throw authErr;
+    }
+    if (authRes && authRes.user && authRes.user.id) {
+      authUserId = authRes.user.id;
+    }
+
+    const mdpHache = typeof hacherMotDePasse === "function" ? await hacherMotDePasse(mdp) : mdp;
+    const estHache = typeof isHashMotDePasse === "function" ? isHashMotDePasse(mdpHache) : false;
+
+    const nouveauProfil = {
+      id: authUserId,
+      email: emailConnexion,
+      nom_complet: nom,
+      role: role,
+      ecole_id: ecole.id,
+      classe_id: classeId,
+      matiere: matiere,
+      telephone: telNorm,
+      identifiant: identifiant,
+      titre: "M."
+    };
+    if (estHache) {
+      nouveauProfil.mot_de_passe = mdpHache;
+    }
+
+    try {
+      const res = await supabaseClient.from("profiles").upsert(nouveauProfil);
+      if (res && res.error) {
+        const profilStandard = {
+          id: authUserId,
+          nom_complet: nom,
+          role: role,
+          ecole_id: ecole.id,
+          classe_id: classeId,
+          matiere: matiere,
+          telephone: telNorm,
+          identifiant: identifiant,
+          titre: "M."
+        };
+        await supabaseClient.from("profiles").upsert(profilStandard);
+      }
+    } catch (dbErr) {
+      console.warn("Notice insertion profil:", dbErr);
+    }
+
+    // Persister dans le magasin local sans jamais enregistrer le mot de passe en clair
+    try {
+      const store = typeof getLocalStore === "function" ? getLocalStore() : null;
+      if (store) {
+        if (!Array.isArray(store.profiles)) store.profiles = [];
+        const profilLocal = { ...nouveauProfil };
+        if (!estHache) delete profilLocal.mot_de_passe;
+        const idx = store.profiles.findIndex(p => p.id === authUserId || (p.identifiant === identifiant && p.ecole_id === ecole.id));
+        if (idx !== -1) store.profiles[idx] = { ...store.profiles[idx], ...profilLocal };
+        else store.profiles.push(profilLocal);
+        if (typeof saveLocalStore === "function") saveLocalStore(store);
+      }
+    } catch (_) {}
+
+    // Si rôle enseignant, propager le nom du titulaire sur la classe (ou le premier intervenant au collège)
+    if (role === "enseignant" && classeId && (!estClasseCollege || !classeSelObj?.enseignant_id)) {
+      await assignerEnseignantClasseDb(classeId, authUserId, nom, "M.");
+    }
+
+    afficherMsg("msgNouvProf", "success", `✅ Compte créé avec succès pour ${nom} !`);
+
+    const nomClasse = classeSelObj?.nom || "Non assignée";
+    const nomEcole = typeof extraireNomEcole === "function" ? extraireNomEcole(ecole, "ÉTABLISSEMENT SCOLAIRE") : (ecole.nom || "ÉTABLISSEMENT SCOLAIRE");
+
+    DERNIER_COUPON_CREE = {
+      nom,
+      role,
+      classe: nomClasse,
+      matiere,
+      identifiant,
+      telephone: telNorm,
+      email: emailReel || "",
+      motDePasse: mdp,
+      lienConnexion: `${window.location.origin}/connexion.html`,
+      ecoleNom: nomEcole,
+      ecoleLieu: ecole.lieu || "",
+      ecoleTel: ecole.tel || ecole.telephone || ""
+    };
+    ECOLE_COUPON_CREE = ecole;
+
+    zoneFiche.innerHTML = `
+      <div style="background:#FAF8F4;border:2px dashed var(--gold);border-radius:10px;padding:18px;margin-top:16px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+          <b style="color:var(--navy);font-size:15px;">🎟️ Coupon d'accès généré</b>
+          <span class="badge badge-vert">Compte Actif</span>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(180px, 1fr));gap:10px;font-size:13.5px;margin-bottom:14px;background:#fff;padding:12px;border-radius:8px;border:1px solid var(--border);">
+          <div><span style="color:var(--muted);">Utilisateur :</span> <b>${escapeHtml(nom)}</b></div>
+          <div><span style="color:var(--muted);">Rôle :</span> <b>${escapeHtml(role)}</b></div>
+          <div><span style="color:var(--muted);">Classe :</span> <b>${escapeHtml(nomClasse)}</b></div>
+          ${telNorm ? `<div><span style="color:var(--muted);">Téléphone :</span> <b>${escapeHtml(telNorm)}</b></div>` : ""}
+          ${emailReel ? `<div><span style="color:var(--muted);">Gmail / E-mail :</span> <b>${escapeHtml(emailReel)}</b></div>` : ""}
+          ${matiere ? `<div style="grid-column:1 / -1;"><span style="color:var(--muted);">Matière(s) :</span> <b>${escapeHtml(matiere)}</b></div>` : ""}
+          <div><span style="color:var(--muted);">Identifiant :</span> <code style="background:#F3F0E8;padding:2px 6px;border-radius:4px;font-weight:bold;color:var(--navy);">${escapeHtml(identifiant)}</code></div>
+          <div><span style="color:var(--muted);">Mot de passe initial :</span> <code style="background:#F3F0E8;padding:2px 6px;border-radius:4px;font-weight:bold;color:var(--navy);">${escapeHtml(mdp)}</code></div>
+        </div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-or btn-sm" onclick="telechargerCouponAcces()">📥 Télécharger le coupon</button>
+        </div>
+      </div>
+    `;
+
+    document.getElementById("nouvProfNom").value = "";
+    const inpTel = document.getElementById("nouvProfTel");
+    if (inpTel) inpTel.value = "";
+    const inpEmail = document.getElementById("nouvProfEmail");
+    if (inpEmail) inpEmail.value = "";
+    const inpMdp = document.getElementById("nouvProfMdp");
+    if (inpMdp) inpMdp.value = _genererMotDePasseAleatoireAdmin(10);
+    remplirCasesMatieresNouvProf([]);
+    try {
+      await onChangeEcoleClasses();
+      await chargerComptes();
+    } catch (errComptes) {
+      console.warn("Actualisation de la liste des comptes:", errComptes);
+    }
+
+  } catch(e) {
+    afficherMsg("msgNouvProf", "error", "❌ " + (e.message || "Erreur"));
+  }
+}
+
+// ─── ENREGISTREMENT INITIAL DE L'ÉTABLISSEMENT DU DIRECTEUR ───
+async function onCreerEcoleDirecteur() {
+  const nom = document.getElementById("directeurNouvEcoleNom").value.trim();
+  if (!nom) return afficherMsg("msgDirecteurEcole", "error", "Le nom de l'école est requis.");
+  const lieu = document.getElementById("directeurNouvEcoleLieu").value.trim();
+  const tel = document.getElementById("directeurNouvEcoleTel").value.trim();
+  const iepp = document.getElementById("directeurNouvEcoleIepp").value.trim();
+  const dre = document.getElementById("directeurNouvEcoleDre").value.trim();
+  const deviseSaisie = document.getElementById("directeurNouvEcoleDevise").value.trim();
+  const devise = typeof encoderDeviseAbonnement === "function"
+    ? encoderDeviseAbonnement(deviseSaisie, {
+        plan: "gratuit",
+        nom_plan: "Inscription Gratuite",
+        nb_classes_max: 999,
+        bulletins_inclus: false,
+        cycle_autorise: "tous",
+        prix: 0,
+        modules: ["notes_bulletins"],
+        statut: "actif",
+        type_compte: "ecole",
+        est_solo: false
+      })
+    : deviseSaisie;
+
+  try {
+    afficherMsg("msgDirecteurEcole", "info", "Création de l'établissement en cours...");
+    const nouvelleEcole = await creerEcole(nom, lieu, tel, iepp, devise, dre);
+    if (nouvelleEcole && nouvelleEcole.id) {
+      MON_PROFIL.ecole_id = nouvelleEcole.id;
+      await supabaseClient.from("profiles").update({ ecole_id: nouvelleEcole.id }).eq("id", MON_PROFIL.id);
+    }
+    afficherMsg("msgDirecteurEcole", "success", "✅ Établissement créé et rattaché à votre compte !");
+    setTimeout(() => {
+      rendreTout();
+    }, 700);
+  } catch (e) {
+    afficherMsg("msgDirecteurEcole", "error", "❌ Erreur : " + e.message);
+  }
+}
+
+// ─── CLASSES ───
+async function onChangeEcoleClasses() {
+  const ecole = await getEcoleCourante();
+  if (!ecole || !ecole.id) return;
+  CLASSES_ADMIN = await listerClasses(ecole.id);
+
+  // Hydrater tous les enseignants assignés (1 ou plusieurs au Collège)
+  const profilsEcole = await listerProfilsValides(ecole.id);
+  const enseignantsParClasse = new Map();
+  (profilsEcole || []).forEach(p => {
+    if (p.classe_id && p.role === "enseignant") {
+      if (!enseignantsParClasse.has(p.classe_id)) enseignantsParClasse.set(p.classe_id, []);
+      enseignantsParClasse.get(p.classe_id).push(p);
+    }
+  });
+
+  // Mettre à jour la table des classes
+  const tbody = document.querySelector("#tableClasses tbody");
+  if (tbody) {
+    tbody.innerHTML = CLASSES_ADMIN.length ? CLASSES_ADMIN.map(c => {
+      const profs = enseignantsParClasse.get(c.id) || [];
+      let htmlProfs = "";
+      if (profs.length > 0) {
+        htmlProfs = profs.map(p => {
+          const mats = typeof parserMatieresProfil === "function" ? parserMatieresProfil(p.matiere) : [];
+          const suffixMat = estCollege(c.niveau_base) && mats.length ? ` <small style="color:var(--muted);font-weight:600;">(${escapeHtml(mats.join(", "))})</small>` : "";
+          return `<div><span style="font-weight:600;color:var(--navy);">👨‍🏫 ${escapeHtml(p.titre || "M.")} ${escapeHtml(p.nom_complet || "")}</span>${suffixMat}</div>`;
+        }).join("");
+      } else if (c.enseignant_nom) {
+        htmlProfs = `<span style="font-weight:600;color:var(--navy);">👨‍🏫 ${escapeHtml(c.enseignant_titre || "M.")} ${escapeHtml(c.enseignant_nom)}</span>`;
+      } else {
+        htmlProfs = `<span style="color:var(--muted);font-style:italic;">— Aucun enseignant assigné</span>`;
+      }
+      return `
+        <tr>
+          <td><b style="color:var(--navy);font-size:14px;">${escapeHtml(c.nom)}</b></td>
+          <td><span style="font-family:monospace;font-size:13px;color:#475569;">${escapeHtml(c.annee_scolaire || ANNEE_SCOLAIRE_ACTUELLE)}</span></td>
+          <td>${htmlProfs}</td>
+          <td style="text-align:right;">
+            <button class="btn btn-sm btn-red" style="padding:4px 10px;margin:0;" onclick="onSupprimerClasse('${escapeHtml(escapeJsStr(c.id))}')" title="Supprimer la classe">🗑️</button>
+          </td>
+        </tr>`;
+    }).join("") : `<tr><td colspan="4" class="empty">Aucune classe créée pour cet établissement.</td></tr>`;
+  }
+
+  // Mettre à jour le dropdown pour la création directe d'accès enseignant
+  const selProfClasse = document.getElementById("nouvProfClasse");
+  if (selProfClasse) {
+    const valActuelle = selProfClasse.value;
+    selProfClasse.innerHTML = '<option value="">-- Sélectionner une classe --</option>' +
+      CLASSES_ADMIN.map(c => {
+        const profs = enseignantsParClasse.get(c.id) || [];
+        let label = c.nom;
+        if (estCollege(c.niveau_base)) {
+          if (profs.length > 0) label = `${c.nom} (${profs.length} enseignant${profs.length > 1 ? "s" : ""})`;
+        } else {
+          const prof = profs[0]
+            ? ((profs[0].titre || "M.") + " " + (profs[0].nom_complet || ""))
+            : (c.enseignant_nom ? ((c.enseignant_titre || "M.") + " " + c.enseignant_nom) : "");
+          if (prof) label = `${c.nom} (Occupée : ${prof})`;
+        }
+        return `<option value="${escapeHtml(c.id)}" data-niveau="${escapeHtml(c.niveau_base)}">${escapeHtml(label)}</option>`;
+      }).join("");
+    if (valActuelle && CLASSES_ADMIN.some(c => c.id === valActuelle)) {
+      selProfClasse.value = valActuelle;
+    }
+    selProfClasse.onchange = surClasseNouvProfChange;
+    surClasseNouvProfChange();
+  }
+
+  // Mettre à jour les quotas affichés
+  await chargerDetailsAbonnement();
+}
+
+async function onCreerClasse() {
+  const ecole = await getEcoleCourante();
+  const niveau = document.getElementById("nouvClasseNiveau").value;
+  const suffixe = document.getElementById("nouvClasseSuffixe").value;
+  const annee = document.getElementById("nouvClasseAnnee").value.trim();
+  if (!ecole || !annee) return afficherMsg("msgClasse", "error", "Champs requis manquants.");
+
+  // Vérification stricte du quota de classes et du cycle selon l'abonnement
+  const verification = verifierQuotaClasses(ecole, CLASSES_ADMIN.length, niveau);
+  if (!verification.autorise && MON_PROFIL.role !== "super_admin") {
+    return afficherMsg(
+      "msgClasse",
+      "error",
+      `⛔ ${verification.message} Rendez-vous dans la sous-rubrique "Abonnement" de la barre latérale pour passer à une formule supérieure.`
+    );
+  }
+
+  try {
+    await creerClasse(ecole.id, niveau, suffixe, annee);
+    afficherMsg("msgClasse", "success", "✅ Classe ajoutée avec succès !");
+    await onChangeEcoleClasses();
+  } catch (e) {
+    afficherMsg("msgClasse", "error", "❌ " + e.message);
+  }
+}
+
+async function onSupprimerClasse(classeId) {
+  if (MON_PROFIL?.role !== "super_admin" && !CLASSES_ADMIN.some(c => c.id === classeId)) {
+    return afficherMsg("msgClasse", "error", "⛔ Action refusée : classe hors de votre établissement.");
+  }
+  afficherDialogueConfirmation({
+    icone: "📚",
+    titre: "Supprimer la classe",
+    message: "Êtes-vous certain de vouloir supprimer cette classe ainsi que tous ses élèves et notes associés ?",
+    texteBouton: "🗑️ Oui, Supprimer la classe",
+    boutonClasse: "btn-red",
+    onConfirmer: async () => {
+      try {
+        await supprimerClasse(classeId);
+        await onChangeEcoleClasses();
+      } catch (e) {
+        afficherMsg("msgClasse", "error", "❌ Erreur : " + (e.message || "Erreur"));
+      }
+    }
+  });
+}
+
+// ─── COMPTES ───
+async function chargerComptes() {
+  if (!["super_admin", "directeur"].includes(MON_PROFIL?.role)) return;
+  const ecoleCourante = await getEcoleCourante();
+  const ecoleFiltre = MON_PROFIL.role === "super_admin" ? null : (MON_PROFIL.ecole_id || ecoleCourante?.id || "__AUCUNE__");
+
+  let [attente, valides] = await Promise.all([
+    listerProfilsEnAttente(ecoleFiltre),
+    listerProfilsValides(ecoleFiltre)
+  ]);
+
+  if (MON_PROFIL.role !== "super_admin") {
+    attente = (attente || []).filter(p =>
+      p.role !== "super_admin" &&
+      p.demande_role !== "super_admin" &&
+      (!p.ecole_id || p.ecole_id === MON_PROFIL.ecole_id)
+    );
+    valides = (valides || []).filter(p =>
+      p.role !== "super_admin" &&
+      p.ecole_id === MON_PROFIL.ecole_id
+    );
+  }
+
+  _PROFILS_ADMIN_MAP = new Map();
+  [...(attente || []), ...(valides || [])].forEach(p => {
+    if (p && p.id) _PROFILS_ADMIN_MAP.set(p.id, p);
+  });
+
+  const badgeRouge = document.getElementById("badgeNombreComptesAttenteRouge");
+  if (badgeRouge) {
+    badgeRouge.textContent = attente.length;
+    badgeRouge.style.display = attente.length > 0 ? "inline-block" : "none";
+  }
+
+  const zoneAtt = document.getElementById("zoneAttente");
+  if (zoneAtt) {
+    zoneAtt.innerHTML = attente.length ? attente.map(p => {
+      const jsId = escapeHtml(escapeJsStr(p.id));
+      const jsEcId = escapeHtml(escapeJsStr(p.ecole_id || ecoleCourante?.id || ''));
+      const jsClId = escapeHtml(escapeJsStr(p.classe_id || ''));
+      const jsMat = escapeHtml(escapeJsStr(p.matiere || ''));
+      return `
+      <div class="compte-attente-carte">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+          <div>
+            <b style="color:var(--navy);font-size:14px;">${escapeHtml(p.titre || "")} ${escapeHtml(p.nom_complet || "")}</b>
+            <small style="color:var(--muted);margin-left:6px;">(${escapeHtml(p.identifiant || p.email || "Sans identifiant")})</small>
+          </div>
+          <span class="badge badge-attente">EN ATTENTE</span>
+        </div>
+        <div style="font-size:12.5px;color:var(--muted);margin-top:6px;">
+          Établissement souhaité : <b>${escapeHtml(p.ecoles?.nom || ecoleCourante?.nom || "—")}</b> · Classe souhaitée : <b>${escapeHtml(p.classes?.nom || "—")}</b> ${p.matiere ? "· Matière : " + escapeHtml(p.matiere) : ""} · Rôle sollicité : <b style="text-transform:uppercase;color:var(--navy);">${escapeHtml(p.demande_role || "enseignant")}</b>
+        </div>
+        <div class="row" style="margin-top:10px;margin-bottom:12px;">
+          <div style="max-width:260px;">
+            <label style="font-size:12px;margin-bottom:4px;">Attribuer le rôle :</label>
+            <select id="role_${escapeHtml(p.id)}" style="padding:6px 10px;font-size:12.5px;border-radius:6px;border:1px solid #CBD5E1;background:#fff;">
+              <option value="enseignant" ${p.demande_role === "enseignant" ? "selected" : ""}>👨‍🏫 Enseignant(e)</option>
+              <option value="secretaire" ${p.demande_role === "secretaire" ? "selected" : ""}>📋 Secrétaire</option>
+              <option value="directeur" ${p.demande_role === "directeur" ? "selected" : ""}>👔 Directeur(trice)</option>
+              ${MON_PROFIL.role === "super_admin" ? '<option value="super_admin">👑 Administrateur (Super Admin)</option>' : ""}
+            </select>
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn btn-sm btn-green" onclick="onValiderProfil('${jsId}','${jsEcId}','${jsClId}','${jsMat}')">✅ Valider l'accès</button>
+          <button class="btn btn-sm btn-red" onclick="onRefuserProfil('${jsId}')">❌ Refuser</button>
+        </div>
+      </div>`;
+    }).join("") : `<div class="empty">Aucun compte en attente de validation.</div>`;
+  }
+
+  const afficherColEcole = MON_PROFIL.role === "super_admin";
+  const zoneVal = document.getElementById("zoneValides");
+  if (zoneVal) {
+    zoneVal.innerHTML = valides.length ? `
+      <div class="table-responsive">
+        <table>
+          <thead>
+            <tr>
+              <th>Nom & Identifiant</th>
+              <th>Rôle Actuel</th>
+              <th>Modifier le Rôle</th>
+              ${afficherColEcole ? '<th>Établissement</th>' : ''}
+              <th>Classe Affectée</th>
+              <th style="text-align:right;">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${valides.map(p => {
+              const classeObj = p.classe_id ? CLASSES_ADMIN.find(c => c.id === p.classe_id) : null;
+              const estProfCollege = p.role === "enseignant" && classeObj && estCollege(classeObj.niveau_base);
+              const matsProf = estProfCollege && typeof parserMatieresProfil === "function" ? parserMatieresProfil(p.matiere) : [];
+              const jsId = escapeHtml(escapeJsStr(p.id));
+              const jsEcId = escapeHtml(escapeJsStr(p.ecole_id || ''));
+              const jsClId = escapeHtml(escapeJsStr(p.classe_id || ''));
+              const jsRole = escapeHtml(escapeJsStr(p.role || ''));
+              const jsNom = escapeHtml(escapeJsStr(p.nom_complet || ""));
+              const jsClasse = escapeHtml(escapeJsStr(classeObj?.nom || p.classes?.nom || ""));
+              const jsMat = escapeHtml(escapeJsStr(p.matiere || ""));
+              const emailBrut = String(p.email || "").trim();
+              const emailReelAff = (emailBrut.includes("@") && !emailBrut.toLowerCase().endsWith("@sah-ecole.local")) ? emailBrut : "";
+              const telAff = String(p.telephone || "").trim();
+              return `
+              <tr>
+                <td>
+                  <div style="display:flex;align-items:center;gap:6px;">
+                    <b style="color:var(--navy);font-size:13.5px;">${escapeHtml(p.titre || "")} ${escapeHtml(p.nom_complet || "")}</b>
+                    ${p.id === MON_PROFIL.id ? '<span class="badge badge-or" style="font-size:10px;">VOUS</span>' : ''}
+                  </div>
+                  <small style="color:var(--muted);font-family:monospace;font-size:12px;">${escapeHtml(p.identifiant || p.email || "—")}</small>
+                  <div style="font-size:11px;margin-top:3px;display:flex;flex-wrap:wrap;gap:8px;color:#475569;">
+                    ${telAff ? `<span>📱 ${escapeHtml(telAff)}</span>` : ""}
+                    ${emailReelAff ? `<span>📧 ${escapeHtml(emailReelAff)}</span>` : ""}
+                    ${(!telAff && !emailReelAff && p.role !== "super_admin") ? '<span style="color:#B45309;font-weight:600;">⚠️ Sans e-mail ni tél.</span>' : ""}
+                  </div>
+                </td>
+                <td><span class="badge badge-${escapeHtml(p.role)}">${escapeHtml(p.role)}</span></td>
+                <td>
+                  <select id="role_change_${escapeHtml(p.id)}" ${p.id === MON_PROFIL.id ? 'disabled title="Vous ne pouvez pas modifier votre propre rôle de directeur"' : ''} style="padding:5px 8px;font-size:12px;border:1px solid #CBD5E1;border-radius:6px;background:#fff;" onchange="onChangerRoleDirect('${jsId}', this.value, '${jsEcId}', '${jsClId}', '${jsMat}')">
+                    <option value="directeur" ${p.role === "directeur" ? "selected" : ""}>👔 Directeur</option>
+                    ${MON_PROFIL.role === "super_admin" ? `<option value="super_admin" ${p.role === "super_admin" ? "selected" : ""}>👑 Administrateur (Super Admin)</option>` : ''}
+                    <option value="enseignant" ${p.role === "enseignant" ? "selected" : ""}>👨‍🏫 Enseignant</option>
+                    <option value="secretaire" ${p.role === "secretaire" ? "selected" : ""}>📋 Secrétaire</option>
+                  </select>
+                </td>
+                ${afficherColEcole ? `<td>${escapeHtml(p.ecoles?.nom || ecoleCourante?.nom || "—")}</td>` : ''}
+                <td>
+                  ${p.role === "enseignant" && CLASSES_ADMIN.length ? `
+                    <select style="padding:4px 6px;font-size:11.5px;border:1px solid #CBD5E1;border-radius:6px;background:#fff;max-width:165px;" onchange="onChangerClasseEnseignant('${jsId}', this.value, '${jsRole}', '${jsEcId}', '${jsMat}', '${jsNom}')">
+                      <option value="">-- Sans classe --</option>
+                      ${CLASSES_ADMIN.map(c => `<option value="${escapeHtml(c.id)}" ${c.id === p.classe_id ? "selected" : ""}>${escapeHtml(c.nom)}</option>`).join("")}
+                    </select>
+                    ${estProfCollege ? `
+                      <div style="margin-top:5px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                        <span style="font-size:11px;color:${matsProf.length ? 'var(--navy)' : '#B45309'};font-weight:600;">
+                          ${matsProf.length ? `📚 ${escapeHtml(matsProf.join(", "))}` : "⚠️ Aucune matière"}
+                        </span>
+                        <button type="button" class="btn btn-sm btn-fantome" style="padding:2px 7px;font-size:11px;margin:0;" onclick="ouvrirModalMatieresEnseignant('${jsId}', '${jsNom}', '${jsClasse}', '${jsEcId}', '${jsRole}', '${jsClId}', '${jsMat}')">Modifier matières</button>
+                      </div>
+                    ` : ""}
+                  ` : (p.classes?.nom ? escapeHtml(p.classes.nom) : (p.role === "enseignant" ? '<span style="color:var(--muted);font-style:italic;">Sans classe</span>' : "—"))}
+                </td>
+                <td style="text-align:right;">
+                  <div style="display:inline-flex;gap:6px;align-items:center;">
+                    ${p.role !== "super_admin" ? `<button class="btn btn-sm btn-fantome" style="padding:4px 8px;font-size:11px;" onclick="ouvrirModalContactMembre('${jsId}')" title="Ajouter ou modifier téléphone / e-mail">✏️ Contact</button>` : ""}
+                    <button class="btn btn-sm btn-fantome" style="padding:4px 8px;font-size:11px;" onclick="onRefuserProfil('${jsId}')" title="Détacher de l'école">Détacher</button>
+                    ${p.id !== MON_PROFIL.id ? `
+                      <button class="btn btn-sm btn-red" style="padding:4px 8px;font-size:11px;" onclick="onSupprimerCompteDirect('${jsId}', '${jsNom}')" title="Supprimer définitivement ce compte">🗑️</button>
+                    ` : ''}
+                  </div>
+                </td>
+              </tr>
+            `;
+            }).join("")}
+          </tbody>
+        </table>
+      </div>
+    ` : `<div class="empty">Aucun compte validé pour l'instant.</div>`;
+  }
+}
+
+function ouvrirModalContactMembre(profilId) {
+  const profil = _PROFILS_ADMIN_MAP.get(profilId);
+  const verif = _verifierCibleProfilAdmin(profilId, profil?.ecole_id, profil?.role);
+  if (!verif.ok || !profil) {
+    afficherMsg("msgComptes", "error", verif.message || "Profil introuvable.");
+    return;
+  }
+  let modal = document.getElementById("modalContactMembre");
+  if (!modal) {
+    modal = document.createElement("div");
+    modal.id = "modalContactMembre";
+    modal.style.cssText = "position:fixed;inset:0;background:rgba(11,23,40,0.7);z-index:999999;display:flex;align-items:center;justify-content:center;padding:16px;backdrop-filter:blur(3px);";
+    document.body.appendChild(modal);
+  }
+  const emailActuel = (profil.email && !String(profil.email).toLowerCase().endsWith("@sah-ecole.local")) ? profil.email : "";
+  modal.innerHTML = `
+    <div style="background:#fff;border-radius:14px;max-width:460px;width:100%;box-shadow:0 25px 50px -12px rgba(0,0,0,0.35);overflow:hidden;border:1px solid #CBD5E1;">
+      <div style="padding:16px 20px;border-bottom:1px solid #E2E8F0;background:#F8FAFC;">
+        <h3 style="margin:0;font-size:16px;color:var(--navy);font-weight:800;">📱 Coordonnées du membre</h3>
+        <div style="font-size:12.5px;color:var(--muted);margin-top:3px;"><b>${escapeHtml(profil.nom_complet || profil.identifiant || "")}</b></div>
+      </div>
+      <div style="padding:18px 20px;display:flex;flex-direction:column;gap:12px;">
+        <div>
+          <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Adresse Gmail / E-mail *</label>
+          <input type="email" id="editContactEmail" value="${escapeHtml(emailActuel)}" placeholder="Ex: membre@gmail.com" style="width:100%;padding:9px 11px;border:1px solid #CBD5E1;border-radius:8px;">
+        </div>
+        <div>
+          <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Téléphone (optionnel)</label>
+          <input type="tel" id="editContactTel" value="${escapeHtml(profil.telephone || "")}" placeholder="Ex: +228 90 12 34 56" style="width:100%;padding:9px 11px;border:1px solid #CBD5E1;border-radius:8px;">
+        </div>
+        <div style="font-size:11.5px;color:#475569;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;padding:9px 11px;line-height:1.45;">
+          Si un ancien membre n'avait pas encore de Gmail, créez-lui un nouvel accès avec son véritable Gmail (et détachez l'ancien) pour qu'il puisse recevoir les codes de récupération.
+        </div>
+        <div id="msgModalContactMembre" class="msg" style="margin:0;"></div>
+      </div>
+      <div style="padding:14px 20px;background:#F8FAFC;border-top:1px solid #E2E8F0;display:flex;justify-content:flex-end;gap:10px;">
+        <button type="button" class="btn btn-fantome btn-sm" id="btnAnnulerContactModal">Annuler</button>
+        <button type="button" class="btn btn-or btn-sm" id="btnSauvContactModal">💾 Enregistrer</button>
+      </div>
+    </div>
+  `;
+  modal.style.display = "flex";
+  document.getElementById("btnAnnulerContactModal").onclick = () => { modal.style.display = "none"; };
+  document.getElementById("btnSauvContactModal").onclick = async () => {
+    const telBrut = (document.getElementById("editContactTel")?.value || "").trim();
+    const telNorm = typeof normaliserTelephoneE164 === "function" ? normaliserTelephoneE164(telBrut) : telBrut;
+    const em = (document.getElementById("editContactEmail")?.value || "").trim().toLowerCase();
+    if (!em || (typeof estEmailReelValide === "function" ? !estEmailReelValide(em) : (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em) || em.endsWith("@sah-ecole.local") || em === "honoreagbodo@gmail.com"))) {
+      return afficherMsg("msgModalContactMembre", "error", "Veuillez saisir une véritable adresse Gmail ou e-mail personnelle.");
+    }
+    if (telBrut && (!telNorm || telNorm.replace(/[^0-9]/g, "").length < 8)) {
+      return afficherMsg("msgModalContactMembre", "error", "Numéro invalide (ex: 90123456 ou +22890123456).");
+    }
+    try {
+      const targetEcole = MON_PROFIL.role === "super_admin" ? (profil.ecole_id || null) : MON_PROFIL.ecole_id;
+      const verifDup = await verifierMembrePersonnelExistant(targetEcole, { telephone: telNorm, email: em }, profil.id);
+      if (verifDup.existe) {
+        return afficherMsg("msgModalContactMembre", "error", verifDup.message);
+      }
+      await mettreAJourContactProfil(profil.id, { telephone: telNorm, email: em || undefined });
+      modal.style.display = "none";
+      afficherMsg("msgComptes", "success", `✅ Coordonnées mises à jour pour ${profil.nom_complet || profil.identifiant}.`);
+      await chargerComptes();
+    } catch (e) {
+      afficherMsg("msgModalContactMembre", "error", "❌ " + (e.message || "Erreur"));
+    }
+  };
+}
+
+function ouvrirModalMatieresEnseignant(profilId, nomComplet, nomClasse, ecoleId, role, classeId, matiereStr) {
+  const verif = _verifierCibleProfilAdmin(profilId, ecoleId, role);
+  if (!verif.ok) {
+    afficherMsg("msgComptes", "error", verif.message);
+    return;
+  }
+  let modal = document.getElementById("modalMatieresEnseignant");
+  if (!modal) {
+    modal = document.createElement("div");
+    modal.id = "modalMatieresEnseignant";
+    modal.style.cssText = "position:fixed;inset:0;background:rgba(11,23,40,0.7);z-index:999999;display:flex;align-items:center;justify-content:center;padding:16px;backdrop-filter:blur(3px);";
+    document.body.appendChild(modal);
+  }
+  const setActuelles = new Set(typeof parserMatieresProfil === "function" ? parserMatieresProfil(matiereStr) : []);
+  modal.innerHTML = `
+    <div style="background:#fff;border-radius:14px;max-width:560px;width:100%;box-shadow:0 25px 50px -12px rgba(0,0,0,0.35);overflow:hidden;border:1px solid #CBD5E1;">
+      <div style="padding:16px 20px;border-bottom:1px solid #E2E8F0;background:#F8FAFC;">
+        <h3 style="margin:0;font-size:16px;color:var(--navy);font-weight:800;">📚 Matières enseignées (${escapeHtml(nomClasse || "Collège")})</h3>
+        <div style="font-size:12.5px;color:var(--muted);margin-top:3px;">Sélectionnez une ou plusieurs matières pour <b>${escapeHtml(nomComplet)}</b>.</div>
+      </div>
+      <div style="padding:18px 20px;max-height:60vh;overflow:auto;">
+        <div style="display:grid;grid-template-columns:repeat(auto-fill, minmax(175px, 1fr));gap:8px;">
+          ${MATIERES_COLLEGE.map(m => `
+            <label style="display:flex;align-items:center;gap:8px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:7px;padding:8px 10px;margin:0;cursor:pointer;font-size:12.5px;font-weight:600;color:var(--navy);">
+              <input type="checkbox" class="chk-modal-prof-matiere" value="${escapeHtml(m)}" ${setActuelles.has(m) ? "checked" : ""} style="width:auto;margin:0;accent-color:var(--navy);">
+              <span>${escapeHtml(m)}</span>
+            </label>
+          `).join("")}
+        </div>
+        <div id="msgModalMatieres" class="msg" style="margin-top:12px;"></div>
+      </div>
+      <div style="padding:14px 20px;background:#F8FAFC;border-top:1px solid #E2E8F0;display:flex;justify-content:flex-end;gap:10px;">
+        <button type="button" class="btn btn-fantome btn-sm" id="btnAnnulerMatieresModal">Annuler</button>
+        <button type="button" class="btn btn-or btn-sm" id="btnEnregistrerMatieresModal">💾 Enregistrer les matières</button>
+      </div>
+    </div>
+  `;
+  modal.style.display = "flex";
+  document.getElementById("btnAnnulerMatieresModal").onclick = () => { modal.style.display = "none"; };
+  document.getElementById("btnEnregistrerMatieresModal").onclick = async () => {
+    const selectionnees = [...modal.querySelectorAll(".chk-modal-prof-matiere:checked")].map(c => c.value);
+    if (!selectionnees.length) {
+      afficherMsg("msgModalMatieres", "error", "Veuillez sélectionner au moins une matière.");
+      return;
+    }
+    const matiereFormatee = typeof formaterMatieresProfil === "function"
+      ? formaterMatieresProfil(selectionnees)
+      : selectionnees.join(", ");
+    try {
+      const targetEcole = MON_PROFIL.role === "super_admin" ? (ecoleId || MON_PROFIL.ecole_id) : MON_PROFIL.ecole_id;
+      await validerProfil(profilId, role, targetEcole, classeId, matiereFormatee);
+      modal.style.display = "none";
+      afficherMsg("msgComptes", "success", `✅ Matières mises à jour pour ${nomComplet} : ${matiereFormatee}`);
+      await onChangeEcoleClasses();
+      await chargerComptes();
+    } catch (e) {
+      afficherMsg("msgModalMatieres", "error", "❌ Erreur : " + (e.message || "Erreur"));
+    }
+  };
+}
+
+async function onChangerClasseEnseignant(profilId, nouvelleClasseId, role, ecoleId, matiereActuelle = "", nomComplet = "") {
+  const verif = _verifierCibleProfilAdmin(profilId, ecoleId, role);
+  if (!verif.ok) {
+    afficherMsg("msgComptes", "error", verif.message);
+    await chargerComptes();
+    return;
+  }
+  const targetEcole = MON_PROFIL.role === "super_admin" ? (ecoleId || MON_PROFIL.ecole_id) : MON_PROFIL.ecole_id;
+  try {
+    if (nouvelleClasseId) {
+      const verifDispo = await verifierEnseignantClasseDisponible(targetEcole, nouvelleClasseId, profilId);
+      if (!verifDispo.disponible) {
+        afficherMsg("msgComptes", "error", `❌ Action impossible : Cette classe possède déjà un enseignant titulaire (${verifDispo.enseignant?.titre || 'M.'} ${verifDispo.enseignant?.nom_complet}).`);
+        await chargerComptes();
+        return;
+      }
+    }
+    const nouvelleClasseObj = nouvelleClasseId ? CLASSES_ADMIN.find(c => c.id === nouvelleClasseId) : null;
+    const estNouvCollege = !!(nouvelleClasseObj && estCollege(nouvelleClasseObj.niveau_base));
+    const matiereAEnregistrer = estNouvCollege ? (matiereActuelle || null) : null;
+
+    await validerProfil(profilId, role, targetEcole, nouvelleClasseId || null, matiereAEnregistrer);
+    afficherMsg("msgComptes", "success", "✅ Affectation de classe mise à jour !");
+    await onChangeEcoleClasses();
+    await chargerComptes();
+
+    if (estNouvCollege && !matiereAEnregistrer && nomComplet) {
+      ouvrirModalMatieresEnseignant(profilId, nomComplet, nouvelleClasseObj.nom, targetEcole, role, nouvelleClasseId, "");
+    }
+  } catch (e) {
+    afficherMsg("msgComptes", "error", "❌ Erreur lors de l'affectation : " + (e.message || "Erreur"));
+  }
+}
+
+function onSupprimerCompteDirect(profilId, nomComplet) {
+  const verif = _verifierCibleProfilAdmin(profilId);
+  if (!verif.ok) {
+    afficherMsg("msgComptes", "error", verif.message);
+    return;
+  }
+  const safeNom = escapeHtml(nomComplet);
+  afficherDialogueConfirmation({
+    icone: "👤",
+    titre: "Supprimer le compte utilisateur",
+    message: `Êtes-vous certain de vouloir supprimer définitivement le compte de <b>${safeNom}</b> ?<br><br>Cet utilisateur ne pourra plus se connecter.`,
+    texteBouton: "🗑️ Oui, Supprimer le compte",
+    boutonClasse: "btn-red",
+    onConfirmer: async () => {
+      try {
+        await supprimerProfilDb(profilId);
+        afficherMsg("msgComptes", "success", `✅ Compte "${nomComplet}" supprimé avec succès.`);
+        await chargerComptes();
+      } catch (e) {
+        afficherMsg("msgComptes", "error", "❌ Erreur : " + (e.message || "Erreur"));
+      }
+    }
+  });
+}
+
+async function onChangerRoleDirect(profilId, nouveauRole, ecoleId, classeId, matiere) {
+  const verif = _verifierCibleProfilAdmin(profilId, ecoleId, nouveauRole);
+  if (!verif.ok) {
+    afficherMsg("msgComptes", "error", verif.message);
+    await chargerComptes();
+    return;
+  }
+  const targetEcole = MON_PROFIL.role === "super_admin" ? (ecoleId || MON_PROFIL.ecole_id) : MON_PROFIL.ecole_id;
+  if (nouveauRole === "directeur") {
+    const verifRole = await verifierMembrePersonnelExistant(targetEcole, { role: "directeur" }, profilId);
+    if (verifRole.existe) {
+      afficherMsg("msgComptes", "error", "❌ " + verifRole.message);
+      await chargerComptes();
+      return;
+    }
+  }
+  if (nouveauRole === "enseignant" && classeId) {
+    const verifDispo = await verifierEnseignantClasseDisponible(targetEcole, classeId, profilId);
+    if (!verifDispo.disponible) {
+      afficherMsg("msgComptes", "error", `❌ Action impossible : Cette classe a déjà un enseignant titulaire (${verifDispo.enseignant?.titre || 'M.'} ${verifDispo.enseignant?.nom_complet}).`);
+      await chargerComptes();
+      return;
+    }
+  }
+  const appliquerChangement = async () => {
+    try {
+      afficherMsg("msgComptes", "info", "Mise à jour du rôle...");
+      await validerProfil(profilId, nouveauRole, targetEcole, classeId, matiere);
+      afficherMsg("msgComptes", "success", "✅ Rôle mis à jour avec succès !");
+      await onChangeEcoleClasses();
+      await chargerComptes();
+    } catch (e) {
+      afficherMsg("msgComptes", "error", "❌ Erreur lors de la modification du rôle : " + (e.message || "Erreur"));
+    }
+  };
+  if (profilId === MON_PROFIL.id && MON_PROFIL.role === "directeur" && nouveauRole !== "directeur") {
+    afficherDialogueConfirmation({
+      icone: "⚠️",
+      titre: "Modifier votre propre rôle",
+      message: "Attention : vous modifiez votre propre rôle. Vous perdrez vos accès d'administrateur de l'établissement. Continuer ?",
+      texteBouton: "Confirmer",
+      boutonClasse: "btn-or",
+      onConfirmer: appliquerChangement
+    });
+    await chargerComptes();
+    return;
+  }
+  await appliquerChangement();
+}
+
+async function onValiderProfil(profilId, ecoleId, classeId, matiere) {
+  const roleEl = document.getElementById("role_" + profilId);
+  const role = roleEl ? roleEl.value : "enseignant";
+  const verif = _verifierCibleProfilAdmin(profilId, ecoleId, role);
+  if (!verif.ok) {
+    afficherMsg("msgComptes", "error", verif.message);
+    return;
+  }
+  const targetEcole = MON_PROFIL.role === "super_admin" ? (ecoleId || MON_PROFIL.ecole_id) : MON_PROFIL.ecole_id;
+  if (MON_PROFIL.role !== "super_admin" && typeof verifierQuotaPersonnel === "function") {
+    const ecoleActuelle = (ECOLES_ADMIN || []).find(e => e.id === targetEcole) || ECOLE_SELECTIONNEE || { id: targetEcole };
+    const profilsEcole = await listerProfilsValides(targetEcole);
+    const verifQuotaPerso = verifierQuotaPersonnel(ecoleActuelle, profilsEcole, role, profilId);
+    if (!verifQuotaPerso.autorise) {
+      afficherMsg("msgComptes", "error", "⛔ " + verifQuotaPerso.message);
+      if (typeof ouvrirModalPaiementExpress === "function") {
+        ouvrirModalPaiementExpress({
+          motif: verifQuotaPerso.motif,
+          message: verifQuotaPerso.message,
+          ecole: ecoleActuelle,
+          besoinBulletins: false,
+          onSucces: () => location.reload()
+        });
+      }
+      return;
+    }
+  }
+  if (role === "directeur") {
+    const verifRole = await verifierMembrePersonnelExistant(targetEcole, { role: "directeur" }, profilId);
+    if (verifRole.existe) {
+      afficherMsg("msgComptes", "error", "❌ " + verifRole.message);
+      return;
+    }
+  }
+  if (role === "enseignant" && classeId) {
+    const verifDispo = await verifierEnseignantClasseDisponible(targetEcole, classeId, profilId);
+    if (!verifDispo.disponible) {
+      afficherMsg("msgComptes", "error", `❌ Impossible de valider : La classe demandée est déjà attribuée à ${verifDispo.enseignant?.titre || 'M.'} ${verifDispo.enseignant?.nom_complet}.`);
+      return;
+    }
+  }
+  try {
+    afficherMsg("msgComptes", "info", "Validation du compte...");
+    await validerProfil(profilId, role, targetEcole, classeId, matiere);
+    afficherMsg("msgComptes", "success", "✅ Compte validé avec succès !");
+    await onChangeEcoleClasses();
+    await chargerComptes();
+  } catch (e) { afficherMsg("msgComptes", "error", "❌ Erreur : " + (e.message || "Erreur")); }
+}
+
+function onRefuserProfil(profilId) {
+  const verif = _verifierCibleProfilAdmin(profilId);
+  if (!verif.ok) {
+    afficherMsg("msgComptes", "error", verif.message);
+    return;
+  }
+  afficherDialogueConfirmation({
+    icone: "🚫",
+    titre: "Détacher le compte de l'école",
+    message: "Voulez-vous détacher ce compte de l'établissement ?",
+    texteBouton: "Détacher",
+    boutonClasse: "btn-red",
+    onConfirmer: async () => {
+      try {
+        await refuserProfil(profilId);
+        await chargerComptes();
+      } catch (e) {
+        afficherMsg("msgComptes", "error", "❌ Erreur : " + (e.message || "Erreur"));
+      }
+    }
+  });
+}
+
+function afficherMsg(id, type, texte) {
+  const el = document.getElementById(id);
+  el.className = "msg msg-" + type;
+  el.textContent = texte;
+  el.style.display = "block";
+  setTimeout(() => el.style.display = "none", 4000);
+}
+
+init();
+</script>
+</body>
+</html>

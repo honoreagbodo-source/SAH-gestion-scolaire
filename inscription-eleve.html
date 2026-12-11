@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8"><title>SAH — Inscrire un élève</title><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><link rel="stylesheet" href="css/style.css?v=2.2">
+<style>.form-eleve{display:grid;grid-template-columns:repeat(2,1fr);gap:0 16px}.form-eleve .plein{grid-column:1/-1}.form-eleve button{grid-column:1/-1;width:max-content;margin:18px auto 0}.age-info{color:var(--muted);font-size:12px;margin-top:5px}@media(max-width:650px){.form-eleve{grid-template-columns:1fr}}</style>
+</head>
+<body>
+<script src="js/constantes.js"></script><script src="js/supabaseClient.js"></script><script src="js/auth.js"></script><script src="js/db.js"></script><script src="js/abonnements.js"></script><script src="js/layout.js"></script>
+<script>
+let MON_PROFIL=null,CLASSES=[],ECOLE_DATA=null,NB_ELEVES_TOTAL=0,ECOLES_LIST=[],ECOLE_CHOISIE_ID=null;
+async function init(){
+  const session=await getSessionActuelle();
+  if(!session){location.href="index.html";return}
+  MON_PROFIL=await getMonProfil();
+  montageLayout(MON_PROFIL,"inscriptionEleve");
+  definirEnTete("Inscrire un élève","Ajoutez un seul élève avec ses informations scolaires et familiales");
+  if(!MON_PROFIL||!["super_admin","directeur","enseignant","secretaire"].includes(MON_PROFIL.role)){
+    document.getElementById("contenuPage").innerHTML='<div class="carte">⛔ Accès réservé au directeur, à la secrétaire et à l’enseignant.</div>';
+    return;
+  }
+
+  if(MON_PROFIL.role === "super_admin"){
+    try {
+      ECOLES_LIST = await listerEcoles();
+    } catch (_) { ECOLES_LIST = []; }
+    ECOLE_CHOISIE_ID = MON_PROFIL.ecole_id || (ECOLES_LIST[0]?.id || null);
+  } else {
+    ECOLE_CHOISIE_ID = MON_PROFIL.ecole_id;
+  }
+
+  if(ECOLE_CHOISIE_ID){
+    const { data: ec } = await supabaseClient.from("ecoles").select("*").eq("id", ECOLE_CHOISIE_ID).single();
+    ECOLE_DATA = ec;
+    NB_ELEVES_TOTAL = await compterElevesEcole(ECOLE_CHOISIE_ID);
+  }
+  afficherFormulaire();
+  await chargerClasses();
+}
+
+async function changerEcoleInscription(nouvId) {
+  if (MON_PROFIL?.role !== "super_admin") return;
+  ECOLE_CHOISIE_ID = nouvId;
+  if(ECOLE_CHOISIE_ID){
+    const { data: ec } = await supabaseClient.from("ecoles").select("*").eq("id", ECOLE_CHOISIE_ID).single();
+    ECOLE_DATA = ec;
+    NB_ELEVES_TOTAL = await compterElevesEcole(ECOLE_CHOISIE_ID);
+  }
+  afficherFormulaire();
+  await chargerClasses();
+}
+
+function ouvrirModalActivationInscription(){
+  if (typeof ouvrirModalPaiementExpress === "function") {
+    const estSolo = typeof estCompteEnseignantSolo === "function" && estCompteEnseignantSolo(ECOLE_DATA, MON_PROFIL);
+    const abo = typeof getAbonnementEcole === "function" && ECOLE_DATA ? getAbonnementEcole(ECOLE_DATA) : null;
+    ouvrirModalPaiementExpress({
+      motif: abo?.statut === "expire" ? "abonnement_expire" : "abonnement_requis_activite",
+      message: estSolo
+        ? "Activez votre abonnement Enseignant Solo (2 500 F CFA / 9 mois) pour inscrire vos élèves."
+        : "Activez un abonnement établissement (à partir de 7 500 F CFA / 9 mois) pour commencer l'inscription des élèves.",
+      ecole: ECOLE_DATA,
+      besoinBulletins: false,
+      onSucces: () => location.reload()
+    });
+  }
+}
+
+function afficherFormulaire(){
+  const verifQuota = (MON_PROFIL.role === "super_admin") 
+    ? { autorise: true, illimite: true } 
+    : (ECOLE_DATA ? verifierQuotaEleves(ECOLE_DATA, NB_ELEVES_TOTAL) : { autorise: true, illimite: true });
+  const estSolo = typeof estCompteEnseignantSolo === "function" && estCompteEnseignantSolo(ECOLE_DATA, MON_PROFIL);
+  let blocQuotaHtml = "";
+  if (!verifQuota.illimite) {
+    if (verifQuota.motif === "ecole_en_pause") {
+      blocQuotaHtml = `
+        <div class="banniere-quota-gratuit" style="margin-bottom:18px;background:#FFFBEB;border-color:#F59E0B;">
+          <div>
+            <h4 style="color:#92400E;">⏸️ Établissement mis en pause</h4>
+            <p style="color:#78350F;">Votre établissement est temporairement mis en pause par l'administrateur. L'inscription des élèves est suspendue.</p>
+          </div>
+        </div>`;
+    } else if (verifQuota.motif === "abonnement_expire") {
+      blocQuotaHtml = `
+        <div class="banniere-quota-gratuit" style="margin-bottom:18px;background:linear-gradient(135deg,#FEF2F2,#FFF1F2);border-color:#EF4444;">
+          <div>
+            <h4 style="color:#991B1B;">⛔ Abonnement expiré — Inscription bloquée</h4>
+            <p style="color:#7F1D1D;">Votre abonnement de 9 mois est expiré. Souscrivez un nouvel abonnement pour inscrire des élèves.</p>
+          </div>
+          <button type="button" class="btn btn-red btn-sm" onclick="ouvrirModalActivationInscription()">
+            ${estSolo ? "🔄 Réabonner (2 500 F)" : "🔄 Refaire un abonnement"}
+          </button>
+        </div>`;
+    } else {
+      blocQuotaHtml = `
+        <div class="banniere-quota-gratuit" style="margin-bottom:18px;background:linear-gradient(135deg,#ECFDF5,#FFFBEB);border-color:#10B981;">
+          <div>
+            <h4>🎁 Mode Inscription Gratuite — Exploration libre</h4>
+            <p>${estSolo
+              ? "Vous pouvez explorer ce formulaire librement. Activez votre abonnement Enseignant Solo (<b>2 500 F CFA / 9 mois</b>) pour inscrire vos élèves."
+              : "Vous pouvez explorer ce formulaire librement. L'activation d'un abonnement (valable 9 mois) est demandée au moment d'inscrire votre premier élève."}</p>
+          </div>
+          <button type="button" class="btn btn-or btn-sm" onclick="ouvrirModalActivationInscription()">
+            ${estSolo ? "⚡ S'abonner (2 500 F)" : "⚡ Activer un abonnement"}
+          </button>
+        </div>`;
+    }
+  }
+
+  const selecteurEcoleSuperAdmin = MON_PROFIL.role === "super_admin" && ECOLES_LIST.length ? `
+    <div style="margin-bottom:16px;background:#F8FAFC;border:1px solid #CBD5E1;border-radius:8px;padding:10px 14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+      <span style="font-weight:700;color:var(--navy);font-size:13px;">🏫 Établissement de l'élève :</span>
+      <select id="selEcoleInscription" onchange="changerEcoleInscription(this.value)" style="flex:1;min-width:220px;font-weight:600;padding:6px 10px;border-radius:6px;border:1px solid #94A3B8;">
+        ${ECOLES_LIST.map(e => `<option value="${echapperHtml(e.id)}" ${e.id === ECOLE_CHOISIE_ID ? 'selected' : ''}>${echapperHtml(typeof extraireNomEcole === 'function' ? extraireNomEcole(e, 'CS LA MISSION DE DIEU') : (e.nom || 'CS LA MISSION DE DIEU'))} (${echapperHtml(e.lieu || 'Lomé')})</option>`).join("")}
+      </select>
+    </div>
+  ` : '';
+
+  document.getElementById("contenuPage").innerHTML=`
+    <div id="zoneSuccesInscription"></div>
+    ${selecteurEcoleSuperAdmin}
+    ${blocQuotaHtml}
+    <div class="carte">
+      <form class="form-eleve" onsubmit="demanderConfirmationInscription(event)">
+        <div><label>Classe</label><select id="classe" required><option value="">-- Choisir la classe --</option></select></div>
+        <div><label>Nom complet</label><input id="nom" required placeholder="Nom et prénoms (ex: KOFFI Jean-Baptiste)"></div>
+        <div><label>Sexe</label><select id="sexe" required><option value="">-- Choisir --</option><option value="M">Masculin</option><option value="F">Féminin</option></select></div>
+        <div><label>Date de naissance <span class="age-info" id="ageInfo"></span></label><input id="dateNaissance" type="date" onchange="afficherAge()"></div>
+        <div><label>Numéro de l'élève <span class="age-info">facultatif</span></label><input id="numeroEleve"></div>
+        <div><label>Parent <span class="age-info">facultatif</span></label><input id="parentNom"></div>
+        <div><label>Numéro parent <span class="age-info">facultatif</span></label><input id="parentNumero" type="tel"></div>
+        <div><label>Tuteur <span class="age-info">facultatif</span></label><input id="tuteurNom"></div>
+        <div><label>Numéro tuteur <span class="age-info">facultatif</span></label><input id="tuteurNumero" type="tel"></div>
+        <div><label>Domicile <span class="age-info">facultatif</span></label><input id="domicile"></div>
+        <div><label>Statut scolaire <span class="age-info">facultatif (Collège)</span></label><select id="statutScolaire"><option value="">-- Non précisé --</option><option value="Nouveau">Nouveau</option><option value="Ancien">Ancien</option></select></div>
+        <div><label>Maladif ?</label><select id="maladif" onchange="afficherMaladie()"><option value="non">Non</option><option value="oui">Oui</option></select></div>
+        <div id="maladieZone" hidden><label>Laquelle ?</label><input id="maladie"></div>
+        <button class="btn btn-or" id="btnInscrireEleve" type="submit">Inscrire l'élève</button>
+        <div id="messageInscription" class="msg plein"></div>
+      </form>
+    </div>
+    <div id="zoneModalConfirmation"></div>`;
+}
+async function chargerClasses(){
+  const targetEcoleId = MON_PROFIL?.role === "super_admin" ? (ECOLE_CHOISIE_ID || MON_PROFIL.ecole_id) : MON_PROFIL.ecole_id;
+  CLASSES = targetEcoleId ? await listerClasses(targetEcoleId) : [];
+  if(MON_PROFIL.role==="enseignant"){CLASSES=CLASSES.filter(c=>c.id===MON_PROFIL.classe_id)}
+  document.getElementById("classe").innerHTML='<option value="">-- Choisir la classe --</option>'+CLASSES.map(c=>`<option value="${echapperHtml(c.id)}">${echapperHtml(c.nom)}</option>`).join("");
+  if(MON_PROFIL.role==="enseignant"){document.getElementById("classe").value=MON_PROFIL.classe_id;document.getElementById("classe").disabled=true}
+}
+function afficherAge(){const value=document.getElementById("dateNaissance").value;if(!value){document.getElementById("ageInfo").textContent="";return}const naissance=new Date(`${value}T12:00:00`),today=new Date();let age=today.getFullYear()-naissance.getFullYear();if(today<new Date(today.getFullYear(),naissance.getMonth(),naissance.getDate()))age--;document.getElementById("ageInfo").textContent=`· ${age} an${age>1?"s":""}`}
+function afficherMaladie(){document.getElementById("maladieZone").hidden=document.getElementById("maladif").value!=="oui"}
+
+function echapperHtml(texte) {
+  return String(texte ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+let DONNEES_INSCRIPTION_EN_ATTENTE = null;
+
+function demanderConfirmationInscription(event) {
+  event.preventDefault();
+  if (MON_PROFIL?.role !== "super_admin" && typeof verifierDroitActivite === "function" && ECOLE_DATA) {
+    const droit = verifierDroitActivite(ECOLE_DATA, "l'inscription des élèves");
+    if (!droit.autorise) {
+      if (typeof ouvrirModalPaiementExpress === "function") {
+        ouvrirModalPaiementExpress({
+          motif: droit.motif,
+          message: droit.message,
+          ecole: ECOLE_DATA,
+          besoinBulletins: false,
+          onSucces: () => location.reload()
+        });
+      } else {
+        const msgEl = document.getElementById("messageInscription");
+        if (msgEl) {
+          msgEl.className = "msg msg-error plein";
+          msgEl.textContent = droit.message;
+          msgEl.style.display = "block";
+        }
+      }
+      return;
+    }
+  }
+  const msg = document.getElementById("messageInscription");
+  if (msg) msg.style.display = "none";
+  const zoneSucces = document.getElementById("zoneSuccesInscription");
+  if (zoneSucces) zoneSucces.innerHTML = "";
+
+  const classeId = document.getElementById("classe").value;
+  const selClasse = document.getElementById("classe");
+  const nomClasse = selClasse.options[selClasse.selectedIndex]?.text || "Classe non définie";
+  const nom = document.getElementById("nom").value.trim();
+  const sexeVal = document.getElementById("sexe").value;
+  const dateNaiss = document.getElementById("dateNaissance").value || "";
+  const numeroEleve = document.getElementById("numeroEleve").value.trim() || "";
+  const parentNom = document.getElementById("parentNom").value.trim() || "";
+  const parentNumero = document.getElementById("parentNumero").value.trim() || "";
+  const tuteurNom = document.getElementById("tuteurNom").value.trim() || "";
+  const tuteurNumero = document.getElementById("tuteurNumero").value.trim() || "";
+  const domicile = document.getElementById("domicile").value.trim() || "";
+  const statutScolaire = document.getElementById("statutScolaire")?.value || "";
+  const maladie = document.getElementById("maladif").value === "oui" ? (document.getElementById("maladie").value.trim() || "Oui") : null;
+
+  if (!classeId) {
+    msg.className = "msg msg-error plein";
+    msg.textContent = "Veuillez sélectionner une classe.";
+    msg.style.display = "block";
+    return;
+  }
+  if (!nom) {
+    msg.className = "msg msg-error plein";
+    msg.textContent = "Veuillez saisir le nom et prénom de l'élève.";
+    msg.style.display = "block";
+    return;
+  }
+
+  DONNEES_INSCRIPTION_EN_ATTENTE = {
+    classeId, nomClasse, nom, sexeVal, dateNaiss, numeroEleve, parentNom, parentNumero, tuteurNom, tuteurNumero, domicile, statutScolaire, maladie
+  };
+
+  let dateAffichee = "Non renseignée";
+  if (dateNaiss) {
+    const p = dateNaiss.split("-");
+    if (p.length === 3) dateAffichee = `${p[2]}/${p[1]}/${p[0]}`;
+  }
+
+  const aParent = Boolean(parentNom || parentNumero);
+  const aTuteur = Boolean(tuteurNom || tuteurNumero);
+
+  let blocParentHtml = "";
+  if (aParent) {
+    const libelleParent = parentNom ? echapperHtml(parentNom) : "Nom non renseigné";
+    const telParent = parentNumero ? ` <span style="color:#475569;">(${echapperHtml(parentNumero)})</span>` : "";
+    blocParentHtml = `<div style="margin-bottom:6px;">👨‍👩‍👧 <b>Parent :</b> ${libelleParent}${telParent}</div>`;
+  } else if (!aTuteur) {
+    blocParentHtml = `<div style="margin-bottom:6px;">👨‍👩‍👧 <b>Parent / Tuteur :</b> Non renseigné</div>`;
+  }
+
+  let blocTuteurHtml = "";
+  if (aTuteur) {
+    const libelleTuteur = tuteurNom ? echapperHtml(tuteurNom) : "Nom non renseigné";
+    const telTuteur = tuteurNumero ? ` — 📞 <b>${echapperHtml(tuteurNumero)}</b>` : "";
+    blocTuteurHtml = `
+      <div style="margin-top:8px;margin-bottom:6px;padding:8px 10px;background:#FFFBEB;border:1px solid #FCD34D;border-radius:6px;color:#78350F;">
+        🤝 <b>Tuteur :</b> <span style="font-weight:700;">${libelleTuteur}</span>${telTuteur}
+      </div>`;
+  }
+
+  const modalZone = document.getElementById("zoneModalConfirmation");
+  modalZone.innerHTML = `
+    <div style="position:fixed;inset:0;background:rgba(11,23,40,0.65);z-index:999999;display:flex;align-items:center;justify-content:center;padding:16px;backdrop-filter:blur(3px);">
+      <div style="background:#fff;border-radius:14px;max-width:480px;width:100%;box-shadow:0 25px 50px -12px rgba(0,0,0,0.35);overflow:hidden;border:1px solid #CBD5E1;animation:slideInModal 0.2s ease-out;">
+        <div style="padding:16px 20px;border-bottom:1px solid #E2E8F0;display:flex;align-items:center;gap:10px;background:#F8FAFC;">
+          <span style="font-size:22px;">📝</span>
+          <h3 style="margin:0;font-size:16px;color:var(--navy);font-weight:700;">Confirmer l'inscription de l'élève</h3>
+        </div>
+        <div style="padding:18px 20px;font-size:13.5px;color:#334155;line-height:1.6;">
+          <p style="margin:0 0 12px 0;font-weight:600;color:#0F172A;">Voulez-vous vraiment inscrire cet élève avec les informations suivantes ?</p>
+          <div style="background:#F1F5F9;border:1px solid #CBD5E1;border-radius:8px;padding:12px 14px;">
+            <div style="margin-bottom:6px;">👤 <b>Nom &amp; Prénoms :</b> <span style="color:#0F172A;font-weight:700;">${echapperHtml(nom)}</span></div>
+            <div style="margin-bottom:6px;">🏫 <b>Classe :</b> <span style="color:#1D4ED8;font-weight:700;">${echapperHtml(nomClasse)}</span></div>
+            <div style="margin-bottom:6px;">⚧ <b>Sexe :</b> ${sexeVal === "M" ? "Masculin (M)" : "Féminin (F)"}</div>
+            <div style="margin-bottom:6px;">🎂 <b>Date de naissance :</b> ${dateAffichee}</div>
+            ${numeroEleve ? `<div style="margin-bottom:6px;">🔢 <b>Matricule / N° :</b> ${echapperHtml(numeroEleve)}</div>` : ''}
+            ${blocParentHtml}
+            ${blocTuteurHtml}
+            ${domicile ? `<div style="margin-bottom:6px;">🏠 <b>Domicile :</b> ${echapperHtml(domicile)}</div>` : ''}
+            ${statutScolaire ? `<div style="margin-bottom:6px;">📌 <b>Statut scolaire :</b> ${echapperHtml(statutScolaire)}</div>` : ''}
+            ${maladie ? `<div>🩺 <b>Maladie signalée :</b> <span style="color:#B91C1C;font-weight:600;">${echapperHtml(maladie)}</span></div>` : ''}
+          </div>
+        </div>
+        <div style="padding:12px 20px;background:#F8FAFC;border-top:1px solid #E2E8F0;display:flex;justify-content:flex-end;gap:10px;">
+          <button type="button" class="btn btn-fantome" onclick="fermerModalConfirmationInscription()" style="padding:8px 16px;">Annuler</button>
+          <button type="button" class="btn btn-or" id="btnConfirmerInscriptionModal" onclick="validerInscriptionEleve()" style="padding:8px 18px;font-weight:800;box-shadow:0 2px 8px rgba(201,148,54,0.35);">
+            ✅ Confirmer l'inscription
+          </button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function fermerModalConfirmationInscription() {
+  const modalZone = document.getElementById("zoneModalConfirmation");
+  if (modalZone) modalZone.innerHTML = "";
+  DONNEES_INSCRIPTION_EN_ATTENTE = null;
+}
+
+async function validerInscriptionEleve() {
+  if (!DONNEES_INSCRIPTION_EN_ATTENTE) return;
+  const d = DONNEES_INSCRIPTION_EN_ATTENTE;
+  const btn = document.getElementById("btnConfirmerInscriptionModal");
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "⏳ Inscription en cours...";
+  }
+
+  const targetEcoleId = MON_PROFIL?.role === "super_admin" ? (ECOLE_CHOISIE_ID || MON_PROFIL.ecole_id) : MON_PROFIL.ecole_id;
+  const msg = document.getElementById("messageInscription");
+
+  try {
+    if (!CLASSES.some(c => c.id === d.classeId)) {
+      throw new Error("La classe sélectionnée n'appartient pas à votre établissement.");
+    }
+    if (MON_PROFIL?.role === "enseignant" && d.classeId !== MON_PROFIL.classe_id) {
+      throw new Error("Un enseignant ne peut inscrire un élève que dans sa propre classe.");
+    }
+    const eleveCree = await ajouterEleveDb(targetEcoleId, d.classeId, d.nom, d.sexeVal, "2026-2027", {
+      date_naissance: d.dateNaiss || null,
+      numero_eleve: d.numeroEleve || null,
+      parent_nom: d.parentNom || null,
+      parent_numero: d.parentNumero || null,
+      tuteur_nom: d.tuteurNom || null,
+      tuteur_numero: d.tuteurNumero || null,
+      domicile: d.domicile || null,
+      maladie: d.maladie
+    });
+    if (d.statutScolaire && eleveCree?.id && typeof setStatutScolaireEleve === "function") {
+      setStatutScolaireEleve(eleveCree.id, d.statutScolaire);
+    }
+
+    fermerModalConfirmationInscription();
+
+    NB_ELEVES_TOTAL++;
+    afficherFormulaire();
+    await chargerClasses();
+
+    const zoneSucces = document.getElementById("zoneSuccesInscription");
+    if (zoneSucces) {
+      const infoTuteurSucces = (d.tuteurNom || d.tuteurNumero)
+        ? ` · Tuteur : <b>${echapperHtml(d.tuteurNom || "Renseigné")}</b>${d.tuteurNumero ? ` (${echapperHtml(d.tuteurNumero)})` : ""}`
+        : "";
+      zoneSucces.innerHTML = `
+        <div class="msg msg-success" style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:0;margin-bottom:16px;padding:14px 18px;font-weight:600;">
+          <div>
+            ✅ <b>Inscription réussie !</b> L'élève <b>${echapperHtml(d.nom)}</b> a bien été inscrit(e) dans la classe <b>${echapperHtml(d.nomClasse)}</b>${infoTuteurSucces}.
+          </div>
+          <button type="button" onclick="this.closest('#zoneSuccesInscription').innerHTML=''" aria-label="Fermer" style="background:none;border:none;color:#065F46;font-size:18px;font-weight:800;cursor:pointer;padding:0 4px;">×</button>
+        </div>`;
+    }
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  } catch (e) {
+    fermerModalConfirmationInscription();
+    msg.className = "msg msg-error plein";
+    msg.textContent = e.message || "Erreur lors de l'inscription.";
+    msg.style.display = "block";
+    if (e.message && (e.message.includes("abonnement") || e.message.includes("Inscription Gratuite") || e.message.includes("expiré") || e.message.includes("pause")) && typeof ouvrirModalPaiementExpress === "function") {
+      setTimeout(() => ouvrirModalPaiementExpress({ motif: e.message.includes("expiré") ? "abonnement_expire" : "abonnement_requis_activite", message: e.message, ecole: ECOLE_DATA, besoinBulletins: false, onSucces: () => location.reload() }), 400);
+    }
+  }
+}
+
+init();
+</script></body></html>

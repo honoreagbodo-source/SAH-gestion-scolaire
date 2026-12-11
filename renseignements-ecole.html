@@ -1,0 +1,1199 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>SAH — Renseignement sur l'école</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<link rel="stylesheet" href="css/style.css?v=2.2">
+<style>
+  .renseignements-wrap {
+    max-width: 1080px;
+    margin: 0 auto;
+  }
+  .msg.msg-info,
+  .msg.msg-success,
+  .msg.msg-error,
+  .msg.msg-warning {
+    display: block;
+  }
+  .panneau-onglet {
+    display: none;
+  }
+  .panneau-onglet.actif {
+    display: block;
+    animation: fadeIn 0.2s ease;
+  }
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* Cartes et sections */
+  .section-titre-bloc {
+    margin-bottom: 18px;
+    border-bottom: 1px solid var(--border-light);
+    padding-bottom: 12px;
+  }
+  .section-titre-bloc h3 {
+    margin: 0 0 4px 0;
+    color: var(--navy);
+    font-size: 18px;
+  }
+  .section-titre-bloc p {
+    margin: 0;
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  /* Gestion multiple des téléphones */
+  .liste-telephones {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 8px;
+    min-height: 38px;
+    align-items: center;
+  }
+  .badge-telephone {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--creme);
+    border: 1px solid var(--gold);
+    color: var(--navy);
+    padding: 5px 10px;
+    border-radius: 20px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .badge-telephone button {
+    background: transparent;
+    border: none;
+    color: var(--red);
+    font-weight: bold;
+    cursor: pointer;
+    padding: 0 2px;
+    font-size: 14px;
+    line-height: 1;
+  }
+  .badge-telephone button:hover {
+    color: #b91c1c;
+  }
+
+  /* Barème */
+  .barre-filtre-bareme {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    background: var(--creme);
+    border: 1px solid var(--border);
+    padding: 12px 16px;
+    border-radius: var(--radius);
+    margin-bottom: 16px;
+  }
+  .table-bareme th {
+    background: #f1ede4;
+    color: var(--navy);
+    font-weight: 700;
+    text-align: left;
+    padding: 10px 14px;
+  }
+  .table-bareme td {
+    padding: 8px 14px;
+    vertical-align: middle;
+    border-bottom: 1px solid var(--border-light);
+  }
+  .input-bareme-pts {
+    width: 85px;
+    padding: 7px 10px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font-size: 14px;
+    font-weight: 700;
+    text-align: center;
+    color: var(--navy);
+  }
+  .input-bareme-coeff {
+    width: 80px;
+    padding: 7px 10px;
+    border: 1.5px solid var(--gold);
+    border-radius: 6px;
+    font-size: 14px;
+    font-weight: 700;
+    text-align: center;
+    color: var(--gold-dark);
+    background: #fffdf9;
+  }
+
+  /* Zone de téléversement du logo */
+  .zone-upload-logo {
+    border: 2px dashed var(--gold);
+    background: #fdfbf7;
+    border-radius: 12px;
+    padding: 28px 20px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+  .zone-upload-logo:hover, .zone-upload-logo.dragover {
+    background: #f8f3e6;
+    border-color: var(--gold-dark);
+  }
+  .zone-upload-logo input[type="file"] {
+    display: none;
+  }
+
+  /* Affichage direct et net du Logo Officiel */
+  .bloc-visuel-logo {
+    display: flex;
+    align-items: center;
+    gap: 22px;
+    background: #FFFFFF;
+    border: 1.5px solid #E2D9C8;
+    border-radius: 12px;
+    padding: 20px;
+    margin-bottom: 20px;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.03);
+    flex-wrap: wrap;
+  }
+  .cadre-logo-grand {
+    width: 160px;
+    height: 160px;
+    background: #F8FAFC;
+    border: 2px solid #CBD5E1;
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 12px;
+    box-shadow: inset 0 2px 6px rgba(0,0,0,0.04);
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+  .cadre-logo-grand img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+  }
+  .details-logo-ecole {
+    flex: 1;
+    min-width: 260px;
+  }
+  .badge-statut-logo {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 12px;
+    border-radius: 20px;
+    font-size: 12.5px;
+    font-weight: 700;
+    margin-bottom: 8px;
+  }
+  .badge-statut-logo.actif {
+    background: #ECFDF5;
+    color: #065F46;
+    border: 1px solid #A7F3D0;
+  }
+  .badge-statut-logo.vide {
+    background: #FEF3C7;
+    color: #92400E;
+    border: 1px solid #FCD34D;
+  }
+  .badge-statut-logo.en-attente {
+    background: #EFF6FF;
+    color: #1E40AF;
+    border: 1px solid #BFDBFE;
+  }
+</style>
+</head>
+<body>
+
+<script src="js/supabaseClient.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/constantes.js"></script>
+<script src="js/db.js"></script>
+<script src="js/abonnements.js"></script>
+<script src="js/layout.js"></script>
+
+<script>
+let MON_PROFIL = null;
+let ECOLE_ACTUELLE = null;
+let TOUTES_ECOLES = [];
+let ONGLET_ACTIF = "info";
+let LISTE_TELEPHONES_TEMP = [];
+let BAREME_CONFIG_TEMP = { points_max: {}, coefficients: {} };
+let NIVEAU_BAREME_ACTIF = "CM2";
+
+async function init() {
+  const session = await getSessionActuelle();
+  if (!session) {
+    window.location.href = "index.html";
+    return;
+  }
+
+  MON_PROFIL = await getMonProfil();
+  if (!MON_PROFIL) {
+    window.location.href = "index.html";
+    return;
+  }
+
+  // Vérification stricte des rôles autorisés : directeur, secrétaire (et super_admin)
+  const rolesAutorises = ["super_admin", "directeur", "secretaire"];
+  if (!rolesAutorises.includes(MON_PROFIL.role)) {
+    montageLayout(MON_PROFIL, "renseignementsEcole");
+    definirEnTete("Renseignement sur l'école", "Accès restreint");
+    document.getElementById("contenuPage").innerHTML = `
+      <div class="carte msg-error" style="max-width:600px; margin:40px auto; text-align:center;">
+        <h3 style="margin-top:0;">⛔ Accès réservé</h3>
+        <p>Cette section est exclusivement réservée à la <b>Direction</b> et au <b>Secrétariat</b> de l'établissement.</p>
+        <a class="btn btn-or" href="index.html">Retour à l'accueil</a>
+      </div>`;
+    return;
+  }
+
+  const urlParams = new URLSearchParams(window.location.search);
+  const hashVal = window.location.hash ? window.location.hash.replace("#", "") : "";
+  const ongletParam = urlParams.get("onglet") || urlParams.get("tab") || hashVal || "info";
+  ONGLET_ACTIF = ["info", "bareme", "logo"].includes(ongletParam) ? ongletParam : "info";
+
+  montageLayout(MON_PROFIL, "renseignementsEcole");
+  actualiserTitreSectionRenseignements(ONGLET_ACTIF);
+
+  // Charger l'école de l'utilisateur connecté (seul le super_admin peut voir plusieurs écoles)
+  const isSuperAdmin = MON_PROFIL.role === "super_admin";
+  TOUTES_ECOLES = isSuperAdmin ? await listerEcoles() : [];
+  let ecoleId = MON_PROFIL.ecole_id;
+  if (isSuperAdmin && !ecoleId && TOUTES_ECOLES.length > 0) {
+    ecoleId = TOUTES_ECOLES[0].id;
+  }
+
+  if (ecoleId) {
+    ECOLE_ACTUELLE = await getEcoleById(ecoleId) || (TOUTES_ECOLES.length ? TOUTES_ECOLES.find(e => e.id === ecoleId) : null) || MON_PROFIL.ecoles;
+  }
+
+  if (isSuperAdmin && !ECOLE_ACTUELLE && TOUTES_ECOLES.length > 0) {
+    ECOLE_ACTUELLE = TOUTES_ECOLES[0];
+  }
+
+  if (!isSuperAdmin && ECOLE_ACTUELLE) {
+    TOUTES_ECOLES = [ECOLE_ACTUELLE];
+  }
+
+  if (ECOLE_ACTUELLE) {
+    if (!ECOLE_ACTUELLE.logo_url && MON_PROFIL.ecoles?.logo_url && MON_PROFIL.ecoles.id === ECOLE_ACTUELLE.id) {
+      ECOLE_ACTUELLE.logo_url = MON_PROFIL.ecoles.logo_url;
+      ECOLE_ACTUELLE.logo = MON_PROFIL.ecoles.logo_url;
+    }
+    if (typeof enrichirEcoleAvecLogo === "function") {
+      enrichirEcoleAvecLogo(ECOLE_ACTUELLE, ECOLE_ACTUELLE.id);
+    }
+  }
+
+  // Initialiser les configurations temporaires
+  initialiserDonneesEcole(ECOLE_ACTUELLE);
+  afficherInterface();
+}
+
+function initialiserDonneesEcole(ecole) {
+  if (!ecole) return;
+
+  // Téléphones
+  LISTE_TELEPHONES_TEMP = [];
+  if (Array.isArray(ecole.telephones)) {
+    LISTE_TELEPHONES_TEMP = [...ecole.telephones];
+  } else if (ecole.telephone) {
+    const parts = String(ecole.telephone).split(/[,;/]/).map(s => s.trim()).filter(Boolean);
+    LISTE_TELEPHONES_TEMP = parts.map(t => ({ numero: t, label: "Principal" }));
+  }
+
+  // Barème
+  BAREME_CONFIG_TEMP = { points_max: {}, coefficients: {} };
+  if (ecole.bareme_config) {
+    try {
+      const parsed = typeof ecole.bareme_config === "string" ? JSON.parse(ecole.bareme_config) : ecole.bareme_config;
+      if (parsed) {
+        BAREME_CONFIG_TEMP.points_max = parsed.points_max || {};
+        BAREME_CONFIG_TEMP.coefficients = parsed.coefficients || {};
+      }
+    } catch (_) {}
+  }
+}
+
+function actualiserTitreSectionRenseignements(onglet) {
+  const titres = {
+    info: ["Informations sur l'école", "Coordonnées officielles et identification de l'établissement"],
+    bareme: ["Barème & Coefficients", "Réglage des points maximum et coefficients par niveau"],
+    logo: ["Logo de l'école", "Blason officiel affiché sur vos bulletins et documents"]
+  };
+  const [titre, sousTitre] = titres[onglet] || titres.info;
+  definirEnTete(titre, sousTitre);
+}
+
+function changerOnglet(nouvelOnglet) {
+  ONGLET_ACTIF = ["info", "bareme", "logo"].includes(nouvelOnglet) ? nouvelOnglet : "info";
+  document.querySelectorAll(".panneau-onglet").forEach(p => {
+    p.classList.toggle("actif", p.id === `panneau-${ONGLET_ACTIF}`);
+  });
+  document.querySelectorAll("#sidebarSousMenuRenseignements [data-rens-onglet]").forEach(lien => {
+    lien.classList.toggle("actif", lien.dataset.rensOnglet === ONGLET_ACTIF);
+  });
+  actualiserTitreSectionRenseignements(ONGLET_ACTIF);
+  try {
+    const url = new URL(window.location.href);
+    url.searchParams.set("onglet", ONGLET_ACTIF);
+    window.history.replaceState(null, "", url.pathname + url.search);
+  } catch (_) {}
+}
+
+function afficherInterface() {
+  const conteneur = document.getElementById("contenuPage");
+  if (!ECOLE_ACTUELLE) {
+    conteneur.innerHTML = `
+      <div class="carte" style="max-width:600px; margin:40px auto; text-align:center;">
+        <h3 style="color:var(--navy);">🏫 Aucun établissement relié</h3>
+        <p style="color:var(--muted);">Votre compte n'est pas encore associé à un établissement scolaire. Veuillez contacter le Super Administrateur ou enregistrer votre école depuis l'espace Administration.</p>
+        ${MON_PROFIL.role === "directeur" || MON_PROFIL.role === "super_admin" ? '<a class="btn btn-or" href="admin.html">Gérer les écoles</a>' : ''}
+      </div>`;
+    return;
+  }
+
+  let html = `
+    <div class="renseignements-wrap">
+      
+      <!-- Sélecteur d'école uniquement pour le super administrateur avec plusieurs écoles -->
+      ${(MON_PROFIL.role === "super_admin" && TOUTES_ECOLES.length > 1) ? `
+        <div class="carte" style="background:#FAF8F4; border:1px solid #CBD5E1; padding:12px 18px; margin-bottom:16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+          <div style="font-weight:700; color:var(--navy); font-size:14px;">
+            🏫 Établissement sélectionné :
+          </div>
+          <select id="selChangerEcole" onchange="surChangementEcole(this.value)" style="font-weight:700; color:var(--navy); padding:8px 12px; border-radius:8px; border:1.5px solid var(--gold);">
+            ${TOUTES_ECOLES.map(e => `<option value="${escapeHtml(e.id)}" ${e.id === ECOLE_ACTUELLE.id ? 'selected' : ''}>${escapeHtml(typeof extraireNomEcole === 'function' ? extraireNomEcole(e, 'ÉCOLE LA RÉFÉRENCE') : (e.nom || 'ÉCOLE LA RÉFÉRENCE'))} (${escapeHtml(e.lieu || e.adresse || 'Lomé')})</option>`).join("")}
+          </select>
+        </div>
+      ` : ''}
+
+      <!-- ONGLET 1 : INFORMATIONS SUR L'ÉCOLE -->
+      <div id="panneau-info" class="panneau-onglet ${ONGLET_ACTIF === 'info' ? 'actif' : ''}">
+        <div class="carte">
+          <div class="section-titre-bloc">
+            <h3>🏛️ Coordonnées & Identification officielle</h3>
+            <p>Ces informations figurent sur l'en-tête de tous les documents administratifs et académiques générés (bulletins, relevés de notes, listes officielles).</p>
+          </div>
+
+          <div class="row">
+            <div style="flex:2;">
+              <label>Nom officiel de l'école *</label>
+              <input type="text" id="infoNomEcole" value="${escapeHtml(ECOLE_ACTUELLE.nom || '')}" placeholder="Ex: CS LES CHAMPIONS">
+            </div>
+            <div style="flex:1;">
+              <label>Pays ou République *</label>
+              <input type="text" id="infoPaysEcole" value="${escapeHtml(ECOLE_ACTUELLE.pays || 'République Togolaise')}" placeholder="Ex: République Togolaise">
+            </div>
+          </div>
+
+          <div class="row">
+            <div>
+              <label>Région administrative</label>
+              <input type="text" id="infoRegionEcole" value="${escapeHtml(ECOLE_ACTUELLE.region || '')}" placeholder="Ex: Région Maritime">
+            </div>
+            <div>
+              <label>DRE (Direction Régionale de l'Éducation)</label>
+              <input type="text" id="infoDreEcole" value="${escapeHtml(ECOLE_ACTUELLE.dre || '')}" placeholder="Ex: DRE Grand Lomé">
+            </div>
+            <div>
+              <label>IEPP (Inspection de l'Enseignement)</label>
+              <input type="text" id="infoIeppEcole" value="${escapeHtml(ECOLE_ACTUELLE.iepp || '')}" placeholder="Ex: IEPP Lomé Ouest">
+            </div>
+          </div>
+
+          <div class="row">
+            <div style="flex:2;">
+              <label>Devise de l'école (optionnel)</label>
+              <input type="text" id="infoDeviseEcole" value="${escapeHtml(typeof extraireDevisePropre === 'function' ? extraireDevisePropre(ECOLE_ACTUELLE.devise, '') : '')}" placeholder="Ex: Travail - Discipline - Succès">
+            </div>
+            <div style="flex:2;">
+              <label>Gmail / Adresse e-mail de l'école</label>
+              <input type="email" id="infoEmailEcole" value="${escapeHtml(ECOLE_ACTUELLE.email || '')}" placeholder="Ex: contact.ecole@gmail.com">
+            </div>
+          </div>
+
+          <div style="margin-bottom:14px;">
+            <label>Adresse géographique / Localité</label>
+            <input type="text" id="infoAdresseEcole" value="${escapeHtml(ECOLE_ACTUELLE.adresse || ECOLE_ACTUELLE.lieu || '')}" placeholder="Ex: Quartier Hedzranawoe, Rue 12, Lomé">
+          </div>
+
+          <!-- Section Téléphones multiples -->
+          <div style="background:#FAF8F4; border:1px solid #E2D9C8; border-radius:10px; padding:16px; margin-bottom:20px;">
+            <label style="font-weight:700; color:var(--navy); font-size:14px; margin-bottom:4px; display:block;">
+              📞 Numéro(s) de téléphone de l'école (un ou plusieurs)
+            </label>
+            <p style="font-size:12.5px; color:var(--muted); margin:0 0 10px 0;">
+              Vous pouvez enregistrer plusieurs lignes (Standard, Direction, Secrétariat).
+            </p>
+
+            <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+              <input type="text" id="inputNouvTelNumero" placeholder="Ex: +228 90 00 00 00" style="width:200px; flex-grow:1;">
+              <input type="text" id="inputNouvTelLabel" placeholder="Libellé (ex: Standard, Direction)" style="width:180px;">
+              <button type="button" class="btn btn-sm btn-fantome" onclick="ajouterTelephoneEcole()" style="margin:0;">
+                ➕ Ajouter ce numéro
+              </button>
+            </div>
+
+            <div class="liste-telephones" id="conteneurBadgesTelephones">
+              ${genererHtmlBadgesTelephones()}
+            </div>
+          </div>
+
+          <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
+            <button class="btn btn-or" onclick="enregistrerInformationsEcole()">
+              💾 Enregistrer les informations de l'école
+            </button>
+            <div id="msgInfoEcole" class="msg" style="margin:0;"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ONGLET 2 : BARÈME & COEFFICIENTS -->
+      <div id="panneau-bareme" class="panneau-onglet ${ONGLET_ACTIF === 'bareme' ? 'actif' : ''}">
+        <div class="carte">
+          <div class="section-titre-bloc">
+            <h3>⚖️ Réglage des Barèmes de notation & Coefficients</h3>
+            <p>Réglez les points totaux pour chaque matière (sur 10 ou sur 20 dans le primaire) et les coefficients des matières pour les classes du collège.</p>
+          </div>
+
+          <div class="barre-filtre-bareme">
+            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+              <label style="margin:0; font-weight:700; color:var(--navy);">Sélectionner le niveau :</label>
+              <select id="selNiveauBareme" onchange="surChangementNiveauBareme(this.value)" style="font-weight:700; color:var(--navy); padding:6px 12px; border-radius:6px;">
+                <optgroup label="Primaire">
+                  <option value="CP1" ${NIVEAU_BAREME_ACTIF === 'CP1' ? 'selected' : ''}>CP1</option>
+                  <option value="CP2" ${NIVEAU_BAREME_ACTIF === 'CP2' ? 'selected' : ''}>CP2</option>
+                  <option value="CE1" ${NIVEAU_BAREME_ACTIF === 'CE1' ? 'selected' : ''}>CE1</option>
+                  <option value="CE2" ${NIVEAU_BAREME_ACTIF === 'CE2' ? 'selected' : ''}>CE2</option>
+                  <option value="CM1" ${NIVEAU_BAREME_ACTIF === 'CM1' ? 'selected' : ''}>CM1</option>
+                  <option value="CM2" ${NIVEAU_BAREME_ACTIF === 'CM2' ? 'selected' : ''}>CM2</option>
+                </optgroup>
+                <optgroup label="Collège (avec Coefficients)">
+                  <option value="6 EME" ${NIVEAU_BAREME_ACTIF === '6 EME' ? 'selected' : ''}>6ème</option>
+                  <option value="5 EME" ${NIVEAU_BAREME_ACTIF === '5 EME' ? 'selected' : ''}>5ème</option>
+                  <option value="4 EME" ${NIVEAU_BAREME_ACTIF === '4 EME' ? 'selected' : ''}>4ème</option>
+                  <option value="3 EME" ${NIVEAU_BAREME_ACTIF === '3 EME' ? 'selected' : ''}>3ème</option>
+                </optgroup>
+              </select>
+            </div>
+
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button class="btn btn-sm btn-fantome" onclick="appliquerPresetBareme('defaut')">
+                🔄 Rétablir barème officiel
+              </button>
+              <button class="btn btn-sm btn-fantome" onclick="appliquerPresetBareme('tout20')">
+                ⚡ Tout sur 20
+              </button>
+              <button class="btn btn-sm btn-fantome" onclick="appliquerPresetBareme('tout10')">
+                ⚡ Tout sur 10
+              </button>
+            </div>
+          </div>
+
+          <div class="table-responsive">
+            <table class="table-bareme" style="width:100%;">
+              <thead>
+                <tr>
+                  <th style="width:40%;">Matière</th>
+                  <th style="width:30%;">Points Total (Barème maximum)</th>
+                  ${estCollege(NIVEAU_BAREME_ACTIF) ? '<th style="width:30%;">Coefficient de la matière</th>' : ''}
+                </tr>
+              </thead>
+              <tbody id="tbodyBaremeMatieres">
+                ${genererLignesBaremeTableau(NIVEAU_BAREME_ACTIF)}
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Ajouter une matière personnalisée pour l'établissement -->
+          <div style="margin-top:16px; padding:12px; background:#fafafa; border:1px dashed var(--border); border-radius:8px; display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+            <span style="font-size:13px; font-weight:600; color:var(--navy);">➕ Ajouter une matière spécifique à ce niveau :</span>
+            <input type="text" id="inputNouvMatiereNom" placeholder="Ex: INFORMATIQUE" style="width:200px; padding:6px 10px; font-size:13px;">
+            <input type="number" id="inputNouvMatierePts" value="20" min="1" max="100" style="width:80px; padding:6px 10px; font-size:13px; text-align:center;" title="Points maximum">
+            ${estCollege(NIVEAU_BAREME_ACTIF) ? '<input type="number" id="inputNouvMatiereCoeff" value="2" min="1" max="10" style="width:80px; padding:6px 10px; font-size:13px; text-align:center;" title="Coefficient">' : ''}
+            <button class="btn btn-sm btn-fantome" onclick="ajouterMatierePersonnalisee()">Ajouter</button>
+          </div>
+
+          <div style="margin-top:24px; display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
+            <button class="btn btn-or" onclick="enregistrerBaremeConfig()">
+              💾 Enregistrer les réglages de barème & coefficients
+            </button>
+            <div id="msgBareme" class="msg" style="margin:0;"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ONGLET 3 : LOGO DE L'ÉCOLE -->
+      <div id="panneau-logo" class="panneau-onglet ${ONGLET_ACTIF === 'logo' ? 'actif' : ''}">
+        <div class="carte">
+          <div class="section-titre-bloc">
+            <h3>🖼️ Logo officiel de l'établissement</h3>
+            <p>Renseignez ou modifiez ici le logo de votre école. Dès qu'il est renseigné, il se fait voir directement sur cette page et sera automatiquement intégré en haut centré et en filigrane discret sur tous vos documents officiels.</p>
+          </div>
+
+          <!-- Affichage direct du logo dans la page de renseignement -->
+          <div id="zoneAffichageDirectLogo">
+            ${genererHtmlAffichageLogoPage()}
+          </div>
+
+          <!-- Zone de sélection ou glisser-déposer -->
+          <div class="zone-upload-logo" id="zoneUploadLogo" onclick="document.getElementById('inputFichierLogo').click()">
+            <input type="file" id="inputFichierLogo" accept="image/png,image/jpeg,image/webp" onchange="surSelectionFichierLogo(this)">
+            <div style="font-size:36px; margin-bottom:8px;">📤</div>
+            <h4 style="margin:0 0 6px 0; color:var(--navy);">
+              ${(ECOLE_ACTUELLE.logo_url || NOUVEAU_LOGO_DATA_URL) ? "Cliquez ou glissez une image pour remplacer ce logo" : "Cliquez pour choisir un logo ou glissez-déposez le fichier image ici"}
+            </h4>
+            <p style="margin:0; font-size:13px; color:var(--muted);">Formats acceptés : PNG, JPG, WEBP (max 2 Mo)</p>
+          </div>
+
+          <!-- Actions logo -->
+          <div style="margin-top:20px; display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
+            ${NOUVEAU_LOGO_DATA_URL ? `
+              <button class="btn btn-or" id="btnEnregistrerLogo" onclick="enregistrerLogoOfficiel()">
+                💾 Enregistrer le logo officiel
+              </button>
+            ` : (!ECOLE_ACTUELLE.logo_url ? `
+              <button type="button" class="btn btn-or" onclick="document.getElementById('inputFichierLogo').click()">
+                📤 Importer un logo personnalisé
+              </button>
+            ` : '')}
+            ${ECOLE_ACTUELLE.logo_url ? `
+              <button type="button" class="btn btn-rouge btn-sm" onclick="demanderConfirmationSuppressionLogo()">
+                🗑️ Supprimer le logo personnalisé
+              </button>
+            ` : ''}
+            <div id="confirmSuppressionLogo" style="display:none;background:#FEF2F2;border:1px solid #FCA5A5;border-radius:8px;padding:8px 12px;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span style="font-size:12.5px;color:#991B1B;font-weight:700;">Confirmer la suppression du logo ?</span>
+              <button type="button" class="btn btn-rouge btn-sm" onclick="supprimerLogoOfficiel()">Oui, supprimer</button>
+              <button type="button" class="btn btn-fantome btn-sm" onclick="annulerConfirmationSuppressionLogo()">Annuler</button>
+            </div>
+            <div id="msgLogo" class="msg" style="margin:0;"></div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  `;
+
+  conteneur.innerHTML = html;
+  const imgLogo = document.getElementById("imageLogoVisible");
+  if (imgLogo && imgLogo.dataset.fallbackSrc) {
+    imgLogo.addEventListener("error", function onLogoErr() {
+      if (this.dataset.fallbackDone) return;
+      this.dataset.fallbackDone = "1";
+      this.src = this.dataset.fallbackSrc;
+    });
+  }
+  initialiserDragAndDropLogo();
+}
+
+function genererHtmlBadgesTelephones() {
+  if (!LISTE_TELEPHONES_TEMP || LISTE_TELEPHONES_TEMP.length === 0) {
+    return '<span style="color:var(--muted); font-size:12.5px; font-style:italic;">Aucun numéro enregistré. Ajoutez-en un ci-dessus.</span>';
+  }
+  return LISTE_TELEPHONES_TEMP.map((t, idx) => `
+    <span class="badge-telephone">
+      📞 <strong>${escapeHtml(t.numero)}</strong> ${t.label ? '<small style="color:var(--muted);">(' + escapeHtml(t.label) + ')</small>' : ''}
+      <button type="button" title="Supprimer ce numéro" onclick="supprimerTelephoneEcole(${idx})">✕</button>
+    </span>
+  `).join("");
+}
+
+function ajouterTelephoneEcole() {
+  const numInput = document.getElementById("inputNouvTelNumero");
+  const lblInput = document.getElementById("inputNouvTelLabel");
+  const msg = document.getElementById("msgInfoEcole");
+  const numero = numInput?.value?.trim();
+  const label = lblInput?.value?.trim() || "Principal";
+
+  if (!numero) {
+    if (msg) {
+      msg.className = "msg msg-error";
+      msg.textContent = "Veuillez saisir un numéro de téléphone.";
+    }
+    return;
+  }
+
+  LISTE_TELEPHONES_TEMP.push({ numero, label });
+  numInput.value = "";
+  lblInput.value = "";
+  document.getElementById("conteneurBadgesTelephones").innerHTML = genererHtmlBadgesTelephones();
+}
+
+function supprimerTelephoneEcole(index) {
+  LISTE_TELEPHONES_TEMP.splice(index, 1);
+  document.getElementById("conteneurBadgesTelephones").innerHTML = genererHtmlBadgesTelephones();
+}
+
+async function enregistrerInformationsEcole() {
+  const msg = document.getElementById("msgInfoEcole");
+  if (!ECOLE_ACTUELLE || (MON_PROFIL?.role !== "super_admin" && ECOLE_ACTUELLE.id !== MON_PROFIL?.ecole_id)) {
+    if (msg) { msg.className = "msg msg-error"; msg.textContent = "⛔ Action non autorisée pour cet établissement."; }
+    return;
+  }
+  const nom = document.getElementById("infoNomEcole")?.value?.trim();
+  const pays = document.getElementById("infoPaysEcole")?.value?.trim() || "République Togolaise";
+  const region = document.getElementById("infoRegionEcole")?.value?.trim() || "";
+  const dre = document.getElementById("infoDreEcole")?.value?.trim() || "";
+  const iepp = document.getElementById("infoIeppEcole")?.value?.trim() || "";
+  const devisePropreSaisie = document.getElementById("infoDeviseEcole")?.value?.trim() || "";
+
+  // Préserver la configuration d'abonnement existante [SAH_CONFIG]
+  const texteDeviseExistant = ECOLE_ACTUELLE.devise || "";
+  let deviseFinale = devisePropreSaisie;
+  const idxMarqueur = texteDeviseExistant.indexOf("[SAH_CONFIG]");
+  if (idxMarqueur !== -1) {
+    deviseFinale = `${devisePropreSaisie} ${texteDeviseExistant.slice(idxMarqueur)}`;
+  }
+  const email = document.getElementById("infoEmailEcole")?.value?.trim() || "";
+  const adresse = document.getElementById("infoAdresseEcole")?.value?.trim() || "";
+
+  if (!nom) {
+    msg.className = "msg msg-error";
+    msg.textContent = "Le nom de l'école est obligatoire.";
+    return;
+  }
+
+  msg.className = "msg";
+  msg.textContent = "⏳ Enregistrement en cours...";
+
+  const telephoneConcat = LISTE_TELEPHONES_TEMP.map(t => t.numero).join(" / ");
+
+  const payload = {
+    nom,
+    pays,
+    region,
+    dre,
+    iepp,
+    devise: deviseFinale,
+    email,
+    adresse,
+    lieu: adresse,
+    telephone: telephoneConcat,
+    telephones: LISTE_TELEPHONES_TEMP
+  };
+
+  try {
+    const res = await enregistrerRenseignementsEcole(ECOLE_ACTUELLE.id, payload);
+    ECOLE_ACTUELLE = { ...ECOLE_ACTUELLE, ...payload };
+    msg.className = "msg msg-success";
+    msg.textContent = "✅ Renseignements enregistrés avec succès !";
+    setTimeout(() => { msg.textContent = ""; }, 4000);
+  } catch (err) {
+    msg.className = "msg msg-error";
+    msg.textContent = "❌ Erreur : " + err.message;
+  }
+}
+
+// ════════════════════════════════════════════════════════════
+// ONGLET 2 : BARÈME & COEFFICIENTS
+// ════════════════════════════════════════════════════════════
+function surChangementNiveauBareme(niveau) {
+  NIVEAU_BAREME_ACTIF = niveau;
+  document.getElementById("tbodyBaremeMatieres").innerHTML = genererLignesBaremeTableau(niveau);
+}
+
+function genererLignesBaremeTableau(niveau) {
+  const matieres = getMatieresNiveau(niveau);
+  const college = estCollege(niveau);
+  const ptsConfig = BAREME_CONFIG_TEMP.points_max?.[niveau] || {};
+  const coeffsConfig = BAREME_CONFIG_TEMP.coefficients?.[niveau] || {};
+
+  if (!matieres || matieres.length === 0) {
+    return '<tr><td colspan="3" class="empty">Aucune matière configurée pour ce niveau.</td></tr>';
+  }
+
+  return matieres.map(m => {
+    const mMaj = m.toUpperCase().trim();
+    const ptsMax = ptsConfig[mMaj] !== undefined ? ptsConfig[mMaj] : getMaxNoteDefaut(niveau, m);
+    const coeff = coeffsConfig[mMaj] !== undefined ? coeffsConfig[mMaj] : getCoefficient(niveau, m);
+    const jsNiv = escapeHtml(escapeJsStr(niveau));
+    const jsMat = escapeHtml(escapeJsStr(mMaj));
+
+    return `
+      <tr>
+        <td>
+          <strong style="color:var(--navy);">${escapeHtml(m)}</strong>
+        </td>
+        <td>
+          <div style="display:flex; align-items:center; gap:8px;">
+            <span>/</span>
+            <input type="number" class="input-bareme-pts" data-matiere="${escapeHtml(mMaj)}" value="${escapeHtml(ptsMax)}" min="1" max="100" onchange="surModificationPointMatiere('${jsNiv}', '${jsMat}', this.value)">
+            <span style="font-size:12px; color:var(--muted);">pts</span>
+          </div>
+        </td>
+        ${college ? `
+          <td>
+            <div style="display:flex; align-items:center; gap:8px;">
+              <input type="number" class="input-bareme-coeff" data-matiere-coeff="${escapeHtml(mMaj)}" value="${escapeHtml(coeff)}" min="1" max="10" onchange="surModificationCoeffMatiere('${jsNiv}', '${jsMat}', this.value)">
+              <span style="font-size:12px; color:var(--gold-dark); font-weight:bold;">coeff</span>
+            </div>
+          </td>
+        ` : ''}
+      </tr>
+    `;
+  }).join("");
+}
+
+function surModificationPointMatiere(niveau, matiere, valeur) {
+  if (!BAREME_CONFIG_TEMP.points_max[niveau]) BAREME_CONFIG_TEMP.points_max[niveau] = {};
+  BAREME_CONFIG_TEMP.points_max[niveau][matiere] = Number(valeur) || 10;
+}
+
+function surModificationCoeffMatiere(niveau, matiere, valeur) {
+  if (!BAREME_CONFIG_TEMP.coefficients[niveau]) BAREME_CONFIG_TEMP.coefficients[niveau] = {};
+  BAREME_CONFIG_TEMP.coefficients[niveau][matiere] = Number(valeur) || 1;
+}
+
+function appliquerPresetBareme(preset) {
+  const niveau = NIVEAU_BAREME_ACTIF;
+  const matieres = getMatieresNiveau(niveau);
+  if (!BAREME_CONFIG_TEMP.points_max[niveau]) BAREME_CONFIG_TEMP.points_max[niveau] = {};
+
+  matieres.forEach(m => {
+    const mMaj = m.toUpperCase().trim();
+    if (preset === "defaut") {
+      delete BAREME_CONFIG_TEMP.points_max[niveau][mMaj];
+    } else if (preset === "tout20") {
+      BAREME_CONFIG_TEMP.points_max[niveau][mMaj] = 20;
+    } else if (preset === "tout10") {
+      BAREME_CONFIG_TEMP.points_max[niveau][mMaj] = 10;
+    }
+  });
+
+  document.getElementById("tbodyBaremeMatieres").innerHTML = genererLignesBaremeTableau(niveau);
+}
+
+function ajouterMatierePersonnalisee() {
+  const nomInput = document.getElementById("inputNouvMatiereNom");
+  const ptsInput = document.getElementById("inputNouvMatierePts");
+  const coeffInput = document.getElementById("inputNouvMatiereCoeff");
+  const nom = nomInput?.value?.trim()?.toUpperCase();
+  const pts = Number(ptsInput?.value) || 20;
+  const coeff = Number(coeffInput?.value) || 1;
+
+  if (!nom) {
+    const msg = document.getElementById("msgBareme");
+    if (msg) {
+      msg.className = "msg msg-error";
+      msg.textContent = "Veuillez saisir un nom de matière.";
+    }
+    return;
+  }
+
+  const niveau = NIVEAU_BAREME_ACTIF;
+  if (!MATIERES[niveau]) MATIERES[niveau] = [];
+  if (!MATIERES[niveau].includes(nom)) {
+    MATIERES[niveau].push(nom);
+  }
+
+  if (!BAREME_CONFIG_TEMP.points_max[niveau]) BAREME_CONFIG_TEMP.points_max[niveau] = {};
+  BAREME_CONFIG_TEMP.points_max[niveau][nom] = pts;
+
+  if (estCollege(niveau)) {
+    if (!BAREME_CONFIG_TEMP.coefficients[niveau]) BAREME_CONFIG_TEMP.coefficients[niveau] = {};
+    BAREME_CONFIG_TEMP.coefficients[niveau][nom] = coeff;
+  }
+
+  nomInput.value = "";
+  document.getElementById("tbodyBaremeMatieres").innerHTML = genererLignesBaremeTableau(niveau);
+}
+
+async function enregistrerBaremeConfig() {
+  const msg = document.getElementById("msgBareme");
+  if (!ECOLE_ACTUELLE || (MON_PROFIL?.role !== "super_admin" && ECOLE_ACTUELLE.id !== MON_PROFIL?.ecole_id)) {
+    if (msg) { msg.className = "msg msg-error"; msg.textContent = "⛔ Action non autorisée."; }
+    return;
+  }
+  msg.className = "msg";
+  msg.textContent = "⏳ Sauvegarde du barème...";
+
+  try {
+    const payload = {
+      bareme_config: BAREME_CONFIG_TEMP
+    };
+    await enregistrerRenseignementsEcole(ECOLE_ACTUELLE.id, payload);
+    ECOLE_ACTUELLE.bareme_config = BAREME_CONFIG_TEMP;
+    msg.className = "msg msg-success";
+    msg.textContent = "✅ Barème & Coefficients enregistrés avec succès !";
+    setTimeout(() => { msg.textContent = ""; }, 4000);
+  } catch (err) {
+    msg.className = "msg msg-error";
+    msg.textContent = "❌ Erreur : " + err.message;
+  }
+}
+
+// ════════════════════════════════════════════════════════════
+// ONGLET 3 : LOGO DE L'ÉCOLE
+// ════════════════════════════════════════════════════════════
+let NOUVEAU_LOGO_DATA_URL = null;
+
+function genererSceauEcoleApercu(nomEcole) {
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = 300;
+    canvas.height = 300;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return "";
+
+    ctx.clearRect(0, 0, 300, 300);
+    const cx = 150, cy = 150;
+
+    ctx.beginPath();
+    ctx.arc(cx, cy, 138, 0, Math.PI * 2);
+    ctx.strokeStyle = "#0F172A";
+    ctx.lineWidth = 4;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(cx, cy, 130, 0, Math.PI * 2);
+    ctx.strokeStyle = "#B45309";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(cx, cy, 100, 0, Math.PI * 2);
+    ctx.strokeStyle = "#0F172A";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.font = "bold 16px sans-serif";
+    ctx.fillStyle = "#B45309";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("★", 35, cy);
+    ctx.fillText("★", 265, cy);
+
+    const mots = (nomEcole || "ÉTABLISSEMENT SCOLAIRE").replace(/[^a-zA-ZÀ-ÿ0-9\s]/g, "").split(/\s+/).filter(Boolean);
+    const init = mots.length === 1
+      ? mots[0].slice(0, 3).toUpperCase()
+      : (mots.slice(0, 3).map(m => m[0]).join("").toUpperCase() || "SAH");
+
+    ctx.font = "bold 11px 'Helvetica Neue', Arial, sans-serif";
+    ctx.fillStyle = "#0F172A";
+    ctx.fillText("RÉPUBLIQUE · FORMATION", cx, 88);
+
+    ctx.font = "900 44px 'Helvetica Neue', Arial, sans-serif";
+    ctx.fillStyle = "#0F172A";
+    ctx.fillText(init, cx, cy + 2);
+
+    ctx.font = "bold 12px 'Helvetica Neue', Arial, sans-serif";
+    ctx.fillStyle = "#B45309";
+    ctx.fillText("EXCELLENCE", cx, 212);
+
+    return canvas.toDataURL("image/png");
+  } catch (_) {
+    return "";
+  }
+}
+
+function genererHtmlAffichageLogoPage() {
+  if (ECOLE_ACTUELLE && !ECOLE_ACTUELLE.logo_url && typeof recupererLogoEcole === "function") {
+    const recup = recupererLogoEcole(ECOLE_ACTUELLE);
+    if (recup) {
+      ECOLE_ACTUELLE.logo_url = recup;
+      ECOLE_ACTUELLE.logo = recup;
+    }
+  }
+  const logoPerso = ECOLE_ACTUELLE?.logo_url || ECOLE_ACTUELLE?.logo || "";
+  const rawLogoVisible = NOUVEAU_LOGO_DATA_URL || logoPerso;
+  const logoVisible = typeof sanitizeImageUrl === "function" ? sanitizeImageUrl(rawLogoVisible) : "";
+  const nomEcole = (typeof extraireNomEcole === "function")
+    ? extraireNomEcole(ECOLE_ACTUELLE, "CS LA MISSION DE DIEU")
+    : (ECOLE_ACTUELLE?.nom || "CS LA MISSION DE DIEU");
+  const deviseAffichee = typeof extraireDevisePropre === "function"
+    ? extraireDevisePropre(ECOLE_ACTUELLE?.devise, "")
+    : "";
+
+  if (!logoVisible) {
+    const sceauDefaut = typeof sanitizeImageUrl === "function" ? sanitizeImageUrl(genererSceauEcoleApercu(nomEcole)) : "";
+    return `
+      <div class="bloc-visuel-logo" style="background:#FFFDF9;">
+        <div class="cadre-logo-grand">
+          ${sceauDefaut
+            ? `<img id="imageLogoVisible" src="${escapeHtml(sceauDefaut)}" alt="Sceau officiel de l'école">`
+            : `<span style="font-size:48px;">🏫</span>`}
+        </div>
+        <div class="details-logo-ecole">
+          <div class="badge-statut-logo actif">
+            <span>🛡️</span> Sceau officiel actif par défaut
+          </div>
+          <h4 style="margin:0 0 4px 0; font-size:17px; color:var(--navy); font-weight:700;">${escapeHtml(nomEcole)}</h4>
+          ${deviseAffichee ? `<p style="margin:0 0 6px 0; font-size:13px; color:var(--muted);">Devise : <b style="font-style:italic;">« ${escapeHtml(deviseAffichee)} »</b></p>` : ""}
+          <p style="margin:0; font-size:12.5px; color:#475569;">
+            C'est ce sceau officiel qui figure actuellement sur vos bulletins, relevés et documents imprimés. Vous pouvez importer ci-dessous le logo personnalisé de votre école pour le remplacer.
+          </p>
+        </div>
+      </div>
+    `;
+  }
+
+  const estEnAttente = !!NOUVEAU_LOGO_DATA_URL;
+  const sceauSecours = typeof sanitizeImageUrl === "function" ? sanitizeImageUrl(genererSceauEcoleApercu(nomEcole)) : "";
+
+  return `
+    <div class="bloc-visuel-logo">
+      <div class="cadre-logo-grand">
+        <img id="imageLogoVisible" src="${escapeHtml(logoVisible)}" data-fallback-src="${escapeHtml(sceauSecours)}" alt="Logo de l'école">
+      </div>
+      <div class="details-logo-ecole">
+        <div class="badge-statut-logo ${estEnAttente ? 'en-attente' : 'actif'}">
+          <span>${estEnAttente ? '⏳' : '✓'}</span>
+          ${estEnAttente ? 'Nouvelle image chargée — En attente d’enregistrement' : 'Logo officiel renseigné & actif'}
+        </div>
+        <h4 style="margin:0 0 4px 0; font-size:17px; color:var(--navy); font-weight:700;">${escapeHtml(nomEcole)}</h4>
+        ${deviseAffichee ? `<p style="margin:0 0 6px 0; font-size:13px; color:var(--muted);">Devise : <b style="font-style:italic;">« ${escapeHtml(deviseAffichee)} »</b></p>` : ""}
+        <p style="margin:0; font-size:12.5px; color:#475569;">
+          Ce logo officiel est actif et configuré. Il est directement visible sur cette page et sera automatiquement intégré en haut centré et en filigrane discret sur tous vos documents et bulletins imprimés.
+        </p>
+        ${estEnAttente ? `
+          <div style="margin-top:12px; display:flex; gap:10px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-sm btn-or" onclick="enregistrerLogoOfficiel()">
+              💾 Enregistrer ce logo maintenant
+            </button>
+            <button type="button" class="btn btn-sm btn-fantome" onclick="annulerNouveauLogo()">
+              Annuler
+            </button>
+          </div>
+        ` : `
+          <div style="margin-top:12px; display:flex; gap:10px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-sm btn-fantome" onclick="document.getElementById('inputFichierLogo').click()">
+              🔄 Remplacer par un autre logo
+            </button>
+            <button type="button" class="btn btn-sm btn-rouge" onclick="demanderConfirmationSuppressionLogo()">
+              🗑️ Supprimer le logo
+            </button>
+          </div>
+        `}
+      </div>
+    </div>
+  `;
+}
+
+function initialiserDragAndDropLogo() {
+  const zone = document.getElementById("zoneUploadLogo");
+  if (!zone) return;
+
+  ["dragenter", "dragover"].forEach(eventName => {
+    zone.addEventListener(eventName, e => {
+      e.preventDefault();
+      e.stopPropagation();
+      zone.classList.add("dragover");
+    }, false);
+  });
+
+  ["dragleave", "drop"].forEach(eventName => {
+    zone.addEventListener(eventName, e => {
+      e.preventDefault();
+      e.stopPropagation();
+      zone.classList.remove("dragover");
+    }, false);
+  });
+
+  zone.addEventListener("drop", e => {
+    const dt = e.dataTransfer;
+    const files = dt.files;
+    if (files && files[0]) {
+      traiterFichierLogo(files[0]);
+    }
+  }, false);
+}
+
+function surSelectionFichierLogo(input) {
+  if (input.files && input.files[0]) {
+    traiterFichierLogo(input.files[0]);
+  }
+}
+
+function traiterFichierLogo(file) {
+  const msg = document.getElementById("msgLogo");
+  const typesAutorises = ["image/png", "image/jpeg", "image/webp"];
+  if (!file || !typesAutorises.includes(file.type)) {
+    if (msg) {
+      msg.className = "msg msg-error";
+      msg.textContent = "Format invalide : seuls les fichiers PNG, JPG et WEBP sont acceptés.";
+    }
+    return;
+  }
+  if (file.size > 2 * 1024 * 1024) {
+    if (msg) {
+      msg.className = "msg msg-error";
+      msg.textContent = "Fichier trop volumineux (maximum 2 Mo).";
+    }
+    return;
+  }
+
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    const rawData = e.target.result;
+    optimiserImageLogo(rawData, 400, 400, (dataUrlOptimise) => {
+      const safeDataUrl = typeof sanitizeImageUrl === "function" ? sanitizeImageUrl(dataUrlOptimise) : "";
+      if (!safeDataUrl) {
+        if (msg) {
+          msg.className = "msg msg-error";
+          msg.textContent = "Image invalide ou corrompue : veuillez choisir un autre fichier PNG, JPG ou WEBP.";
+        }
+        return;
+      }
+      NOUVEAU_LOGO_DATA_URL = safeDataUrl;
+      afficherInterface();
+      const msgApres = document.getElementById("msgLogo");
+      if (msgApres) {
+        msgApres.className = "msg msg-info";
+        msgApres.textContent = "Image chargée et visible ci-dessus. Cliquez sur « 💾 Enregistrer le logo officiel » pour valider.";
+      }
+    });
+  };
+  reader.readAsDataURL(file);
+}
+
+function annulerNouveauLogo() {
+  NOUVEAU_LOGO_DATA_URL = null;
+  afficherInterface();
+}
+
+function optimiserImageLogo(srcDataUrl, maxW, maxH, callback) {
+  const safeSrc = typeof sanitizeImageUrl === "function" ? sanitizeImageUrl(srcDataUrl) : "";
+  if (!safeSrc) {
+    callback("");
+    return;
+  }
+  const img = new Image();
+  img.onload = function() {
+    try {
+      let w = img.width || maxW;
+      let h = img.height || maxH;
+      if (w > maxW || h > maxH) {
+        const ratio = Math.min(maxW / w, maxH / h);
+        w = Math.round(w * ratio);
+        h = Math.round(h * ratio);
+      }
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(img, 0, 0, w, h);
+      callback(canvas.toDataURL("image/png"));
+    } catch (_) {
+      callback("");
+    }
+  };
+  img.onerror = function() {
+    callback("");
+  };
+  img.src = safeSrc;
+}
+
+async function enregistrerLogoOfficiel() {
+  const msg = document.getElementById("msgLogo");
+  if (!ECOLE_ACTUELLE || (MON_PROFIL?.role !== "super_admin" && ECOLE_ACTUELLE.id !== MON_PROFIL?.ecole_id)) {
+    if (msg) { msg.className = "msg msg-error"; msg.textContent = "⛔ Action non autorisée."; }
+    return;
+  }
+  const rawLogo = NOUVEAU_LOGO_DATA_URL || ECOLE_ACTUELLE.logo_url;
+  const logoAEnregistrer = typeof sanitizeImageUrl === "function" ? sanitizeImageUrl(rawLogo) : "";
+
+  if (!logoAEnregistrer) {
+    if (msg) {
+      msg.className = "msg msg-error";
+      msg.textContent = "Veuillez d'abord sélectionner ou déposer un logo valide (PNG, JPG ou WEBP).";
+    }
+    return;
+  }
+
+  if (msg) {
+    msg.className = "msg";
+    msg.textContent = "⏳ Enregistrement du logo...";
+  }
+
+  try {
+    await enregistrerRenseignementsEcole(ECOLE_ACTUELLE.id, { logo_url: logoAEnregistrer, logo: logoAEnregistrer });
+    if (typeof enregistrerLogoEcoleLocal === "function") {
+      enregistrerLogoEcoleLocal(ECOLE_ACTUELLE.id, logoAEnregistrer);
+    }
+    ECOLE_ACTUELLE.logo_url = logoAEnregistrer;
+    ECOLE_ACTUELLE.logo = logoAEnregistrer;
+    NOUVEAU_LOGO_DATA_URL = null;
+    afficherInterface();
+    const msgApres = document.getElementById("msgLogo");
+    if (msgApres) {
+      msgApres.className = "msg msg-success";
+      msgApres.textContent = "✅ Logo officiel enregistré avec succès ! Il figure désormais sur cette page et sur tous vos documents.";
+      setTimeout(() => { msgApres.textContent = ""; }, 5000);
+    }
+  } catch (err) {
+    if (msg) {
+      msg.className = "msg msg-error";
+      msg.textContent = "❌ Erreur : " + (err.message || "Erreur");
+    }
+  }
+}
+
+function demanderConfirmationSuppressionLogo() {
+  const zone = document.getElementById("confirmSuppressionLogo");
+  if (zone) zone.style.display = "inline-flex";
+}
+
+function annulerConfirmationSuppressionLogo() {
+  const zone = document.getElementById("confirmSuppressionLogo");
+  if (zone) zone.style.display = "none";
+}
+
+async function supprimerLogoOfficiel() {
+  const msg = document.getElementById("msgLogo");
+  if (!ECOLE_ACTUELLE || (MON_PROFIL?.role !== "super_admin" && ECOLE_ACTUELLE.id !== MON_PROFIL?.ecole_id)) {
+    if (msg) { msg.className = "msg msg-error"; msg.textContent = "⛔ Action non autorisée."; }
+    return;
+  }
+  annulerConfirmationSuppressionLogo();
+  if (msg) {
+    msg.className = "msg";
+    msg.textContent = "⏳ Suppression du logo...";
+  }
+
+  try {
+    await enregistrerRenseignementsEcole(ECOLE_ACTUELLE.id, { logo_url: "", logo: "" });
+    if (typeof supprimerLogoEcoleLocal === "function") {
+      supprimerLogoEcoleLocal(ECOLE_ACTUELLE.id);
+    }
+    ECOLE_ACTUELLE.logo_url = "";
+    ECOLE_ACTUELLE.logo = "";
+    NOUVEAU_LOGO_DATA_URL = null;
+    afficherInterface();
+    const msgApres = document.getElementById("msgLogo");
+    if (msgApres) {
+      msgApres.className = "msg msg-info";
+      msgApres.textContent = "Logo supprimé.";
+      setTimeout(() => { msgApres.textContent = ""; }, 4000);
+    }
+  } catch (err) {
+    if (msg) {
+      msg.className = "msg msg-error";
+      msg.textContent = "❌ Erreur : " + (err.message || "Erreur");
+    }
+  }
+}
+
+function surChangementEcole(ecoleId) {
+  if (MON_PROFIL?.role !== "super_admin" && ecoleId !== MON_PROFIL?.ecole_id) return;
+  NOUVEAU_LOGO_DATA_URL = null;
+  ECOLE_ACTUELLE = TOUTES_ECOLES.find(e => e.id === ecoleId) || ECOLE_ACTUELLE;
+  if (ECOLE_ACTUELLE && typeof enrichirEcoleAvecLogo === "function") {
+    enrichirEcoleAvecLogo(ECOLE_ACTUELLE, ECOLE_ACTUELLE.id);
+  }
+  initialiserDonneesEcole(ECOLE_ACTUELLE);
+  afficherInterface();
+}
+
+init();
+</script>
+</body>
+</html>

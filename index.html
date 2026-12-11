@@ -1,0 +1,1915 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <!-- SEO & Metadata -->
+    <title>SAH - Gestion Scolaire</title>
+    <meta name="description" content="SAH Gestion Scolaire : gérez votre école facilement — classes, élèves, notes, classements et bulletins PDF officiels.">
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+    <meta name="keywords" content="SAH Gestion Scolaire, gestion école Togo, bulletins scolaires PDF, gestion élèves, notes et classements, logiciel scolaire">
+    <meta property="og:type" content="website">
+    <meta property="og:locale" content="fr_FR">
+    <meta property="og:site_name" content="SAH - Gestion Scolaire">
+    <meta property="og:title" content="SAH - Gestion Scolaire">
+    <meta property="og:description" content="SAH Gestion Scolaire : gérez votre école facilement — classes, élèves, notes, classements et bulletins PDF officiels.">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="SAH - Gestion Scolaire">
+    <meta name="twitter:description" content="SAH Gestion Scolaire : gérez votre école facilement — classes, élèves, notes, classements et bulletins PDF officiels.">
+    <meta name="theme-color" content="#0A192F">
+    <script>
+        (function() {
+            try {
+                var canonicalUrl = window.location.origin + (window.location.pathname === '/' ? '/' : window.location.pathname);
+                var link = document.createElement('link');
+                link.rel = 'canonical';
+                link.href = canonicalUrl;
+                document.head.appendChild(link);
+                var ogUrl = document.createElement('meta');
+                ogUrl.setAttribute('property', 'og:url');
+                ogUrl.content = canonicalUrl;
+                document.head.appendChild(ogUrl);
+            } catch (_) {}
+        })();
+    </script>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebApplication",
+      "name": "SAH - Gestion Scolaire",
+      "applicationCategory": "EducationalApplication",
+      "operatingSystem": "All",
+      "inLanguage": "fr",
+      "description": "SAH Gestion Scolaire : gérez votre école facilement — classes, élèves, notes, classements et bulletins PDF officiels.",
+      "offers": {
+        "@type": "Offer",
+        "price": "2500",
+        "priceCurrency": "XOF"
+      }
+    }
+    </script>
+
+    <!-- Script & Style Anti-Flash : Bascule immédiate vers le tableau de bord sans afficher la vitrine -->
+    <script>
+        (function() {
+            try {
+                const urlParams = new URLSearchParams(window.location.search);
+                const hash = window.location.hash || '';
+                const estVitrine = hash.includes('apercu') || hash.includes('feature') || hash.includes('fonctionnalite') || hash.includes('tarif') || hash.includes('abonnement') || hash.includes('apropos') || hash.includes('contact');
+                const vueDashboard = urlParams.get('vue') === 'dashboard' || urlParams.get('app') === '1';
+                const aSession = (typeof localStorage !== 'undefined') && (localStorage.getItem('SAH_PROFIL_SESSION') || localStorage.getItem('SAH_ACTIVE_USER_PROFILE'));
+                if ((vueDashboard || aSession) && !estVitrine) {
+                    document.documentElement.classList.add('mode-dashboard-direct');
+                }
+            } catch (_) {}
+        })();
+    </script>
+    <style>
+        /* Cacher immédiatement la vitrine si tableau de bord demandé */
+        html.mode-dashboard-direct body > nav:not(#navbarLayout),
+        html.mode-dashboard-direct body > header,
+        html.mode-dashboard-direct body > section,
+        html.mode-dashboard-direct body > footer,
+        html.mode-dashboard-direct body > .blob,
+        html.mode-dashboard-direct body > div.fixed:not(#loaderDashboardDirect):not(.modale) {
+            display: none !important;
+        }
+        #loaderDashboardDirect {
+            display: none;
+        }
+        html.mode-dashboard-direct #loaderDashboardDirect {
+            display: flex;
+        }
+    </style>
+
+    <!-- Tailwind CSS & Fonts -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Playfair+Display:ital,wght@0,600;0,700;1,400&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- Supabase Client & App Styles -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="js/constantes.js"></script>
+    <script src="js/supabaseClient.js"></script>
+    <script src="js/auth.js"></script>
+    <script src="js/db.js"></script>
+    <script src="js/abonnements.js"></script>
+    <script src="js/layout.js"></script>
+    <link rel="stylesheet" href="css/style.css?v=2.2">
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['"Plus Jakarta Sans"', 'sans-serif'], serif: ['"Playfair Display"', 'serif'] },
+                    colors: {
+                        primary: { 
+                            50: '#F0F4F8', 
+                            100: '#D9E2EC', 
+                            200: '#BCCCDC', 
+                            300: '#9FB3C8', 
+                            400: '#486581', 
+                            500: '#162C4E', 
+                            600: '#0A192F', 
+                            700: '#071222', 
+                            800: '#050D18', 
+                            900: '#02060D' 
+                        },
+                        accent: { 
+                            50: '#FFF7ED', 
+                            100: '#FFEDD5', 
+                            200: '#FED7AA', 
+                            300: '#FDBA74', 
+                            400: '#FB923C', 
+                            500: '#FF6B00', 
+                            600: '#EA580C', 
+                            700: '#C2410C', 
+                            800: '#9A3412', 
+                            900: '#7C2D12' 
+                        },
+                        navy: {
+                            50: '#F0F4F8',
+                            100: '#D9E2EC',
+                            500: '#162C4E',
+                            600: '#0A192F',
+                            700: '#071222',
+                            800: '#050D18',
+                            900: '#02060D'
+                        },
+                        orange: {
+                            50: '#FFF7ED',
+                            100: '#FFEDD5',
+                            200: '#FED7AA',
+                            300: '#FDBA74',
+                            400: '#FB923C',
+                            500: '#FF6B00',
+                            600: '#EA580C',
+                            700: '#C2410C'
+                        }
+                    },
+                    animation: {
+                        'float': 'float 6s ease-in-out infinite',
+                        'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                        'slide-up': 'slideUp 0.8s ease-out',
+                        'progress': 'progress 1.5s ease-out forwards'
+                    },
+                    keyframes: {
+                        float: { '0%, 100%': { transform: 'translateY(0px)' }, '50%': { transform: 'translateY(-20px)' } },
+                        slideUp: { '0%': { opacity: '0', transform: 'translateY(30px)' }, '100%': { opacity: '1', transform: 'translateY(0)' } },
+                        progress: { '0%': { width: '0%' }, '100%': { width: 'var(--progress)' } }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        .hero-gradient { background: linear-gradient(180deg, #FFFFFF 0%, #FFFBF5 45%, #FFF7ED 100%); }
+        .feature-card:hover { transform: translateY(-8px); box-shadow: 0 25px 50px -12px rgba(10, 25, 47, 0.12); }
+        .blob { position: absolute; border-radius: 50%; filter: blur(60px); opacity: 0.4; z-index: 0; }
+        .phone-mockup { 
+            position: relative; 
+            background: linear-gradient(145deg, #FFFBF5, #FFFFFF); 
+            border-radius: 3rem; 
+            padding: 1rem; 
+            box-shadow: 
+                0 20px 40px rgba(10,25,47,0.12), 
+                0 0 0 1px rgba(255,255,255,0.9) inset,
+                0 0 0 8px rgba(255,255,255,0.8),
+                0 0 0 16px rgba(255,255,255,0.6),
+                inset 0 4px 12px rgba(255,255,255,0.4);
+            transform: perspective(1000px) rotateX(2deg);
+        }
+        .phone-mockup::before {
+            content: '';
+            position: absolute;
+            top: 1.5rem;
+            right: 1.5rem;
+            width: 4px;
+            height: 4px;
+            background: rgba(255,255,255,0.3);
+            border-radius: 50%;
+        }
+        .phone-mockup::after {
+            content: '';
+            position: absolute;
+            bottom: 2rem;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 120px;
+            height: 4px;
+            background: rgba(255,255,255,0.4);
+            border-radius: 2px;
+        }
+        .screen-content {
+            height: 100%;
+            background: white;
+            border-radius: 1.5rem;
+            overflow-y: auto;
+            padding: 1rem;
+        }
+        .progress-bar {
+            width: 100%;
+            height: 6px;
+            background: #e2e8f0;
+            border-radius: 999px;
+            overflow: hidden;
+            margin-top: 4px;
+        }
+        .progress-fill {
+            height: 100%;
+            border-radius: 999px;
+            background: linear-gradient(90deg, var(--from), var(--to));
+            width: 0%;
+            animation: progress 1s ease-out forwards;
+        }
+    </style>
+</head>
+<body class="hero-gradient min-h-screen site-public text-slate-900">
+    <!-- Écran de chargement direct ultra-rapide pour tableau de bord -->
+    <div id="loaderDashboardDirect" class="fixed inset-0 bg-[#0A192F] z-50 flex flex-col items-center justify-center text-white" style="display:none;">
+        <div class="w-12 h-12 border-4 border-amber-400 border-t-transparent rounded-full animate-spin mb-4"></div>
+        <div class="text-base font-bold tracking-wide">Ouverture de votre espace de travail...</div>
+    </div>
+    <!-- Navigation -->
+    <nav class="fixed top-0 left-0 right-0 z-50 bg-white/95 backdrop-blur-md border-b border-orange-100/80 shadow-sm">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-between items-center h-16">
+                <a href="index.html" class="flex items-center gap-2.5 no-underline">
+                    <div class="w-10 h-10 bg-gradient-to-br from-orange-500 to-orange-600 rounded-xl flex items-center justify-center shadow-md shadow-orange-500/20">
+                        <i class="fas fa-graduation-cap text-white text-lg"></i>
+                    </div>
+                    <span class="text-lg sm:text-xl font-black text-slate-950 tracking-tight">SAH <span class="text-orange-600">Gestion Scolaire</span></span>
+                </a>
+                <div class="hidden lg:flex items-center gap-6">
+                    <a href="#features" class="text-slate-700 hover:text-orange-600 font-semibold transition text-sm">Fonctionnalités</a>
+                    <a href="#abonnement" class="text-slate-700 hover:text-orange-600 font-semibold transition text-sm">Abonnement</a>
+                    <a href="#contact" class="text-slate-700 hover:text-orange-600 font-semibold transition text-sm">Gmail &amp; WhatsApp</a>
+                    <a href="#apropos" class="text-slate-700 hover:text-orange-600 font-semibold transition text-sm">À propos</a>
+                </div>
+                <div class="hidden md:flex items-center gap-3" id="zoneAuthNavDesktop">
+                    <a href="connexion.html" class="px-4 py-2 text-slate-800 hover:text-orange-600 font-bold transition text-sm no-underline">Connexion</a>
+                    <a href="inscription.html" class="px-4 py-2 bg-gradient-to-r from-orange-500 to-orange-600 text-white rounded-lg font-bold hover:from-orange-600 hover:to-orange-700 transition shadow-md shadow-orange-600/25 text-sm no-underline flex items-center gap-1.5">
+                        <i class="fas fa-user-plus text-xs"></i> Inscription gratuite
+                    </a>
+                </div>
+                <button id="menuBtn" class="md:hidden p-2 rounded-lg text-slate-700 hover:text-orange-600 hover:bg-orange-50 transition" onclick="toggleMenu()">
+                    <i class="fas fa-bars text-xl" id="menuIcon"></i>
+                </button>
+            </div>
+            <!-- Menu mobile -->
+            <div id="mobileMenu" class="hidden md:hidden pb-4 pt-2 border-t border-orange-100 space-y-1">
+                <a href="#features" class="flex items-center gap-3 px-3 py-2 rounded-lg text-slate-700 font-semibold hover:bg-orange-50 hover:text-orange-600 transition" onclick="closeMenu()"><i class="fas fa-th-large w-5 text-orange-500"></i>Fonctionnalités</a>
+                <a href="#abonnement" class="flex items-center gap-3 px-3 py-2 rounded-lg text-slate-700 font-semibold hover:bg-orange-50 hover:text-orange-600 transition" onclick="closeMenu()"><i class="fas fa-tags w-5 text-orange-500"></i>Abonnement</a>
+                <a href="#contact" class="flex items-center gap-3 px-3 py-2 rounded-lg text-slate-700 font-semibold hover:bg-orange-50 hover:text-orange-600 transition" onclick="closeMenu()"><i class="fas fa-envelope w-5 text-orange-500"></i>Gmail &amp; WhatsApp</a>
+                <a href="#apropos" class="flex items-center gap-3 px-3 py-2 rounded-lg text-slate-700 font-semibold hover:bg-orange-50 hover:text-orange-600 transition" onclick="closeMenu()"><i class="fas fa-info-circle w-5 text-orange-500"></i>À propos</a>
+                <div class="pt-2 flex flex-col gap-2" id="zoneAuthNavMobile">
+                    <a href="inscription.html" class="px-4 py-2.5 bg-gradient-to-r from-orange-500 to-orange-600 text-white rounded-xl font-bold text-center hover:from-orange-600 hover:to-orange-700 transition shadow-md no-underline flex items-center justify-center gap-2"><i class="fas fa-user-plus"></i> Inscription gratuite</a>
+                    <a href="connexion.html" class="px-4 py-2 bg-slate-900 text-white rounded-xl font-bold text-center hover:bg-slate-800 transition no-underline flex items-center justify-center gap-2"><i class="fas fa-sign-in-alt"></i> Connexion</a>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Hero Section Simple & Claire -->
+    <section class="relative pt-28 pb-12 lg:pt-32 lg:pb-14 overflow-hidden">
+        <div class="blob w-96 h-96 bg-orange-200/40 top-20 left-0 -translate-x-1/2"></div>
+        <div class="blob w-80 h-80 bg-orange-300/25 top-40 right-0 translate-x-1/3"></div>
+
+        <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 text-center animate-slide-up">
+            <div class="inline-flex items-center gap-2 px-4 py-1.5 bg-orange-50 border border-orange-200 rounded-full text-orange-900 text-xs sm:text-sm font-bold mb-5 shadow-sm">
+                <span class="w-2 h-2 bg-orange-500 rounded-full"></span>
+                SAH Gestion Scolaire · Simple &amp; Efficace
+            </div>
+            <h1 class="text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-extrabold text-slate-950 leading-tight mb-4 sm:mb-5 text-balance">
+                Gérez votre école <span class="text-transparent bg-clip-text bg-gradient-to-r from-orange-600 via-orange-500 to-amber-600">facilement</span>
+            </h1>
+            <p class="text-base sm:text-lg text-slate-700 mb-6 sm:mb-7 max-w-2xl mx-auto leading-relaxed">
+                Inscrivez vos élèves, saisissez les notes, calculez automatiquement les moyennes et imprimez vos bulletins PDF officiels (Maternelle, Primaire et Collège) en quelques minutes.
+            </p>
+            <div class="flex flex-wrap justify-center gap-3 mb-7">
+                <a href="inscription.html" class="inline-flex items-center justify-center gap-2 px-6 py-3.5 bg-gradient-to-r from-orange-500 to-orange-600 text-white rounded-xl font-bold hover:from-orange-600 hover:to-orange-700 transition shadow-lg shadow-orange-500/25 no-underline">
+                    <i class="fas fa-user-plus"></i> Inscription gratuite
+                </a>
+                <a href="connexion.html" class="inline-flex items-center justify-center gap-2 px-6 py-3.5 bg-slate-950 text-white rounded-xl font-bold hover:bg-slate-900 transition shadow-lg shadow-slate-950/15 no-underline">
+                    <i class="fas fa-sign-in-alt"></i> Connexion
+                </a>
+                <a href="#abonnement" class="inline-flex items-center justify-center gap-2 px-5 py-3.5 bg-white text-slate-800 border border-slate-200 rounded-xl font-bold hover:border-orange-400 hover:text-orange-600 transition shadow-sm no-underline">
+                    <i class="fas fa-tags text-orange-500"></i> Abonnement
+                </a>
+            </div>
+            <div class="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs sm:text-sm text-slate-600 pt-4 border-t border-orange-100">
+                <span class="inline-flex items-center gap-1.5 font-semibold text-emerald-700"><i class="fas fa-check-circle text-emerald-600"></i> Inscription gratuite · Classes illimitées · Explorez avant de payer</span>
+                <span class="inline-flex items-center gap-1.5 font-medium"><i class="fas fa-envelope text-orange-500"></i> <a href="mailto:honoreagbodo@gmail.com" class="hover:text-orange-600 no-underline text-slate-700 font-semibold">honoreagbodo@gmail.com</a></span>
+                <span class="inline-flex items-center gap-1.5 font-medium">
+                    <i class="fab fa-whatsapp text-emerald-600 text-base"></i>
+                    <a href="https://wa.me/22897293961" target="_blank" rel="noopener noreferrer" class="hover:text-emerald-700 no-underline text-slate-700 font-semibold">+228 97 29 39 61</a>
+                    <span class="text-slate-300">/</span>
+                    <a href="https://wa.me/22891990026" target="_blank" rel="noopener noreferrer" class="hover:text-emerald-700 no-underline text-slate-700 font-semibold">+228 91 99 00 26</a>
+                </span>
+                <a href="#apropos" class="inline-flex items-center gap-1.5 font-medium text-slate-700 hover:text-orange-600 no-underline"><i class="fas fa-info-circle text-slate-400"></i> À propos</a>
+            </div>
+        </div>
+    </section>
+
+    <!-- Certaines Fonctionnalités Disponibles -->
+    <div id="fonctionnalites" class="relative -top-20"></div>
+    <section id="features" class="py-16 bg-white border-t border-slate-200/80">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="text-center mb-12">
+                <h2 class="text-3xl md:text-4xl font-bold text-slate-950 mb-3">Certaines fonctionnalités</h2>
+                <p class="text-base sm:text-lg text-slate-600 max-w-2xl mx-auto">Les outils essentiels déjà opérationnels dans SAH Gestion Scolaire pour votre établissement.</p>
+            </div>
+            <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+                <div class="feature-card bg-white p-6 rounded-2xl border border-slate-200 shadow-sm transition-all duration-300">
+                    <div class="w-12 h-12 bg-blue-100 rounded-xl flex items-center justify-center mb-4"><i class="fas fa-users text-blue-600 text-xl"></i></div>
+                    <h3 class="text-lg font-bold text-slate-900 mb-2">Classes &amp; Élèves</h3>
+                    <p class="text-sm text-slate-600">Création des classes (Maternelle, Primaire, Collège), inscription des élèves et gestion des effectifs.</p>
+                </div>
+                <div class="feature-card bg-white p-6 rounded-2xl border border-slate-200 shadow-sm transition-all duration-300">
+                    <div class="w-12 h-12 bg-green-100 rounded-xl flex items-center justify-center mb-4"><i class="fas fa-clipboard-list text-green-600 text-xl"></i></div>
+                    <h3 class="text-lg font-bold text-slate-900 mb-2">Saisie des Notes</h3>
+                    <p class="text-sm text-slate-600">Saisie rapide des notes d'interrogations, devoirs et compositions avec calcul automatique des moyennes.</p>
+                </div>
+                <div class="feature-card bg-white p-6 rounded-2xl border border-slate-200 shadow-sm transition-all duration-300">
+                    <div class="w-12 h-12 bg-amber-100 rounded-xl flex items-center justify-center mb-4"><i class="fas fa-award text-amber-600 text-xl"></i></div>
+                    <h3 class="text-lg font-bold text-slate-900 mb-2">Résultats &amp; Ordre de Mérite</h3>
+                    <p class="text-sm text-slate-600">Classement automatique par classe, calcul des rangs, taux de réussite et relevés de notes.</p>
+                </div>
+                <div class="feature-card bg-white p-6 rounded-2xl border border-slate-200 shadow-sm transition-all duration-300">
+                    <div class="w-12 h-12 bg-orange-100 rounded-xl flex items-center justify-center mb-4"><i class="fas fa-file-pdf text-orange-600 text-xl"></i></div>
+                    <h3 class="text-lg font-bold text-slate-900 mb-2">Bulletins Officiels PDF</h3>
+                    <p class="text-sm text-slate-600">Génération individuelle ou par classe des bulletins scolaires prêts à télécharger et imprimer.</p>
+                </div>
+                <div class="feature-card bg-white p-6 rounded-2xl border border-slate-200 shadow-sm transition-all duration-300">
+                    <div class="w-12 h-12 bg-slate-100 rounded-xl flex items-center justify-center mb-4"><i class="fas fa-school text-slate-800 text-xl"></i></div>
+                    <h3 class="text-lg font-bold text-slate-900 mb-2">En-tête, Logo &amp; Filigrane</h3>
+                    <p class="text-sm text-slate-600">Renseignements de l'établissement, logo bien proportionné en en-tête et en filigrane sur tous les documents.</p>
+                </div>
+                <div class="feature-card bg-white p-6 rounded-2xl border border-slate-200 shadow-sm transition-all duration-300">
+                    <div class="w-12 h-12 bg-purple-100 rounded-xl flex items-center justify-center mb-4"><i class="fas fa-user-shield text-purple-600 text-xl"></i></div>
+                    <h3 class="text-lg font-bold text-slate-900 mb-2">Direction &amp; Enseignants</h3>
+                    <p class="text-sm text-slate-600">Gestion des comptes d'accès pour la direction et les enseignants afin de travailler en équipe.</p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- SECTION ABONNEMENTS (Inscription Gratuite au 1er rang + 5 Formules exactes en F CFA) -->
+    <div id="tarifs" class="relative -top-20"></div>
+    <section id="abonnement" class="py-16 bg-slate-50 border-t border-slate-200/80">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="text-center mb-10">
+                <h2 class="text-3xl md:text-4xl font-bold text-slate-950 mb-3">Inscription Gratuite &amp; Abonnement</h2>
+                <p class="text-base sm:text-lg text-slate-600 max-w-2xl mx-auto">Ouvrez votre compte gratuitement quel que soit votre nombre de classes, explorez l'espace librement et activez un abonnement uniquement pour démarrer vos activités.</p>
+                <div class="inline-flex items-center gap-2 mt-4 bg-emerald-100 text-emerald-900 border border-emerald-300 text-xs sm:text-sm font-bold px-5 py-2 rounded-full shadow-sm">
+                    <i class="fas fa-gift"></i> 1er Rang : Inscription Gratuite — 0 F CFA · Ouverture &amp; exploration immédiates
+                </div>
+            </div>
+
+            <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-6 max-w-6xl mx-auto">
+                <!-- 1er RANG : Inscription Gratuite (Mise en avant publicitaire) -->
+                <div class="bg-gradient-to-br from-emerald-50 via-white to-emerald-50/40 rounded-2xl shadow-xl border-2 border-emerald-500 p-6 flex flex-col relative">
+                    <span class="absolute -top-3 right-4 bg-emerald-600 text-white text-[11px] font-extrabold px-3 py-0.5 rounded-full">1er Rang · Offre d'accueil</span>
+                    <div class="text-xs font-bold uppercase tracking-wider text-emerald-700 mb-1">Peu importe le nombre de classes</div>
+                    <h3 class="text-lg font-extrabold text-slate-950 mb-2">Inscription Gratuite</h3>
+                    <div class="text-3xl font-extrabold text-emerald-700 mb-1">0 <span class="text-xs font-semibold text-slate-600">F CFA · Sans carte</span></div>
+                    <p class="text-xs text-slate-600 mb-5">Ouvrez votre compte gratuitement et explorez toutes les rubriques avant de commencer.</p>
+                    <ul class="space-y-2 text-xs text-slate-700 mb-6 flex-1">
+                        <li class="flex items-start gap-2"><i class="fas fa-check text-emerald-600 mt-0.5"></i> <span>Ouverture immédiate sans paiement</span></li>
+                        <li class="flex items-start gap-2"><i class="fas fa-check text-emerald-600 mt-0.5"></i> <span>Classes illimitées à configurer</span></li>
+                        <li class="flex items-start gap-2"><i class="fas fa-check text-emerald-600 mt-0.5"></i> <span>Visite et exploration complète du compte</span></li>
+                        <li class="flex items-start gap-2"><i class="fas fa-lock text-amber-600 mt-0.5"></i> <span class="text-slate-600">Abonnement demandé au démarrage des activités</span></li>
+                    </ul>
+                    <a href="inscription.html?plan=gratuit" class="block text-center py-2.5 px-4 rounded-xl bg-emerald-600 text-white text-sm font-extrabold hover:bg-emerald-700 transition shadow-md no-underline">Ouvrir un compte gratuit</a>
+                </div>
+
+                <!-- 2. Basique (Enseignant seul) -->
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 flex flex-col">
+                    <div class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">1 enseignant · 1 classe</div>
+                    <h3 class="text-lg font-bold text-slate-950 mb-2">Basique</h3>
+                    <div class="text-3xl font-extrabold text-slate-950 mb-1">2 500 <span class="text-xs font-semibold text-slate-500">F CFA / 9 mois</span></div>
+                    <p class="text-xs text-slate-500 mb-5">Pour un seul enseignant et une seule classe.</p>
+                    <ul class="space-y-2 text-xs text-slate-700 mb-6 flex-1">
+                        <li class="flex items-start gap-2"><i class="fas fa-check text-emerald-600 mt-0.5"></i> <span>1 seul enseignant</span></li>
+                        <li class="flex items-start gap-2"><i class="fas fa-check text-emerald-600 mt-0.5"></i> <span>1 seule classe</span></li>
+                        <li class="flex items-start gap-2"><i class="fas fa-check text-emerald-600 mt-0.5"></i> <span>Élèves, notes &amp; relevés</span></li>
+                        <li class="flex items-start gap-2"><i class="fas fa-times text-slate-400 mt-0.5"></i> <span class="text-slate-500">Sans bulletins PDF</span></li>
+                    </ul>
+                    <a href="inscription.html?role=solo&plan=basique" class="block text-center py-2.5 px-4 rounded-xl bg-slate-900 text-white text-sm font-bold hover:bg-slate-800 transition no-underline">Choisir Basique</a>
+                </div>
+
+                <!-- 3. École Primaire Sans Bulletin -->
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 flex flex-col">
+                    <div class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Primaire · 0 à 6 classes</div>
+                    <h3 class="text-lg font-bold text-slate-950 mb-2">Primaire Sans Bulletin</h3>
+                    <div class="text-3xl font-extrabold text-slate-950 mb-1">7 500 <span class="text-xs font-semibold text-slate-500">F CFA / 9 mois</span></div>
+                    <p class="text-xs text-slate-500 mb-5">École primaire seule sans génération de bulletins.</p>
+                    <ul class="space-y-2 text-xs text-slate-700 mb-6 flex-1">
+                        <li class="flex items-start gap-2"><i class="fas fa-check text-emerald-600 mt-0.5"></i> <span>École primaire seule (0 à 6 classes)</span></li>
+                        <li class="flex items-start gap-2"><i class="fas fa-check text-emerald-600 mt-0.5"></i> <span>Élèves, notes, classements &amp; relevés</span></li>
+                        <li class="flex items-start gap-2"><i class="fas fa-times text-slate-400 mt-0.5"></i> <span class="text-slate-500">Sans bulletins PDF</span></li>
+                    </ul>
+                    <a href="inscription.html?role=directeur&plan=primaire_sans_bulletin&classes=6" class="block text-center py-2.5 px-4 rounded-xl bg-slate-900 text-white text-sm font-bold hover:bg-slate-800 transition no-underline">Choisir</a>
+                </div>
+
+                <!-- 4. École Primaire Avec Bulletins -->
+                <div class="bg-white rounded-2xl shadow-xl border-2 border-orange-500 p-6 flex flex-col relative">
+                    <span class="absolute -top-3 right-4 bg-orange-500 text-white text-[11px] font-bold px-3 py-0.5 rounded-full">Populaire</span>
+                    <div class="text-xs font-bold uppercase tracking-wider text-orange-600 mb-1">Primaire · Limite 12 classes</div>
+                    <h3 class="text-lg font-bold text-slate-950 mb-2">Primaire + Bulletins</h3>
+                    <div class="text-3xl font-extrabold text-orange-600 mb-1">10 000 <span class="text-xs font-semibold text-slate-500">F CFA / 9 mois</span></div>
+                    <p class="text-xs text-slate-500 mb-5">École primaire complète avec bulletins officiels.</p>
+                    <ul class="space-y-2 text-xs text-slate-700 mb-6 flex-1">
+                        <li class="flex items-start gap-2"><i class="fas fa-check text-orange-500 mt-0.5"></i> <span>École primaire seule (jusqu'à 12 classes)</span></li>
+                        <li class="flex items-start gap-2"><i class="fas fa-check text-orange-500 mt-0.5"></i> <span>Élèves, notes, relevés &amp; mérite</span></li>
+                        <li class="flex items-start gap-2"><i class="fas fa-check text-orange-500 mt-0.5"></i> <span>Avec les bulletins PDF inclus</span></li>
+                    </ul>
+                    <a href="inscription.html?role=directeur&plan=primaire_avec_bulletin&classes=12" class="block text-center py-2.5 px-4 rounded-xl bg-gradient-to-r from-orange-500 to-orange-600 text-white text-sm font-bold hover:from-orange-600 hover:to-orange-700 transition no-underline">Démarrer</a>
+                </div>
+
+                <!-- 5. Collège Seul -->
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 flex flex-col">
+                    <div class="text-xs font-bold uppercase tracking-wider text-blue-700 mb-1">Collège · 4 classes</div>
+                    <h3 class="text-lg font-bold text-slate-950 mb-2">Collège Seul</h3>
+                    <div class="text-3xl font-extrabold text-slate-950 mb-1">10 000 <span class="text-xs font-semibold text-slate-500">F CFA / 9 mois</span></div>
+                    <p class="text-xs text-slate-500 mb-5">Collège seul avec bulletins des trimestres.</p>
+                    <ul class="space-y-2 text-xs text-slate-700 mb-6 flex-1">
+                        <li class="flex items-start gap-2"><i class="fas fa-check text-emerald-600 mt-0.5"></i> <span>Collège seul (4 classes : 6e à 3e)</span></li>
+                        <li class="flex items-start gap-2"><i class="fas fa-check text-emerald-600 mt-0.5"></i> <span>Professeurs par matière &amp; coefficients</span></li>
+                        <li class="flex items-start gap-2"><i class="fas fa-check text-emerald-600 mt-0.5"></i> <span>Bulletins de tous les trimestres</span></li>
+                    </ul>
+                    <a href="inscription.html?role=directeur&plan=college_seul&classes=4" class="block text-center py-2.5 px-4 rounded-xl bg-slate-900 text-white text-sm font-bold hover:bg-slate-800 transition no-underline">Choisir Collège</a>
+                </div>
+
+                <!-- 6. VIP Classes Illimitées -->
+                <div class="bg-slate-950 text-white rounded-2xl shadow-xl border border-slate-800 p-6 flex flex-col relative">
+                    <span class="absolute -top-3 right-4 bg-amber-400 text-slate-950 text-[11px] font-extrabold px-3 py-0.5 rounded-full">VIP Illimité</span>
+                    <div class="text-xs font-bold uppercase tracking-wider text-amber-400 mb-1">Année scolaire (9 mois)</div>
+                    <h3 class="text-lg font-bold text-white mb-2">VIP</h3>
+                    <div class="text-3xl font-extrabold text-amber-400 mb-1">20 000 <span class="text-xs font-semibold text-slate-300">F CFA / 9 mois</span></div>
+                    <p class="text-xs text-slate-300 mb-5">Classes illimitées pendant 9 mois, tous cycles.</p>
+                    <ul class="space-y-2 text-xs text-slate-200 mb-6 flex-1">
+                        <li class="flex items-start gap-2"><i class="fas fa-crown text-amber-400 mt-0.5"></i> <span>Classes illimitées toute l'année</span></li>
+                        <li class="flex items-start gap-2"><i class="fas fa-check text-amber-400 mt-0.5"></i> <span>Maternelle, Primaire &amp; Collège</span></li>
+                        <li class="flex items-start gap-2"><i class="fas fa-check text-amber-400 mt-0.5"></i> <span>Tous les bulletins &amp; documents PDF</span></li>
+                    </ul>
+                    <a href="inscription.html?role=directeur&plan=vip&classes=999" class="block text-center py-2.5 px-4 rounded-xl bg-amber-400 text-slate-950 text-sm font-extrabold hover:bg-amber-300 transition no-underline">Passer VIP</a>
+                </div>
+            </div>
+
+            <!-- Moyens de paiement acceptés -->
+            <div class="max-w-5xl mx-auto mt-10 bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 shadow-sm">
+                <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-6 border-b border-slate-100">
+                    <div class="max-w-2xl">
+                        <h4 class="font-bold text-slate-950 text-lg sm:text-xl mb-1.5 flex items-center gap-2">
+                            <i class="fas fa-shield-alt text-orange-500"></i>
+                            <span>Explorez d'abord, activez quand vous démarrez</span>
+                        </h4>
+                        <p class="text-sm text-slate-600 leading-relaxed">
+                            Ouvrez votre compte gratuitement dès maintenant et activez votre formule au moment de démarrer vos activités.
+                        </p>
+                    </div>
+                    <div class="text-xs font-bold uppercase tracking-wider text-slate-500 shrink-0">
+                        Paiements acceptés
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-5 pt-6">
+                    <!-- Moov Money -->
+                    <div class="group flex flex-col">
+                        <div class="relative w-full aspect-[4/3] rounded-xl overflow-hidden bg-slate-50 border border-slate-200/80 mb-2.5">
+                            <img src="assets/images/moov_money_badge_1795788443064.jpg"
+                                 alt="Paiement Moov Money"
+                                 referrerPolicy="no-referrer"
+                                 onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"
+                                 class="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-200">
+                            <div style="display:none" class="w-full h-full flex-col items-center justify-center bg-gradient-to-br from-sky-700 to-orange-500 text-white p-3 text-center">
+                                <i class="fas fa-mobile-alt text-2xl mb-1"></i>
+                                <span class="text-xs font-bold">Moov Money</span>
+                            </div>
+                        </div>
+                        <div class="font-bold text-sm text-slate-950">Moov Money</div>
+                        <div class="text-xs text-slate-500">Paiement mobile · PI-SPI</div>
+                    </div>
+
+                    <!-- Mixx Money -->
+                    <div class="group flex flex-col">
+                        <div class="relative w-full aspect-[4/3] rounded-xl overflow-hidden bg-slate-50 border border-slate-200/80 mb-2.5">
+                            <img src="assets/images/mixx_yas_badge_1795788442483.jpg"
+                                 alt="Paiement Mixx Money"
+                                 referrerPolicy="no-referrer"
+                                 onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"
+                                 class="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-200">
+                            <div style="display:none" class="w-full h-full flex-col items-center justify-center bg-gradient-to-br from-amber-400 to-blue-900 text-white p-3 text-center">
+                                <i class="fas fa-mobile-alt text-2xl mb-1"></i>
+                                <span class="text-xs font-bold">Mixx Money</span>
+                            </div>
+                        </div>
+                        <div class="font-bold text-sm text-slate-950">Mixx Money</div>
+                        <div class="text-xs text-slate-500">Paiement mobile · PI-SPI</div>
+                    </div>
+
+                    <!-- PayPal -->
+                    <div class="flex flex-col">
+                        <div class="w-full aspect-[4/3] rounded-xl bg-slate-50 border border-slate-200/80 mb-2.5 flex flex-col items-center justify-center p-4 text-center">
+                            <div class="w-11 h-11 rounded-full bg-blue-50 text-blue-700 flex items-center justify-center text-2xl mb-1.5">
+                                <i class="fab fa-paypal"></i>
+                            </div>
+                            <span class="text-sm font-extrabold text-slate-900 tracking-tight">PayPal</span>
+                        </div>
+                        <div class="font-bold text-sm text-slate-950">PayPal</div>
+                        <div class="text-xs text-slate-500">Paiement international</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Contact Gmail, Appel & WhatsApp Section -->
+    <section id="contact" class="py-16 bg-white border-t border-slate-200/80">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="max-w-3xl mx-auto text-center bg-orange-50/60 border border-orange-200/80 rounded-2xl p-8">
+                <div class="w-12 h-12 bg-orange-500 text-white rounded-xl flex items-center justify-center mx-auto mb-4 text-xl shadow-sm">
+                    <i class="fas fa-headset"></i>
+                </div>
+                <h2 class="text-2xl md:text-3xl font-bold text-slate-950 mb-3">Contact : Gmail, Appel &amp; WhatsApp</h2>
+                <p class="text-sm sm:text-base text-slate-600 mb-6">Une question, besoin d'aide pour configurer votre établissement ou activer votre abonnement ? Contactez-nous directement par e-mail, par appel simple ou sur WhatsApp.</p>
+                <div class="mb-5">
+                    <a href="mailto:honoreagbodo@gmail.com" class="inline-flex items-center justify-center gap-2.5 px-6 py-3.5 bg-slate-950 text-white rounded-xl font-bold hover:bg-slate-800 transition no-underline shadow-md">
+                        <i class="fas fa-envelope text-orange-400"></i> honoreagbodo@gmail.com
+                    </a>
+                </div>
+                <div class="grid sm:grid-cols-2 gap-3.5 text-left">
+                    <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex flex-col justify-between gap-3">
+                        <div class="flex items-center justify-between">
+                            <div>
+                                <div class="text-xs font-bold uppercase tracking-wider text-slate-500">Appel &amp; WhatsApp</div>
+                                <div class="text-base sm:text-lg font-extrabold text-slate-950 mt-0.5">+228 97 29 39 61</div>
+                            </div>
+                            <span class="w-9 h-9 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center text-lg">
+                                <i class="fab fa-whatsapp"></i>
+                            </span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <a href="tel:+22897293961" class="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-900 rounded-lg text-xs sm:text-sm font-bold transition no-underline">
+                                <i class="fas fa-phone-alt text-orange-500"></i> Appeler
+                            </a>
+                            <a href="https://wa.me/22897293961" target="_blank" rel="noopener noreferrer" class="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs sm:text-sm font-bold transition no-underline shadow-sm">
+                                <i class="fab fa-whatsapp text-sm"></i> WhatsApp
+                            </a>
+                        </div>
+                    </div>
+                    <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex flex-col justify-between gap-3">
+                        <div class="flex items-center justify-between">
+                            <div>
+                                <div class="text-xs font-bold uppercase tracking-wider text-slate-500">Appel &amp; WhatsApp</div>
+                                <div class="text-base sm:text-lg font-extrabold text-slate-950 mt-0.5">+228 91 99 00 26</div>
+                            </div>
+                            <span class="w-9 h-9 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center text-lg">
+                                <i class="fab fa-whatsapp"></i>
+                            </span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <a href="tel:+22891990026" class="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-900 rounded-lg text-xs sm:text-sm font-bold transition no-underline">
+                                <i class="fas fa-phone-alt text-orange-500"></i> Appeler
+                            </a>
+                            <a href="https://wa.me/22891990026" target="_blank" rel="noopener noreferrer" class="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs sm:text-sm font-bold transition no-underline shadow-sm">
+                                <i class="fab fa-whatsapp text-sm"></i> WhatsApp
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Footer & À propos en bas -->
+    <footer id="apropos" class="bg-slate-950 text-white py-12">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="grid md:grid-cols-4 gap-8 mb-8">
+                <div class="md:col-span-2">
+                    <div class="flex items-center gap-2.5 mb-3">
+                        <div class="w-9 h-9 bg-gradient-to-br from-orange-500 to-orange-600 rounded-xl flex items-center justify-center"><i class="fas fa-graduation-cap text-white text-base"></i></div>
+                        <span class="text-lg font-bold">SAH <span class="text-orange-400">Gestion Scolaire</span></span>
+                    </div>
+                    <h4 class="text-xs font-bold uppercase tracking-wider text-orange-400 mb-2">À propos</h4>
+                    <p class="text-slate-300 text-sm leading-relaxed max-w-lg">
+                        SAH Gestion Scolaire est une plateforme web conçue pour permettre aux établissements scolaires (Maternelle, Primaire et Collège) de gérer facilement les classes, les inscriptions des élèves, la saisie des notes, les classements et l'impression de bulletins officiels personnalisés avec leur logo.
+                    </p>
+                </div>
+                <div>
+                    <h4 class="font-semibold mb-3 text-sm uppercase tracking-wider text-slate-400">Navigation</h4>
+                    <ul class="space-y-2 text-slate-300 text-sm">
+                        <li><a href="connexion.html" class="hover:text-white transition no-underline">Connexion</a></li>
+                        <li><a href="inscription.html" class="hover:text-white transition no-underline">Inscription</a></li>
+                        <li><a href="#features" class="hover:text-white transition no-underline">Fonctionnalités</a></li>
+                        <li><a href="#abonnement" class="hover:text-white transition no-underline">Abonnement</a></li>
+                    </ul>
+                </div>
+                <div>
+                    <h4 class="font-semibold mb-3 text-sm uppercase tracking-wider text-slate-400">Contact &amp; WhatsApp</h4>
+                    <ul class="space-y-2.5 text-slate-300 text-sm">
+                        <li>
+                            <a href="mailto:honoreagbodo@gmail.com" class="inline-flex items-center gap-2 hover:text-orange-400 transition no-underline break-all">
+                                <i class="fas fa-envelope text-orange-400"></i> honoreagbodo@gmail.com
+                            </a>
+                        </li>
+                        <li class="flex items-center gap-2 flex-wrap">
+                            <a href="tel:+22897293961" class="inline-flex items-center gap-2 hover:text-orange-400 transition no-underline">
+                                <i class="fas fa-phone-alt text-orange-400"></i> +228 97 29 39 61
+                            </a>
+                            <a href="https://wa.me/22897293961" target="_blank" rel="noopener noreferrer" class="text-xs font-semibold text-emerald-400 hover:text-emerald-300 no-underline inline-flex items-center gap-1">
+                                <i class="fab fa-whatsapp"></i> WhatsApp
+                            </a>
+                        </li>
+                        <li class="flex items-center gap-2 flex-wrap">
+                            <a href="tel:+22891990026" class="inline-flex items-center gap-2 hover:text-orange-400 transition no-underline">
+                                <i class="fas fa-phone-alt text-orange-400"></i> +228 91 99 00 26
+                            </a>
+                            <a href="https://wa.me/22891990026" target="_blank" rel="noopener noreferrer" class="text-xs font-semibold text-emerald-400 hover:text-emerald-300 no-underline inline-flex items-center gap-1">
+                                <i class="fab fa-whatsapp"></i> WhatsApp
+                            </a>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+            <div class="border-t border-slate-800 pt-6 flex flex-col sm:flex-row justify-between items-center gap-3 text-slate-400 text-xs sm:text-sm">
+                <p>© 2026 SAH Gestion Scolaire. Tous droits réservés.</p>
+                <p>À propos · Connexion · Inscription · Abonnement</p>
+            </div>
+        </div>
+    </footer>
+
+    <!-- Écran Modal de Connexion Rapide -->
+    <div class="connexion-ecran" id="ecranConnexion" hidden onclick="if(event.target===this) fermerConnexion()">
+        <div class="connexion-boite">
+            <button class="fermer-connexion" aria-label="Fermer" onclick="fermerConnexion()">×</button>
+            <p class="sur-titre">Espace sécurisé</p>
+            <h2>Bienvenue sur SAH Gestion Scolaire</h2>
+            <label for="email">Identifiant ou e-mail</label>
+            <input type="text" id="email" placeholder="votre identifiant" autocomplete="username">
+            <label for="motDePasse">Mot de passe</label>
+            <input type="password" id="motDePasse" placeholder="Votre mot de passe" autocomplete="current-password" onkeydown="if(event.key==='Enter') connexion();">
+            <button class="btn btn-or" style="width:100%;" id="btnConnexion" onclick="connexion()">Se connecter</button>
+            <div id="msgErreur" class="msg msg-error"></div>
+            <a class="lien-inscription" href="inscription.html">Créer un compte</a>
+        </div>
+    </div>
+
+<script>
+function toggleMenu() {
+    const menu = document.getElementById('mobileMenu');
+    const icon = document.getElementById('menuIcon');
+    if (!menu || !icon) return;
+    menu.classList.toggle('hidden');
+    icon.classList.toggle('fa-bars');
+    icon.classList.toggle('fa-times');
+}
+function closeMenu() {
+    const menu = document.getElementById('mobileMenu');
+    const icon = document.getElementById('menuIcon');
+    if (menu) menu.classList.add('hidden');
+    if (icon) icon.classList.replace('fa-times', 'fa-bars');
+}
+window.addEventListener('resize', () => { if (window.innerWidth >= 768) closeMenu(); });
+
+document.querySelectorAll('a[href^="#"]').forEach(anchor => {
+    anchor.addEventListener('click', function (e) {
+        const href = this.getAttribute('href');
+        if (href && href.length > 1) {
+            const target = document.querySelector(href);
+            if (target) {
+                e.preventDefault();
+                target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+        }
+    });
+});
+
+function ouvrirConnexion() {
+  window.location.href = 'connexion.html';
+}
+
+function fermerConnexion() {
+  const modal = document.getElementById('ecranConnexion');
+  if (!modal) return;
+  modal.hidden = true;
+}
+
+window.addEventListener('keydown', function(e) {
+  if (e.key === 'Escape') {
+    fermerConnexion();
+  }
+});
+
+window.addEventListener('DOMContentLoaded', function() {
+  const hash = window.location.hash || '';
+  const search = window.location.search || '';
+  if (
+    hash.includes('type=recovery') ||
+    search.includes('type=recovery') ||
+    hash.includes('access_token=') ||
+    (search.includes('code=') && !search.includes('vue=')) ||
+    hash.includes('error_description=') ||
+    search.includes('error_description=')
+  ) {
+    window.location.replace('connexion.html' + search + hash);
+    return;
+  }
+  const urlParams = new URLSearchParams(search);
+  if (hash === '#connexion' || urlParams.get('login') === '1' || urlParams.get('action') === 'connexion' || urlParams.get('connexion') === '1') {
+    window.location.href = 'connexion.html';
+  }
+});
+
+async function connexion(){
+  const identifiant=document.getElementById('email').value.trim(),mdp=document.getElementById('motDePasse').value,msg=document.getElementById('msgErreur'),btn=document.getElementById('btnConnexion');
+  if(msg) msg.style.display='none';
+  if(!identifiant||!mdp){
+    if(msg) {
+      msg.textContent='Veuillez remplir tous les champs.';
+      msg.style.display='block';
+    }
+    return;
+  }
+  btn.disabled=true;btn.textContent='Connexion...';
+  try{
+    await seConnecter(resoudreEmail(identifiant),mdp);
+    fermerConnexion();
+    await afficherAccueil();
+  }catch(e){
+    if(msg) {
+      msg.textContent="Nom d'utilisateur ou mot de passe incorrect.";
+      msg.style.display='block';
+    }
+    btn.disabled=false;btn.textContent='Se connecter';
+  }
+}
+
+async function afficherAccueil(profilExplicite = null){
+  const profil = profilExplicite || await getMonProfil();
+  document.getElementById('loaderDashboardDirect')?.remove();
+  document.documentElement.classList.remove('mode-dashboard-direct');
+  document.getElementById('ecranConnexion')?.remove();
+  document.querySelectorAll('nav, main, section, footer, .blob').forEach(el => el.remove());
+  document.body.className = '';
+  montageLayout(profil,'accueil');
+
+  if(!profil||!profil.role||profil.role==='en_attente'){
+    definirEnTete('Compte en attente de validation','Accès restreint jusqu\'à validation par votre établissement');
+    document.getElementById('contenuPage').innerHTML=`
+      <div class="carte" style="text-align:center;padding:32px 20px;">
+        <div style="font-size:40px;margin-bottom:12px;">⏳</div>
+        <h3 style="margin-bottom:8px;">Compte en attente de validation</h3>
+        <p style="color:var(--muted);max-width:520px;margin:0 auto 18px;">Votre compte doit être validé par la direction de votre établissement avant d'accéder aux données scolaires.</p>
+        <button class="btn btn-or" onclick="window.location.reload()">Actualiser mon statut</button>
+      </div>
+    `;
+    return;
+  }
+
+  PROFIL_COURANT_DASHBOARD = profil;
+  const isSuperAdmin = profil.role === "super_admin";
+  const isDirecteur = profil.role === "directeur";
+  const isEnseignant = profil.role === "enseignant";
+
+  if (isSuperAdmin) {
+    try {
+      ECOLES_RESEAU_DASHBOARD = (await listerEcoles()) || [];
+    } catch (_) {
+      ECOLES_RESEAU_DASHBOARD = [];
+    }
+  }
+
+  // Périmètre sélectionné par le Super Admin (par défaut: "toutes" = vue réseau global)
+  VUE_SUPER_ADMIN_ECOLE_ID = localStorage.getItem("vue_superadmin_ecole_id") || "toutes";
+  if (VUE_SUPER_ADMIN_ECOLE_ID !== "toutes" && !ECOLES_RESEAU_DASHBOARD.some(e => e.id === VUE_SUPER_ADMIN_ECOLE_ID)) {
+    VUE_SUPER_ADMIN_ECOLE_ID = "toutes";
+  }
+
+  const estVueReseauGlobal = isSuperAdmin && (VUE_SUPER_ADMIN_ECOLE_ID === "toutes");
+  let ecoleActive = isSuperAdmin
+    ? (estVueReseauGlobal ? null : ECOLES_RESEAU_DASHBOARD.find(e => e.id === VUE_SUPER_ADMIN_ECOLE_ID))
+    : (profil.ecoles || { id: profil.ecole_id, nom: "ÉTABLISSEMENT SCOLAIRE" });
+
+  if (ecoleActive && typeof normaliserEcole === "function") {
+    ecoleActive = normaliserEcole(ecoleActive, ecoleActive.id);
+  }
+
+  MASQUER_SECTIONS_PEDAGOGIQUES = localStorage.getItem("masquer_sections_pedago_dashboard") === "true";
+
+  const prenomAffiche = (profil.nom_complet || "").split(" ")[0] || "";
+  definirEnTete(`Tableau de bord — ${prenomAffiche}`, new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" }));
+
+  const abo = typeof getAbonnementEcole === "function" ? getAbonnementEcole(ecoleActive || profil.ecoles) : null;
+  const roleLabel = { 
+    super_admin: "👑 Super Admin (Fondateur)", 
+    directeur: "👔 Directeur(trice)", 
+    enseignant: "👨‍🏫 Enseignant(e)", 
+    secretaire: "📋 Secrétaire"
+  }[profil.role] || "Membre";
+
+  const esc = typeof escapeHtml === "function" ? escapeHtml : (v) => String(v ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+  const escJs = typeof escapeJsStr === "function" ? escapeJsStr : (v) => String(v ?? "").replace(/\\/g,"\\\\").replace(/'/g,"\\'").replace(/"/g,'\\"');
+
+  const ecoleNom = (typeof extraireNomEcole === "function")
+    ? extraireNomEcole(ecoleActive || profil.ecoles, "ÉTABLISSEMENT SCOLAIRE")
+    : (ecoleActive?.nom || profil.ecoles?.nom || "ÉTABLISSEMENT SCOLAIRE");
+  const classeNom = profil.classes ? `Classe ${profil.classes.nom}` : "";
+  const initiales = (profil.nom_complet || "U").split(" ").filter(Boolean).map(w => w[0]).join("").toUpperCase().slice(0, 2) || "SA";
+
+  const maintenant = new Date();
+  const heureActuelle = maintenant.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+  const dateJourLongue = maintenant.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
+
+  // Affichage immédiat du tableau de bord complet, structuré et professionnel
+  document.getElementById("contenuPage").innerHTML = `
+    <div class="dashboard-conteneur">
+      <!-- 1. EN-TÊTE / COCKPIT DE BIENVENUE -->
+      <div class="dashboard-header-cockpit">
+        <div class="dashboard-header-profil">
+          <div class="dashboard-avatar-initiales">${esc(initiales)}</div>
+          <div class="dashboard-header-titre">
+            <h2>Bonjour, ${esc(profil.titre ? profil.titre + " " : "")}${esc(profil.nom_complet || "")}</h2>
+            <div class="dashboard-header-meta">
+              <span><b>${isSuperAdmin ? (estVueReseauGlobal ? "Réseau Scolaire Global (Fondateur)" : esc(ecoleNom)) : esc(ecoleNom)}</b></span>
+              ${classeNom ? `<span>· <b>${esc(classeNom)}</b></span>` : ""}
+              <span>· ${esc(roleLabel.replace(/^[^\wÀ-ÿ]+\s*/, ''))}</span>
+              <span>· Année 2026-2027</span>
+            </div>
+          </div>
+        </div>
+
+        ${(!isEnseignant && !isDirecteur) ? `
+          <div class="dashboard-header-actions">
+            ${isSuperAdmin ? `
+              <a href="admin.html#sectionToutesEcoles" class="btn btn-sm btn-or" style="margin:0;padding:6px 12px;font-size:12px;">👑 Console Fondateur</a>
+              <a href="admin.html#sectionLicencesGlobales" class="btn btn-sm btn-fantome" style="margin:0;padding:6px 12px;font-size:12px;">💎 Licences VIP</a>
+            ` : ""}
+            <a href="notes.html" class="btn btn-sm btn-primaire" style="margin:0;padding:7px 14px;font-size:12.5px;">+ Saisir notes</a>
+          </div>
+        ` : ''}
+      </div>
+
+      ${(!isSuperAdmin && abo && (abo.plan === 'gratuit' || abo.statut !== 'actif')) ? (() => {
+        const estSoloBanner = typeof estCompteEnseignantSolo === 'function' && estCompteEnseignantSolo(ecoleActive || profil.ecoles, profil);
+        const estExpireBanner = abo.statut === 'expire';
+        const estSuspenduBanner = abo.statut === 'suspendu';
+        const decompteBanner = typeof calculerDecompteAbonnement === 'function' ? calculerDecompteAbonnement(abo) : null;
+        if (estSuspenduBanner) {
+          return `
+          <div style="margin:-8px 0 18px 0;background:#FFFBEB;border:1.5px solid #F59E0B;border-radius:12px;padding:14px 18px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
+            <div>
+              <div style="font-weight:800;color:#92400E;font-size:14px;">⏸️ Établissement mis en pause</div>
+              <div style="font-size:12.5px;color:#78350F;margin-top:2px;">Votre établissement a été temporairement mis en pause par l'administrateur. Les fonctionnalités sont suspendues.</div>
+            </div>
+          </div>`;
+        }
+        if (estExpireBanner) {
+          return `
+          <div style="margin:-8px 0 18px 0;background:linear-gradient(135deg,#FEF2F2,#FFF1F2);border:1.5px solid #EF4444;border-radius:12px;padding:14px 18px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
+            <div>
+              <div style="font-weight:800;color:#991B1B;font-size:14px;">⛔ Abonnement expiré${decompteBanner?.dateFinFr ? ' (le ' + esc(decompteBanner.dateFinFr) + ')' : ''} — Accès bloqué</div>
+              <div style="font-size:12.5px;color:#7F1D1D;margin-top:2px;">La période de 9 mois de votre abonnement est terminée. Souscrivez un nouvel abonnement pour retrouver l'accès complet aux fonctionnalités.</div>
+            </div>
+            <button type="button" class="btn btn-red btn-sm" style="white-space:nowrap;" onclick="ouvrirModalPaiementExpress({motif:'abonnement_expire', ecole: window.ECOLE_ACTIVE_CONFIG || {id: '${escJs(ecoleActive?.id || profil.ecole_id || '')}'}, onSucces: () => location.reload()})">
+              ${estSoloBanner ? "🔄 Réabonner (2 500 F)" : '🔄 Refaire un abonnement'}
+            </button>
+          </div>`;
+        }
+        return `
+        <div style="margin:-8px 0 18px 0;background:linear-gradient(135deg,#ECFDF5,#FFFBEB);border:1.5px solid #10B981;border-radius:12px;padding:14px 18px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
+          <div>
+            <div style="font-weight:800;color:#065F46;font-size:14px;">${estSoloBanner ? '🎁 Mode Exploration — Compte Enseignant Solo' : '🎁 Mode Inscription Gratuite — Exploration libre'}</div>
+            <div style="font-size:12.5px;color:#334155;margin-top:2px;">${estSoloBanner
+              ? 'Vous pouvez parcourir les rubriques librement. Activez votre abonnement Enseignant Solo (<b>2 500 F CFA / 9 mois</b>) pour inscrire vos élèves, saisir vos notes et imprimer vos relevés.'
+              : 'Vous pouvez parcourir toutes les rubriques et configurer vos classes librement. Activez un abonnement (valable 9 mois) pour démarrer les activités (élèves, notes, documents PDF).'}</div>
+          </div>
+          <button type="button" class="btn btn-or btn-sm" style="white-space:nowrap;" onclick="ouvrirModalPaiementExpress({motif:'abonnement_requis_activite', ecole: window.ECOLE_ACTIVE_CONFIG || {id: '${escJs(ecoleActive?.id || profil.ecole_id || '')}'}, onSucces: () => location.reload()})">
+            ${estSoloBanner ? "⚡ S'abonner (2 500 F)" : '⚡ Activer mon abonnement'}
+          </button>
+        </div>
+      `;
+      })() : ''}
+
+      ${isSuperAdmin ? `
+        <!-- SÉLECTEUR DE PÉRIMÈTRE & SUPERVISION POUR LE SUPER ADMIN -->
+        <div style="margin:-10px 0 20px 0;background:linear-gradient(135deg, #1E293B, #0F172A);border:1px solid #334155;border-radius:12px;padding:12px 18px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;box-shadow:0 4px 14px rgba(15,23,42,0.15);">
+          <div style="display:flex;align-items:center;gap:12px;color:#fff;">
+            <span style="font-size:22px;">🏫</span>
+            <div>
+              <label for="selVueSuperAdmin" style="display:block;font-size:11px;text-transform:uppercase;letter-spacing:0.5px;color:#94A3B8;font-weight:700;">Périmètre de supervision (Super Admin) :</label>
+              <select id="selVueSuperAdmin" onchange="changerVueSuperAdmin(this.value)" style="margin-top:4px;background:#fff;color:var(--navy);font-weight:700;font-size:13px;padding:6px 12px;border-radius:7px;border:none;outline:none;cursor:pointer;">
+                <option value="toutes" ${estVueReseauGlobal ? 'selected' : ''}>🏢 Vue Réseau Global (Toutes les écoles)</option>
+                ${ECOLES_RESEAU_DASHBOARD.map(e => `<option value="${esc(e.id)}" ${ecoleActive?.id === e.id ? 'selected' : ''}>🏫 ${esc(typeof extraireNomEcole === 'function' ? extraireNomEcole(e, 'CS LA MISSION DE DIEU') : (e.nom || 'CS LA MISSION DE DIEU'))} (${esc(e.lieu || 'Lomé')})</option>`).join('')}
+              </select>
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;gap:10px;">
+            ${!estVueReseauGlobal ? `
+              <span style="background:rgba(59,130,246,0.25);color:#93C5FD;border:1px solid #3B82F6;padding:4px 10px;border-radius:6px;font-size:11.5px;font-weight:700;">
+                👁️ Supervision de : ${esc(typeof extraireNomEcole === 'function' ? extraireNomEcole(ecoleActive, 'CS LA MISSION DE DIEU') : (ecoleActive?.nom || 'CS LA MISSION DE DIEU'))}
+              </span>
+              <button onclick="changerVueSuperAdmin('toutes')" class="btn btn-sm btn-fantome" style="color:#fff;border-color:rgba(255,255,255,0.3);margin:0;padding:5px 12px;font-size:11.5px;">← Retour Vue Réseau</button>
+            ` : `
+              <span style="background:rgba(232,179,66,0.2);color:#FDE047;border:1px solid #EAB308;padding:4px 10px;border-radius:6px;font-size:11.5px;font-weight:700;">
+                👑 Vue Fondateur Global
+              </span>
+            `}
+          </div>
+        </div>
+      ` : ''}
+
+      <!-- 2. RUBAN DES KPIS ESSENTIELS -->
+      <div class="dashboard-kpis-grid" id="rubanCarresDashboard" style="${(isEnseignant || isDirecteur) ? 'grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px;' : ''}">
+        ${estVueReseauGlobal ? `
+          <!-- KPIS SPÉCIFIQUES SUPER ADMIN EN VUE RÉSEAU GLOBAL -->
+          <!-- CARRÉ 1 : CONSOLE FONDATEUR -->
+          <a href="admin.html#sectionToutesEcoles" class="kpi-carre-pro kpi-carre-action" title="Accéder à la console réseau du fondateur">
+            <div class="kpi-carre-top">
+              <div class="kpi-icone-carre" style="background:#FEF3C7;color:#B45309;">👑</div>
+              <span class="kpi-badge-tag" style="background:#FFFBEB;color:#92400E;border:1px solid #FDE68A;">Fondateur</span>
+            </div>
+            <div class="kpi-carre-corps">
+              <div class="kpi-carre-valeur" style="font-size:17px;color:#B45309;">Console Réseau</div>
+              <span class="kpi-carre-libelle">Pilotage central</span>
+              <span class="kpi-carre-sous-titre">Établissements & licences →</span>
+            </div>
+          </a>
+
+          <!-- CARRÉ 2 : 👥 ÉLÈVES DU RÉSEAU -->
+          <a href="eleves.html" class="kpi-carre-pro" title="Voir l'ensemble des élèves du réseau">
+            <div class="kpi-carre-top">
+              <div class="kpi-icone-carre" style="background:#EFF6FF;color:#2563EB;">👥</div>
+              <span class="kpi-badge-tag" style="background:#F1F5F9;color:#475569;border:1px solid #CBD5E1;">Total Réseau</span>
+            </div>
+            <div class="kpi-carre-corps">
+              <div class="kpi-carre-valeur" id="kpiNbEleves">...</div>
+              <span class="kpi-carre-libelle">Élèves du Réseau</span>
+              <span class="kpi-carre-sous-titre">Voir le registre global →</span>
+            </div>
+          </a>
+
+          <!-- CARRÉ 3 : 📚 CLASSES DU RÉSEAU -->
+          <a href="admin.html#sectionClassesGlobales" class="kpi-carre-pro" title="Consulter toutes les classes du réseau">
+            <div class="kpi-carre-top">
+              <div class="kpi-icone-carre" style="background:#F0FDF4;color:#16A34A;">📚</div>
+              <span class="kpi-badge-tag" style="background:#F0FDF4;color:#15803D;border:1px solid #BBF7D0;">Total Réseau</span>
+            </div>
+            <div class="kpi-carre-corps">
+              <div class="kpi-carre-valeur" id="kpiNbClasses">...</div>
+              <span class="kpi-carre-libelle">Classes du Réseau</span>
+              <span class="kpi-carre-sous-titre">Divisions & niveaux →</span>
+            </div>
+          </a>
+
+          <!-- CARRÉ 4 : 👨‍🏫 PERSONNEL & DIRECTEURS -->
+          <a href="admin.html#sectionTousComptes" class="kpi-carre-pro" title="Gérer l'ensemble des comptes et rôles">
+            <div class="kpi-carre-top">
+              <div class="kpi-icone-carre" style="background:#FAF5FF;color:#9333EA;">👨‍🏫</div>
+              <span class="kpi-badge-tag" style="background:#FAF5FF;color:#7E22CE;border:1px solid #E9D5FF;">Équipe</span>
+            </div>
+            <div class="kpi-carre-corps">
+              <div class="kpi-carre-valeur" id="kpiNbPersonnel">...</div>
+              <span class="kpi-carre-libelle">Personnel & Directeurs</span>
+              <span class="kpi-carre-sous-titre">Comptes actifs →</span>
+            </div>
+          </a>
+
+          <!-- CARRÉ 5 : 🏢 ÉTABLISSEMENTS PARTENAIRES -->
+          <a href="#sectionReseauEcolesFondateur" class="kpi-carre-pro" title="Nombre total d'écoles dans le réseau">
+            <div class="kpi-carre-top">
+              <div class="kpi-icone-carre" style="background:#FFFBEB;color:#D97706;">🏢</div>
+              <span class="kpi-badge-tag" style="background:#FEF3C7;color:#B45309;border:1px solid #FDE68A;">Écoles</span>
+            </div>
+            <div class="kpi-carre-corps">
+              <div class="kpi-carre-valeur" id="kpiNbEcoles">${ECOLES_RESEAU_DASHBOARD.length}</div>
+              <span class="kpi-carre-libelle">Établissements Réseau</span>
+              <span class="kpi-carre-sous-titre">Consulter la liste ↓</span>
+            </div>
+          </a>
+
+          <!-- CARRÉ 6 : 💎 LICENCES & QUOTAS VIP -->
+          <a href="admin.html#sectionLicencesGlobales" class="kpi-carre-pro" title="Gérer les licences VIP et formules">
+            <div class="kpi-carre-top">
+              <div class="kpi-icone-carre" style="background:#EEF2FF;color:#4F46E5;">💎</div>
+              <span class="kpi-badge-tag" style="background:#EEF2FF;color:#4338CA;border:1px solid #C7D2FE;">Licences</span>
+            </div>
+            <div class="kpi-carre-corps">
+              <div class="kpi-carre-valeur" style="font-size:17px;color:#3730A3;">Quotas VIP</div>
+              <span class="kpi-carre-libelle">Gestion Licences</span>
+              <span class="kpi-carre-sous-titre">Attribution directe →</span>
+            </div>
+          </a>
+        ` : `
+          <!-- KPIS POUR ÉCOLE ACTIVE OU PROFIL ÉTABLISSEMENT -->
+          ${isEnseignant ? `
+            <!-- VUE ENSEIGNANT : MISE EN VALEUR DE L'EFFECTIF DE LA CLASSE (IDENTIQUE AU DIRECTEUR) -->
+            <a href="eleves.html" class="kpi-carre-pro" id="carreElevesInscrits" title="Consulter la liste complète des élèves de la classe" style="background:linear-gradient(135deg, #0A192F 0%, #162C4E 100%);border-color:#0A192F;color:#FFFFFF;min-height:132px;box-shadow:0 10px 24px -8px rgba(10,25,47,0.35);">
+              <div class="kpi-carre-corps" style="width:100%;">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                  <span class="kpi-carre-libelle" style="color:#FDBA74;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;font-size:11.5px;">${profil.classes ? `Effectif · ${esc(profil.classes.nom)}` : "Effectif de ma classe"}</span>
+                  <span style="font-size:18px;">👥</span>
+                </div>
+                <div class="kpi-carre-valeur" id="kpiNbEleves" style="font-size:34px;line-height:1.1;font-weight:800;color:#FFFFFF;font-variant-numeric:tabular-nums;margin:8px 0 6px 0;">...</div>
+                <span class="kpi-carre-sous-titre" style="color:#E2E8F0;font-weight:600;">Consulter la liste des élèves →</span>
+              </div>
+            </a>
+
+            <div class="kpi-carre-pro" id="carreFillesClasseEns" style="min-height:132px;">
+              <div class="kpi-carre-corps" style="width:100%;">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                  <span class="kpi-carre-libelle">Filles inscrites</span>
+                  <span style="font-size:16px;">👧</span>
+                </div>
+                <div class="kpi-carre-valeur" id="kpiFillesEleves" style="font-size:28px;color:#BE185D;font-variant-numeric:tabular-nums;margin:8px 0 6px 0;">...</div>
+                <span class="kpi-carre-sous-titre" id="kpiFillesPctEns" style="color:#64748B;">Répartition de la classe</span>
+              </div>
+            </div>
+
+            <div class="kpi-carre-pro" id="carreGarconsClasseEns" style="min-height:132px;">
+              <div class="kpi-carre-corps" style="width:100%;">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                  <span class="kpi-carre-libelle">Garçons inscrits</span>
+                  <span style="font-size:16px;">👦</span>
+                </div>
+                <div class="kpi-carre-valeur" id="kpiGarconsEleves" style="font-size:28px;color:#1D4ED8;font-variant-numeric:tabular-nums;margin:8px 0 6px 0;">...</div>
+                <span class="kpi-carre-sous-titre" id="kpiGarconsPctEns" style="color:#64748B;">Répartition de la classe</span>
+              </div>
+            </div>
+          ` : `
+            ${isDirecteur ? `
+            <!-- VUE DIRECTEUR : MISE EN VALEUR DE L'EFFECTIF DE L'ÉCOLE -->
+            <a href="eleves.html" class="kpi-carre-pro" id="carreElevesInscrits" title="Consulter la liste complète des élèves" style="background:linear-gradient(135deg, #0A192F 0%, #162C4E 100%);border-color:#0A192F;color:#FFFFFF;min-height:132px;box-shadow:0 10px 24px -8px rgba(10,25,47,0.35);">
+              <div class="kpi-carre-corps" style="width:100%;">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                  <span class="kpi-carre-libelle" style="color:#FDBA74;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;font-size:11.5px;">Effectif total de l'école</span>
+                  <span style="font-size:18px;">👥</span>
+                </div>
+                <div class="kpi-carre-valeur" id="kpiNbEleves" style="font-size:34px;line-height:1.1;font-weight:800;color:#FFFFFF;font-variant-numeric:tabular-nums;margin:8px 0 6px 0;">...</div>
+                <span class="kpi-carre-sous-titre" style="color:#E2E8F0;font-weight:600;">Consulter le registre des élèves →</span>
+              </div>
+            </a>
+
+            <div class="kpi-carre-pro" id="carreFillesEcoleDir" style="min-height:132px;">
+              <div class="kpi-carre-corps" style="width:100%;">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                  <span class="kpi-carre-libelle">Filles inscrites</span>
+                  <span style="font-size:16px;">👧</span>
+                </div>
+                <div class="kpi-carre-valeur" id="kpiFillesEcoleDir" style="font-size:28px;color:#BE185D;font-variant-numeric:tabular-nums;margin:8px 0 6px 0;">...</div>
+                <span class="kpi-carre-sous-titre" id="kpiFillesPctDir" style="color:#64748B;">Répartition de l'effectif</span>
+              </div>
+            </div>
+
+            <div class="kpi-carre-pro" id="carreGarconsEcoleDir" style="min-height:132px;">
+              <div class="kpi-carre-corps" style="width:100%;">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                  <span class="kpi-carre-libelle">Garçons inscrits</span>
+                  <span style="font-size:16px;">👦</span>
+                </div>
+                <div class="kpi-carre-valeur" id="kpiGarconsEcoleDir" style="font-size:28px;color:#1D4ED8;font-variant-numeric:tabular-nums;margin:8px 0 6px 0;">...</div>
+                <span class="kpi-carre-sous-titre" id="kpiGarconsPctDir" style="color:#64748B;">Répartition de l'effectif</span>
+              </div>
+            </div>
+            ` : `
+            <!-- KPIS POUR ADMIN / SECRÉTAIRE -->
+            <!-- CARRÉ 1 : + SAISIR NOTES -->
+            <a href="notes.html" class="kpi-carre-pro kpi-carre-action" id="carreActionSaisie" title="Saisir directement des devoirs ou notes">
+              <div class="kpi-carre-top">
+                <div class="kpi-icone-carre" style="background:#DBEAFE;color:#1D4ED8;">✍️</div>
+                <span class="kpi-badge-tag" style="background:#EFF6FF;color:#2563EB;border:1px solid #BFDBFE;">Action</span>
+              </div>
+              <div class="kpi-carre-corps">
+                <div class="kpi-carre-valeur" style="font-size:17px;color:#1D4ED8;">+ Saisir notes</div>
+                <span class="kpi-carre-libelle">Carnet d'évaluations</span>
+                <span class="kpi-carre-sous-titre">Saisie devoirs & notes →</span>
+              </div>
+            </a>
+
+            <!-- CARRÉ 2 : 👥 ÉLÈVES INSCRITS / CLASSE -->
+            <a href="eleves.html" class="kpi-carre-pro" id="carreElevesInscrits" title="Voir les élèves inscrits">
+              <div class="kpi-carre-top">
+                <div class="kpi-icone-carre" style="background:#EFF6FF;color:#2563EB;">👥</div>
+                <span class="kpi-badge-tag" style="background:#F1F5F9;color:#475569;border:1px solid #CBD5E1;">Effectif</span>
+              </div>
+              <div class="kpi-carre-corps">
+                <div class="kpi-carre-valeur" id="kpiNbEleves">...</div>
+                <span class="kpi-carre-libelle">Élèves inscrits</span>
+                <span class="kpi-carre-sous-titre">Voir le registre →</span>
+              </div>
+            </a>
+
+            <!-- CARRÉ 3 : 📚 CLASSES OUVERTES (PÉDAGOGIE) -->
+            <a href="admin.html#sectionClasses" class="kpi-carre-pro" id="carreClassesOuvertes" title="Gérer les classes et divisions">
+              <div class="kpi-carre-top">
+                <div class="kpi-icone-carre" style="background:#F0FDF4;color:#16A34A;">📚</div>
+                <span class="kpi-badge-tag" style="background:#F0FDF4;color:#15803D;border:1px solid #BBF7D0;">Pédagogie</span>
+              </div>
+              <div class="kpi-carre-corps">
+                <div class="kpi-carre-valeur" id="kpiNbClasses">...</div>
+                <span class="kpi-carre-libelle">${profil.classes ? "Classe " + esc(profil.classes.nom) : "Classes ouvertes"}</span>
+                <span class="kpi-carre-sous-titre">Divisions & niveaux →</span>
+              </div>
+            </a>
+
+            <!-- CARRÉ 4 : 👨‍🏫 PERSONNEL & PROFS (ÉQUIPE) -->
+            <a href="admin.html#sectionPersonnel" class="kpi-carre-pro" id="carrePersonnelProfs" title="Gérer le corps enseignant et personnel">
+              <div class="kpi-carre-top">
+                <div class="kpi-icone-carre" style="background:#FAF5FF;color:#9333EA;">👨‍🏫</div>
+                <span class="kpi-badge-tag" style="background:#FAF5FF;color:#7E22CE;border:1px solid #E9D5FF;">Équipe</span>
+              </div>
+              <div class="kpi-carre-corps">
+                <div class="kpi-carre-valeur" id="kpiNbPersonnel">...</div>
+                <span class="kpi-carre-libelle">Personnel & Profs</span>
+                <span class="kpi-carre-sous-titre">Comptes école →</span>
+              </div>
+            </a>
+
+            <!-- CARRÉ 5 : 📜 1er TRIMESTRE PÉRIODE ACTIVE -->
+            <div class="kpi-carre-pro" id="carrePeriodeActive">
+              <div class="kpi-carre-top">
+                <div class="kpi-icone-carre" style="background:#FFFBEB;color:#D97706;">📜</div>
+                <span class="kpi-badge-tag" style="background:#FEF3C7;color:#B45309;border:1px solid #FDE68A;">En cours</span>
+              </div>
+              <div class="kpi-carre-corps">
+                <div class="kpi-carre-valeur" style="font-size:17px;color:#92400E;">1er Trimestre</div>
+                <span class="kpi-carre-libelle">Période active</span>
+                <span class="kpi-carre-sous-titre">Année 2026-2027</span>
+              </div>
+            </div>
+
+            <!-- CARRÉ 6 : 💎 LICENCE / STATUT (FORMULE) -->
+            <a href="${isSuperAdmin ? 'admin.html#sectionLicencesGlobales' : 'notes.html'}" class="kpi-carre-pro" title="Consulter la formule ou les notes">
+              <div class="kpi-carre-top">
+                <div class="kpi-icone-carre" style="background:#EEF2FF;color:#4F46E5;">💎</div>
+                <span class="kpi-badge-tag" style="background:#EEF2FF;color:#4338CA;border:1px solid #C7D2FE;">Formule</span>
+              </div>
+              <div class="kpi-carre-corps">
+                <div class="kpi-carre-valeur" style="font-size:17px;color:#3730A3;">${esc(abo?.nom_plan || 'Active')}</div>
+                <span class="kpi-carre-libelle">Statut Licence</span>
+                <span class="kpi-carre-sous-titre">${isSuperAdmin ? 'Gérer quotas VIP →' : 'Accéder au carnet →'}</span>
+              </div>
+            </a>
+            `}
+          `}
+        `}
+      </div>
+
+      <!-- 3. GRILLE PRINCIPALE -->
+      ${isEnseignant ? `
+        <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(240px, 1fr));gap:14px;margin-top:4px;">
+          <a href="notes.html" class="kpi-carre-pro kpi-carre-action" id="carreSaisieNotesEnseignant" title="Saisir les notes de la classe">
+            <div class="kpi-carre-corps" style="width:100%;">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                <span class="kpi-carre-libelle">Évaluations</span>
+                <span style="font-size:18px;">✏️</span>
+              </div>
+              <div class="kpi-carre-valeur" style="font-size:19px;color:#1D4ED8;font-weight:800;margin:8px 0 4px 0;">Saisir les notes</div>
+              <span class="kpi-carre-sous-titre" style="color:#1D4ED8;font-weight:700;">Ouvrir la saisie →</span>
+            </div>
+          </a>
+
+          <a href="resultats.html" id="lienRapportEvalPassee" class="kpi-carre-pro" title="Consulter les résultats de la classe">
+            <div class="kpi-carre-corps" style="width:100%;">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                <span class="kpi-carre-libelle">Résultats</span>
+                <span style="font-size:18px;">📊</span>
+              </div>
+              <div class="kpi-carre-valeur" id="kpiNomEvalPassee" style="font-size:18px;color:#0F172A;line-height:1.25;font-weight:800;margin:8px 0 4px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Résultats &amp; Rangs</div>
+              <div style="font-size:12px;color:#64748B;font-weight:600;margin-bottom:2px;" id="kpiStatutEvalPassee">Chargement...</div>
+              <span class="kpi-carre-sous-titre">Consulter les résultats →</span>
+            </div>
+          </a>
+        </div>
+      ` : isDirecteur ? `
+      <!-- VUE DIRECTEUR : EFFECTIFS PAR CLASSE MIS EN VALEUR -->
+      <div class="dashboard-carte" id="sectionDivisionsClasses" style="margin-top:4px;">
+        <div class="dashboard-carte-header" style="margin-bottom:14px;">
+          <div class="dashboard-carte-titre">
+            <div>
+              <h3 style="font-size:16px;font-weight:800;color:#0F172A;">Effectif par Classe</h3>
+              <p style="font-size:12.5px;color:#64748B;">Répartition détaillée des élèves inscrits dans chaque classe de l'école</p>
+            </div>
+          </div>
+          <a href="eleves.html" class="btn btn-sm btn-or" style="margin:0;padding:6px 14px;font-size:12px;">Voir les élèves →</a>
+        </div>
+        <div id="zoneGrilleClassesDynamique" style="display:grid;grid-template-columns:repeat(auto-fill, minmax(220px, 1fr));gap:12px;">
+          <div style="grid-column:1 / -1;padding:20px;text-align:center;color:#64748B;font-size:13px;">Chargement des effectifs par classe...</div>
+        </div>
+      </div>
+          ` : `
+      <!-- GRILLE PRINCIPALE EN 2 COLONNES (65% / 35%) POUR SUPER ADMIN ET SECRÉTAIRE -->
+      <div class="dashboard-grille-principale">
+        
+        <!-- COLONNE GAUCHE -->
+        <div class="dashboard-colonne-gauche">
+
+          ${estVueReseauGlobal ? `
+            <!-- VUE RÉSEAU GLOBAL DU FONDATEUR : AFFICHAGE CONSOLIDÉ DES ÉCOLES SANS WIDGETS DÉCONTEXTUALISÉS -->
+            <div class="dashboard-carte" id="sectionReseauEcolesFondateur" style="border:2px solid #CBD5E1;box-shadow:0 3px 12px rgba(15,23,42,0.04);">
+              <div class="dashboard-carte-header">
+                <div class="dashboard-carte-titre">
+                  <span style="font-size:20px;">🏢</span>
+                  <div>
+                    <h3 style="font-size:16px;font-weight:800;color:#0F172A;">Réseau des Établissements Scolaires (Vue Fondateur)</h3>
+                    <p style="font-size:12px;color:#64748B;">Supervision globale, statut des licences et accès direct par établissement</p>
+                  </div>
+                </div>
+                <div style="display:flex;align-items:center;gap:8px;">
+                  <a href="admin.html#sectionCreerEcole" class="btn btn-sm btn-or" style="margin:0;padding:5px 12px;font-size:12px;">+ Nouvelle École</a>
+                  <a href="admin.html#sectionLicencesGlobales" class="btn btn-sm btn-fantome" style="margin:0;padding:5px 10px;font-size:12px;">💎 Licences VIP</a>
+                </div>
+              </div>
+
+              <div id="zoneListeEcolesReseau" style="margin-top:14px;">
+                ${ECOLES_RESEAU_DASHBOARD.length === 0 ? `
+                  <div style="background:#F8FAFC;border:1px dashed #CBD5E1;border-radius:10px;padding:24px;text-align:center;">
+                    <span style="font-size:28px;">🏫</span>
+                    <div style="font-weight:700;color:var(--navy);font-size:14px;margin-top:6px;">Aucun établissement scolaire enregistré</div>
+                    <p style="font-size:12px;color:#64748B;margin:6px 0 14px 0;">Créez le premier complexe scolaire du réseau pour activer ses classes et ses élèves.</p>
+                    <a href="admin.html#sectionCreerEcole" class="btn btn-sm btn-primaire">+ Créer un établissement</a>
+                  </div>
+                ` : `
+                  <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(280px, 1fr));gap:12px;">
+                    ${ECOLES_RESEAU_DASHBOARD.map(e => {
+                      const aboE = typeof getAbonnementEcole === "function" ? getAbonnementEcole(e) : null;
+                      return `
+                        <div style="background:#fff;border:1.5px solid #E2E8F0;border-radius:12px;padding:14px;display:flex;flex-direction:column;justify-content:space-between;gap:10px;transition:all 0.2s ease;box-shadow:0 1px 3px rgba(0,0,0,0.03);" onmouseenter="this.style.borderColor='#3B82F6'" onmouseleave="this.style.borderColor='#E2E8F0'">
+                          <div>
+                            <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;">
+                              <div>
+                                <h4 style="margin:0;font-size:14px;font-weight:800;color:var(--navy);">${esc(typeof extraireNomEcole === 'function' ? extraireNomEcole(e, 'CS LA MISSION DE DIEU') : (e.nom || 'CS LA MISSION DE DIEU'))}</h4>
+                                <p style="margin:2px 0 0 0;font-size:11.5px;color:#64748B;">📍 ${esc(e.lieu || 'Sans lieu')} ${e.telephone ? '· ' + esc(e.telephone) : ''}</p>
+                              </div>
+                              <span class="badge badge-${(aboE?.statut === 'actif' || aboE?.plan === 'vip' || aboE?.plan === 'sur_mesure') ? 'vert' : 'or'}" style="font-size:10px;white-space:nowrap;">
+                                ${esc(aboE?.nom_plan || 'VIP (Classes illimitées)')}
+                              </span>
+                            </div>
+                            <div style="display:flex;gap:12px;margin-top:10px;font-size:12px;color:#475569;background:#F8FAFC;padding:6px 10px;border-radius:8px;">
+                              <span>👥 <b id="nb_eleves_ecole_${esc(e.id)}">...</b> élèves</span>
+                              <span>📚 <b id="nb_classes_ecole_${esc(e.id)}">...</b> classes</span>
+                            </div>
+                          </div>
+                          <div style="display:flex;gap:6px;border-top:1px solid #F1F5F9;padding-top:10px;margin-top:4px;">
+                            <button onclick="inspecterEcoleDashboard('${escJs(e.id)}')" class="btn btn-sm btn-primaire" style="flex:1;margin:0;padding:6px 10px;font-size:11.5px;display:inline-flex;align-items:center;justify-content:center;gap:4px;">
+                              👁️ Inspecter cette école
+                            </button>
+                            <a href="admin.html#sectionLicencesGlobales" class="btn btn-sm btn-fantome" style="margin:0;padding:6px 8px;font-size:11px;" title="Gérer licence">💎 Licence</a>
+                          </div>
+                        </div>
+                      `;
+                    }).join('')}
+                  </div>
+                `}
+              </div>
+
+              <div style="margin-top:16px;background:#FAF8F4;border:1px solid #E2E8F0;border-radius:10px;padding:12px 16px;font-size:12.5px;color:#64748B;display:flex;align-items:center;gap:10px;">
+                <span style="font-size:18px;">💡</span>
+                <span><b>Périmètre Super Admin :</b> En mode Réseau Global, les évaluations et divisions sans affiliation contextuelle ne sont plus mélangées. Cliquez sur <b>👁️ Inspecter cette école</b> pour accéder au carnet de notes et classes spécifiques d'un établissement.</span>
+              </div>
+            </div>
+          ` : `
+            <!-- VUE AFFILIÉE À UN ÉTABLISSEMENT : BANDEAU D'AFFILIATION TRÈS CLAIR -->
+            <div style="background:#EFF6FF;border:1.5px solid #3B82F6;border-radius:12px;padding:12px 18px;margin-bottom:16px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;box-shadow:0 2px 8px rgba(37,99,235,0.08);">
+              <div style="display:flex;align-items:center;gap:12px;">
+                <span style="background:#2563EB;color:#fff;padding:4px 10px;border-radius:6px;font-size:11px;font-weight:800;letter-spacing:0.5px;">ÉCOLE AFFILIÉE</span>
+                <div>
+                  <div style="font-size:15.5px;font-weight:800;color:var(--navy);">${esc(ecoleNom)}</div>
+                  <div style="font-size:12px;color:#64748B;">📍 ${esc(ecoleActive?.lieu || 'Sans localisation')} ${ecoleActive?.telephone ? '· Tél: ' + esc(ecoleActive.telephone) : ''}</div>
+                </div>
+              </div>
+              <div style="display:flex;align-items:center;gap:8px;">
+                ${isSuperAdmin ? `
+                  <button onclick="changerVueSuperAdmin('toutes')" class="btn btn-sm btn-fantome" style="margin:0;padding:5px 12px;font-size:12px;">← Retour Vue Réseau</button>
+                  <button onclick="toggleMasquerBlocsPedagogiques()" class="btn btn-sm btn-danger" style="margin:0;padding:5px 10px;font-size:12px;" title="Supprimer ou masquer les blocs évaluations et classes">
+                    ${MASQUER_SECTIONS_PEDAGOGIQUES ? '👁️ Réafficher sections' : '✕ Supprimer ces sections'}
+                  </button>
+                ` : ''}
+              </div>
+            </div>
+
+            ${MASQUER_SECTIONS_PEDAGOGIQUES ? `
+              <div style="background:#F8FAFC;border:1px dashed #CBD5E1;border-radius:12px;padding:24px;text-align:center;margin-bottom:16px;">
+                <p style="color:#64748B;font-size:13px;margin:0 0 12px 0;">Les sections « Dernières Évaluations » et « Répartition des Classes » ont été masquées.</p>
+                <button onclick="toggleMasquerBlocsPedagogiques()" class="btn btn-sm btn-fantome" style="margin:0;padding:6px 14px;font-size:12px;">👁️ Réafficher les sections</button>
+              </div>
+            ` : `
+              <!-- CARTE DERNIÈRES ÉVALUATIONS & NOTES ENREGISTRÉES -->
+              <div class="dashboard-carte" id="sectionEvaluationsRecentes" style="border:2px solid #CBD5E1;box-shadow:0 3px 12px rgba(15,23,42,0.04);">
+                <div class="dashboard-carte-header">
+                  <div class="dashboard-carte-titre">
+                    <span style="font-size:18px;">📊</span>
+                    <div>
+                      <h3 style="font-size:15px;font-weight:800;color:#0F172A;">Dernières Évaluations Enregistrées</h3>
+                      <p style="font-size:12px;color:#64748B;">Récapitulatif des devoirs et notes récents saisis</p>
+                    </div>
+                  </div>
+                  <div style="display:flex;align-items:center;gap:8px;">
+                    <span style="background:#DBEAFE;color:#1E40AF;padding:3px 8px;border-radius:6px;font-size:11px;font-weight:700;">🏫 Affilié à : ${esc(ecoleNom)}</span>
+                    <a href="notes.html" class="btn btn-sm btn-primaire" style="margin:0;padding:5px 12px;font-size:12px;display:inline-flex;align-items:center;gap:5px;">
+                      <span>+</span> Saisir notes
+                    </a>
+                    ${isSuperAdmin ? '<button onclick="masquerSectionEvaluations()" style="background:none;border:none;cursor:pointer;color:#94A3B8;font-size:16px;padding:0 4px;" title="Masquer cette section">✕</button>' : ''}
+                  </div>
+                </div>
+
+                <div id="zoneGrilleEvalsDynamique">
+                  <div style="padding:15px;text-align:center;color:#64748B;font-size:12px;">Chargement des évaluations de ${esc(ecoleNom)}...</div>
+                </div>
+              </div>
+
+              <!-- CARTE RÉPARTITION DES DIVISIONS & CLASSES -->
+              <div class="dashboard-carte" id="sectionDivisionsClasses">
+                <div class="dashboard-carte-header">
+                  <div class="dashboard-carte-titre">
+                    <span style="font-size:16px;">🏫</span>
+                    <div>
+                      <h3 style="font-size:15px;font-weight:800;color:#0F172A;">Répartition des Divisions & Classes</h3>
+                      <p style="font-size:12px;color:#64748B;">Effectifs actuels par niveau scolaire</p>
+                    </div>
+                  </div>
+                  <div style="display:flex;align-items:center;gap:8px;">
+                    <span style="background:#DBEAFE;color:#1E40AF;padding:3px 8px;border-radius:6px;font-size:11px;font-weight:700;">🏫 Affilié à : ${esc(ecoleNom)}</span>
+                    <a href="eleves.html" class="btn btn-sm btn-fantome" style="margin:0;padding:4px 10px;font-size:11.5px;">Registre élèves →</a>
+                    ${isSuperAdmin ? '<button onclick="masquerSectionClasses()" style="background:none;border:none;cursor:pointer;color:#94A3B8;font-size:16px;padding:0 4px;" title="Masquer cette section">✕</button>' : ''}
+                  </div>
+                </div>
+
+                <div id="zoneGrilleClassesDynamique" class="grille-mini-classes">
+                  <div style="padding:15px;text-align:center;color:#64748B;font-size:12px;">Chargement des classes de ${esc(ecoleNom)}...</div>
+                </div>
+              </div>
+            `}
+          `}
+
+        </div>
+
+        <!-- COLONNE DROITE (ACTIONS IMMÉDIATES) -->
+        <div class="dashboard-colonne-droite">
+          
+          <!-- CARTE ACTIONS RAPIDES -->
+          <div class="dashboard-carte">
+            <div class="dashboard-carte-header">
+              <div class="dashboard-carte-titre">
+                <span style="font-size:16px;">🚀</span>
+                <div>
+                  <h3 style="font-size:15px;font-weight:800;color:#0F172A;">${estVueReseauGlobal ? "Actions Fondateur & Réseau" : "Actions Fréquentes"}</h3>
+                  <p style="font-size:12px;color:#64748B;">${estVueReseauGlobal ? "Raccourcis de pilotage transversal" : "Raccourcis productivité en un clic"}</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="liste-actions-rapides">
+              ${estVueReseauGlobal ? `
+                <a href="admin.html#sectionToutesEcoles" class="btn-action-rapide">
+                  <span class="btn-action-rapide-gauche">
+                    <span>🏢</span> <span>Console Établissements & Complexes</span>
+                  </span>
+                  <span>→</span>
+                </a>
+                <a href="admin.html#sectionLicencesGlobales" class="btn-action-rapide">
+                  <span class="btn-action-rapide-gauche">
+                    <span>💎</span> <span>Attribution de Licences VIP</span>
+                  </span>
+                  <span>→</span>
+                </a>
+                <a href="admin.html#sectionTousComptes" class="btn-action-rapide">
+                  <span class="btn-action-rapide-gauche">
+                    <span>👥</span> <span>Gestion des Comptes & Rôles</span>
+                  </span>
+                  <span>→</span>
+                </a>
+                <a href="admin.html#sectionClassesGlobales" class="btn-action-rapide">
+                  <span class="btn-action-rapide-gauche">
+                    <span>📚</span> <span>Classes & Quotas</span>
+                  </span>
+                  <span>→</span>
+                </a>
+              ` : `
+                <a href="notes.html" class="btn-action-rapide">
+                  <span class="btn-action-rapide-gauche">
+                    <span>✏️</span> <span>Saisir une note / devoir</span>
+                  </span>
+                  <span>→</span>
+                </a>
+                <a href="inscription-eleve.html" class="btn-action-rapide">
+                  <span class="btn-action-rapide-gauche">
+                    <span>👤</span> <span>Inscrire un nouvel élève</span>
+                  </span>
+                  <span>→</span>
+                </a>
+                <a href="resultats.html" class="btn-action-rapide">
+                  <span class="btn-action-rapide-gauche">
+                    <span>📊</span> <span>Consulter les résultats & relevés</span>
+                  </span>
+                  <span>→</span>
+                </a>
+                ${!isEnseignant ? `
+                <a href="bulletins.html" class="btn-action-rapide">
+                  <span class="btn-action-rapide-gauche">
+                    <span>🖨️</span> <span>Générer les bulletins PDF</span>
+                  </span>
+                  <span>→</span>
+                </a>
+                ` : ''}
+              `}
+            </div>
+          </div>
+
+        </div>
+
+      </div>
+      `}
+    </div>
+  `;
+
+  // Chargement asynchrone des compteurs et des données contextuelles
+  setTimeout(async () => {
+    const valCount = (res) => {
+      if (res && !res.error) {
+        if (typeof res.count === "number") return res.count;
+        if (Array.isArray(res.data)) return res.data.length;
+      }
+      return null;
+    };
+    const estConnecteServeur = typeof supabaseClient?.estConnecteASupabase === "function" && supabaseClient.estConnecteASupabase();
+
+    // 1 & 2. Décompte des KPIs globaux ou par école (+ détail par école en vue réseau global)
+    try {
+      const elEleves = document.getElementById("kpiNbEleves");
+      const elClasses = document.getElementById("kpiNbClasses");
+      const elPersonnel = document.getElementById("kpiNbPersonnel");
+      const elEcoles = document.getElementById("kpiNbEcoles");
+
+      if (estVueReseauGlobal) {
+        const [resEleves, resClasses, resComptes] = await Promise.all([
+          supabaseClient.from("eleves").select("id, ecole_id", { count: "exact" }),
+          supabaseClient.from("classes").select("id, ecole_id", { count: "exact" }),
+          supabaseClient.from("profiles").select("id, ecole_id, role", { count: "exact" })
+        ]);
+
+        let nbEleves = valCount(resEleves);
+        let nbClasses = valCount(resClasses);
+        let nbPersonnel = null;
+        if (resComptes && !resComptes.error) {
+          if (Array.isArray(resComptes.data) && (typeof resComptes.count !== "number" || resComptes.data.length >= resComptes.count)) {
+            nbPersonnel = resComptes.data.filter(p => String(p.role || "").toLowerCase() !== "super_admin").length;
+          } else {
+            const nbSuperInData = Array.isArray(resComptes.data)
+              ? resComptes.data.filter(p => String(p.role || "").toLowerCase() === "super_admin").length
+              : 0;
+            const c = valCount(resComptes);
+            nbPersonnel = c !== null ? Math.max(0, c - nbSuperInData) : null;
+          }
+        }
+
+        let rpcStats = null;
+        const aErreurDirecte = Boolean(resEleves?.error || resClasses?.error || resComptes?.error);
+        const toutZeroDirect = (nbEleves === 0 && nbClasses === 0 && (nbPersonnel === 0 || nbPersonnel === null));
+        if (isSuperAdmin && estConnecteServeur && typeof supabaseClient.rpc === "function" && (aErreurDirecte || toutZeroDirect)) {
+          try {
+            const { data: rpcData, error: rpcErr } = await supabaseClient.rpc("statistiques_reseau_super_admin");
+            if (!rpcErr && rpcData) {
+              rpcStats = typeof rpcData === "string" ? JSON.parse(rpcData) : rpcData;
+            }
+          } catch (_) {}
+        }
+
+        if (rpcStats) {
+          if (resEleves?.error || (nbEleves === 0 && Number(rpcStats.nb_eleves || 0) > 0)) {
+            nbEleves = Number(rpcStats.nb_eleves || 0);
+          }
+          if (resClasses?.error || (nbClasses === 0 && Number(rpcStats.nb_classes || 0) > 0)) {
+            nbClasses = Number(rpcStats.nb_classes || 0);
+          }
+          if (resComptes?.error || ((nbPersonnel === 0 || nbPersonnel === null) && Number(rpcStats.nb_personnel || 0) > 0)) {
+            nbPersonnel = Number(rpcStats.nb_personnel || 0);
+          }
+          if (elEcoles && Number(rpcStats.nb_ecoles || 0) > 0 && ECOLES_RESEAU_DASHBOARD.length === 0) {
+            elEcoles.textContent = Number(rpcStats.nb_ecoles || 0);
+          }
+        } else if (aErreurDirecte && !estConnecteServeur) {
+          const store = typeof getLocalStore === "function" ? getLocalStore() : null;
+          if (store) {
+            if (nbEleves === null) nbEleves = (store.eleves || []).length;
+            if (nbClasses === null) nbClasses = (store.classes || []).length;
+            if (nbPersonnel === null) nbPersonnel = (store.profiles || []).filter(p => String(p.role || "").toLowerCase() !== "super_admin").length;
+          }
+        }
+
+        if (elEleves) elEleves.textContent = nbEleves !== null ? nbEleves : "0";
+        if (elClasses) elClasses.textContent = nbClasses !== null ? nbClasses : "0";
+        if (elPersonnel) elPersonnel.textContent = nbPersonnel !== null ? nbPersonnel : "0";
+
+        if (Array.isArray(ECOLES_RESEAU_DASHBOARD) && ECOLES_RESEAU_DASHBOARD.length > 0) {
+          const mapRpcParEcole = (rpcStats && Array.isArray(rpcStats.par_ecole))
+            ? new Map(rpcStats.par_ecole.map(x => [String(x.ecole_id), x]))
+            : null;
+          const elevesDataComplete = !resEleves?.error && Array.isArray(resEleves?.data) && (typeof resEleves.count !== "number" || resEleves.data.length >= resEleves.count);
+          const classesDataComplete = !resClasses?.error && Array.isArray(resClasses?.data) && (typeof resClasses.count !== "number" || resClasses.data.length >= resClasses.count);
+
+          for (const e of ECOLES_RESEAU_DASHBOARD) {
+            const elEl = document.getElementById(`nb_eleves_ecole_${e.id}`);
+            const elCl = document.getElementById(`nb_classes_ecole_${e.id}`);
+            const recRpc = mapRpcParEcole ? mapRpcParEcole.get(String(e.id)) : null;
+
+            let cEl = elevesDataComplete ? resEleves.data.filter(x => String(x.ecole_id) === String(e.id)).length : null;
+            let cCl = classesDataComplete ? resClasses.data.filter(x => String(x.ecole_id) === String(e.id)).length : null;
+
+            if (cEl === null && recRpc) cEl = Number(recRpc.nb_eleves || 0);
+            if (cCl === null && recRpc) cCl = Number(recRpc.nb_classes || 0);
+
+            if (cEl === null) {
+              try {
+                const rEl = await supabaseClient.from("eleves").select("id", { count: "exact" }).eq("ecole_id", e.id);
+                cEl = valCount(rEl);
+              } catch (_) {}
+            }
+            if (cCl === null) {
+              try {
+                const rCl = await supabaseClient.from("classes").select("id", { count: "exact" }).eq("ecole_id", e.id);
+                cCl = valCount(rCl);
+              } catch (_) {}
+            }
+
+            if (elEl) elEl.textContent = cEl !== null ? cEl : 0;
+            if (elCl) elCl.textContent = cCl !== null ? cCl : 0;
+          }
+        }
+      } else {
+        let qEleves = supabaseClient.from("eleves").select("id", { count: "exact" });
+        let qClasses = supabaseClient.from("classes").select("id", { count: "exact" });
+        let qComptes = supabaseClient.from("profiles").select("id, role", { count: "exact" });
+
+        if (ecoleActive && ecoleActive.id && !estVueReseauGlobal) {
+          qEleves = qEleves.eq("ecole_id", ecoleActive.id);
+          qClasses = qClasses.eq("ecole_id", ecoleActive.id);
+          qComptes = qComptes.eq("ecole_id", ecoleActive.id);
+        } else if (profil.ecole_id && !isSuperAdmin) {
+          qEleves = qEleves.eq("ecole_id", profil.ecole_id);
+          qClasses = qClasses.eq("ecole_id", profil.ecole_id);
+          qComptes = qComptes.eq("ecole_id", profil.ecole_id);
+        }
+
+        if (profil.role === "enseignant" && profil.classe_id) {
+          qEleves = qEleves.eq("classe_id", profil.classe_id);
+        }
+
+        const [resEleves, resClasses, resComptes] = await Promise.all([qEleves, qClasses, qComptes]);
+        const cEl = valCount(resEleves);
+        const cCl = valCount(resClasses);
+        let cPers = null;
+        if (resComptes && !resComptes.error) {
+          if (Array.isArray(resComptes.data) && (typeof resComptes.count !== "number" || resComptes.data.length >= resComptes.count)) {
+            cPers = resComptes.data.filter(p => String(p.role || "").toLowerCase() !== "super_admin").length;
+          } else {
+            cPers = valCount(resComptes);
+          }
+        }
+
+        if (elEleves) elEleves.textContent = cEl !== null ? cEl : "0";
+        if (elClasses) elClasses.textContent = cCl !== null ? cCl : (profil.classes ? "1" : "0");
+        if (elPersonnel) elPersonnel.textContent = cPers !== null ? cPers : "0";
+      }
+
+      // 2.bis Si compte Enseignant : Récupérer le détail Filles, Garçons et la dernière évaluation saisie
+      if (profil.role === "enseignant") {
+        if (!profil.classe_id) {
+          if (elEleves) elEleves.textContent = "0";
+          const elFilles = document.getElementById("kpiFillesEleves");
+          const elGarcons = document.getElementById("kpiGarconsEleves");
+          const elFillesPct = document.getElementById("kpiFillesPctEns");
+          const elGarconsPct = document.getElementById("kpiGarconsPctEns");
+          const elStatutEval = document.getElementById("kpiStatutEvalPassee");
+          if (elFilles) elFilles.textContent = "0";
+          if (elGarcons) elGarcons.textContent = "0";
+          if (elFillesPct) elFillesPct.textContent = "0% de l'effectif";
+          if (elGarconsPct) elGarconsPct.textContent = "0% de l'effectif";
+          if (elStatutEval) elStatutEval.textContent = "Aucune classe assignée";
+        } else {
+          try {
+            const { data: elevesList } = await supabaseClient
+              .from("eleves")
+              .select("id, sexe")
+              .eq("classe_id", profil.classe_id);
+            const eleves = elevesList || [];
+            const total = eleves.length;
+            const filles = eleves.filter(e => {
+              const s = String(e.sexe || "").trim().toUpperCase();
+              return s === "F" || s === "FEMININ" || s === "FILLE";
+            }).length;
+            const garcons = eleves.filter(e => {
+              const s = String(e.sexe || "").trim().toUpperCase();
+              return s === "M" || s === "MASCULIN" || s === "GARCON";
+            }).length;
+
+            if (elEleves) elEleves.textContent = total;
+            const elFilles = document.getElementById("kpiFillesEleves");
+            if (elFilles) elFilles.textContent = filles;
+            const elGarcons = document.getElementById("kpiGarconsEleves");
+            if (elGarcons) elGarcons.textContent = garcons;
+            const elFillesPct = document.getElementById("kpiFillesPctEns");
+            const elGarconsPct = document.getElementById("kpiGarconsPctEns");
+            if (elFillesPct) elFillesPct.textContent = total > 0 ? `${Math.round((filles / total) * 100)}% de l'effectif` : "0% de l'effectif";
+            if (elGarconsPct) elGarconsPct.textContent = total > 0 ? `${Math.round((garcons / total) * 100)}% de l'effectif` : "0% de l'effectif";
+          } catch (_) {}
+
+          try {
+            const { data: notesRecentes } = await supabaseClient
+              .from("notes")
+              .select("periode, updated_at")
+              .eq("classe_id", profil.classe_id)
+              .order("updated_at", { ascending: false })
+              .limit(50);
+
+            const elNomEval = document.getElementById("kpiNomEvalPassee");
+            const elStatutEval = document.getElementById("kpiStatutEvalPassee");
+            const lienRapport = document.getElementById("lienRapportEvalPassee");
+
+            if (notesRecentes && notesRecentes.length > 0) {
+              const periodeChoisie = notesRecentes[0].periode || "";
+              const totalNotes = notesRecentes.filter(n => n.periode === periodeChoisie).length;
+              if (elNomEval && periodeChoisie) {
+                const nomAbrege = periodeChoisie
+                  .replace("EVALUATION DU MOIS DE ", "Éval. ")
+                  .replace("EVALUATION DU MOIS D'", "Éval. d'")
+                  .replace("COMPOSITION DU ", "Comp. ");
+                elNomEval.textContent = nomAbrege;
+                elNomEval.title = periodeChoisie;
+              }
+              if (elStatutEval) {
+                elStatutEval.textContent = `${totalNotes} note${totalNotes > 1 ? "s" : ""} saisie${totalNotes > 1 ? "s" : ""}`;
+              }
+              if (lienRapport && periodeChoisie) {
+                lienRapport.href = `resultats.html?classe=${profil.classe_id}&periode=${encodeURIComponent(periodeChoisie)}`;
+              }
+            } else {
+              if (elNomEval) elNomEval.textContent = "Résultats & Rangs";
+              if (elStatutEval) elStatutEval.textContent = "Aucune note saisie";
+              if (lienRapport) lienRapport.href = `resultats.html?classe=${profil.classe_id}`;
+            }
+          } catch (_) {}
+        }
+      }
+
+    } catch (_) {
+      const elEleves = document.getElementById("kpiNbEleves");
+      const elClasses = document.getElementById("kpiNbClasses");
+      const elPersonnel = document.getElementById("kpiNbPersonnel");
+      if (elEleves) elEleves.textContent = "0";
+      if (elClasses) elClasses.textContent = profil.classes ? "1" : "0";
+      if (elPersonnel) elPersonnel.textContent = "0";
+    }
+
+    // 3. Si une école spécifique est active, charger dynamiquement ses classes et ses évaluations
+    if (ecoleActive && ecoleActive.id && !estVueReseauGlobal && !MASQUER_SECTIONS_PEDAGOGIQUES && !isEnseignant) {
+      await chargerClassesEtEvalsDynamiques(ecoleActive.id, ecoleNom);
+    }
+  }, 100);
+}
+
+// Variables d'état et fonctions globales pour la supervision
+let PROFIL_COURANT_DASHBOARD = null;
+let VUE_SUPER_ADMIN_ECOLE_ID = "toutes";
+let ECOLES_RESEAU_DASHBOARD = [];
+let MASQUER_SECTIONS_PEDAGOGIQUES = false;
+
+window.changerVueSuperAdmin = async function(valeur) {
+  VUE_SUPER_ADMIN_ECOLE_ID = valeur;
+  try {
+    localStorage.setItem("vue_superadmin_ecole_id", valeur);
+    if (valeur && valeur !== "toutes") {
+      localStorage.setItem("SAH_ECOLE_ACTIVE_ID", valeur);
+      const ec = ECOLES_RESEAU_DASHBOARD.find(e => e.id === valeur);
+      if (ec && ec.nom) localStorage.setItem("SAH_ECOLE_ACTIVE_NOM", ec.nom);
+    } else {
+      localStorage.removeItem("SAH_ECOLE_ACTIVE_ID");
+      localStorage.removeItem("SAH_ECOLE_ACTIVE_NOM");
+    }
+  } catch (_) {}
+  await afficherAccueil(PROFIL_COURANT_DASHBOARD);
+};
+
+window.inspecterEcoleDashboard = async function(ecoleId) {
+  await changerVueSuperAdmin(ecoleId);
+};
+
+window.toggleMasquerBlocsPedagogiques = async function() {
+  MASQUER_SECTIONS_PEDAGOGIQUES = !MASQUER_SECTIONS_PEDAGOGIQUES;
+  try {
+    localStorage.setItem("masquer_sections_pedago_dashboard", MASQUER_SECTIONS_PEDAGOGIQUES ? "true" : "false");
+  } catch (_) {}
+  await afficherAccueil(PROFIL_COURANT_DASHBOARD);
+};
+
+window.masquerSectionEvaluations = function() {
+  const el = document.getElementById("sectionEvaluationsRecentes");
+  if (el) el.style.display = "none";
+};
+
+window.masquerSectionClasses = function() {
+  const el = document.getElementById("sectionDivisionsClasses");
+  if (el) el.style.display = "none";
+};
+
+async function chargerClassesEtEvalsDynamiques(ecoleId, nomEcole) {
+  const esc = typeof escapeHtml === "function" ? escapeHtml : (v) => String(v ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+  const zoneClasses = document.getElementById("zoneGrilleClassesDynamique");
+  const zoneEvals = document.getElementById("zoneGrilleEvalsDynamique");
+
+  if (zoneClasses) {
+    try {
+      const classes = await listerClasses(ecoleId);
+      if (!classes || classes.length === 0) {
+        zoneClasses.innerHTML = `
+          <div style="grid-column: 1 / -1; background:#F8FAFC; border:1px dashed #CBD5E1; border-radius:10px; padding:18px; text-align:center;">
+            <p style="margin:0 0 10px 0; color:#64748B; font-size:12.5px;">Aucune classe configurée pour <b>${esc(nomEcole)}</b>.</p>
+            <a href="admin.html#sectionClasses" class="btn btn-sm btn-primaire" style="margin:0;font-size:11.5px;">+ Créer une classe</a>
+          </div>
+        `;
+      } else {
+        let elevesEcole = [];
+        try {
+          let qEl = supabaseClient.from("eleves").select("id, sexe, classe_id");
+          if (ecoleId) qEl = qEl.eq("ecole_id", ecoleId);
+          const { data: elData } = await qEl;
+          elevesEcole = elData || [];
+        } catch (_) {
+          elevesEcole = [];
+        }
+
+        const totalEcole = elevesEcole.length;
+        const estFille = (s) => ["F", "FEMININ", "FILLE"].includes(String(s || "").trim().toUpperCase());
+        const estGarcon = (s) => ["M", "MASCULIN", "GARCON"].includes(String(s || "").trim().toUpperCase());
+
+        // Mettre à jour les KPIs Directeur (Total, Filles, Garçons) si présents
+        const elFillesDir = document.getElementById("kpiFillesEcoleDir");
+        const elGarconsDir = document.getElementById("kpiGarconsEcoleDir");
+        const elFillesPctDir = document.getElementById("kpiFillesPctDir");
+        const elGarconsPctDir = document.getElementById("kpiGarconsPctDir");
+
+        if (elFillesDir || elGarconsDir) {
+          const nbFillesEcole = elevesEcole.filter(e => estFille(e.sexe)).length;
+          const nbGarconsEcole = elevesEcole.filter(e => estGarcon(e.sexe)).length;
+          const elTotalDir = document.getElementById("kpiNbEleves");
+          if (elTotalDir) elTotalDir.textContent = totalEcole;
+          if (elFillesDir) elFillesDir.textContent = nbFillesEcole;
+          if (elGarconsDir) elGarconsDir.textContent = nbGarconsEcole;
+          if (elFillesPctDir) elFillesPctDir.textContent = totalEcole > 0 ? `${Math.round((nbFillesEcole / totalEcole) * 100)}% de l'effectif` : "0% de l'effectif";
+          if (elGarconsPctDir) elGarconsPctDir.textContent = totalEcole > 0 ? `${Math.round((nbGarconsEcole / totalEcole) * 100)}% de l'effectif` : "0% de l'effectif";
+        }
+
+        const estVueCartesLarge = zoneClasses.parentElement?.id === "sectionDivisionsClasses" && !document.getElementById("sectionEvaluationsRecentes");
+        if (estVueCartesLarge) {
+          const maxClasse = Math.max(1, ...classes.map(c => elevesEcole.filter(e => e.classe_id === c.id).length));
+          zoneClasses.innerHTML = classes.map(c => {
+            const elClasse = elevesEcole.filter(e => e.classe_id === c.id);
+            const nb = elClasse.length;
+            const nbF = elClasse.filter(e => estFille(e.sexe)).length;
+            const nbG = elClasse.filter(e => estGarcon(e.sexe)).length;
+            const pctBarre = Math.round((nb / maxClasse) * 100);
+            const pctEcole = totalEcole > 0 ? Math.round((nb / totalEcole) * 100) : 0;
+            return `
+              <a href="eleves.html" id="itemClasse_${esc(c.id)}" style="display:flex;flex-direction:column;justify-content:space-between;gap:10px;background:#F8FAFC;border:1.5px solid #E2E8F0;border-radius:12px;padding:14px 16px;text-decoration:none;color:inherit;transition:border-color 0.15s ease, box-shadow 0.15s ease;" onmouseenter="this.style.borderColor='#FF6B00';this.style.boxShadow='0 4px 12px rgba(15,23,42,0.06)';" onmouseleave="this.style.borderColor='#E2E8F0';this.style.boxShadow='none';">
+                <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;">
+                  <div>
+                    <div style="font-size:15px;font-weight:800;color:#0F172A;">${esc(c.nom)}</div>
+                    ${c.niveau_base && c.niveau_base !== c.nom ? `<div style="font-size:11.5px;color:#64748B;margin-top:2px;">${esc(c.niveau_base)}</div>` : ''}
+                  </div>
+                  <div style="text-align:right;">
+                    <div style="font-size:22px;font-weight:800;color:#0F172A;line-height:1;font-variant-numeric:tabular-nums;">${nb}</div>
+                    <div style="font-size:11px;font-weight:600;color:#64748B;margin-top:2px;">élève${nb > 1 ? 's' : ''} (${pctEcole}%)</div>
+                  </div>
+                </div>
+                <div>
+                  <div style="height:6px;background:#E2E8F0;border-radius:999px;overflow:hidden;margin-bottom:8px;">
+                    <div style="height:100%;width:${pctBarre}%;background:linear-gradient(90deg, #0A192F, #FF6B00);border-radius:999px;"></div>
+                  </div>
+                  <div style="display:flex;align-items:center;justify-content:space-between;font-size:11.5px;font-weight:700;">
+                    <span style="color:#BE185D;">👧 ${nbF} fille${nbF > 1 ? 's' : ''}</span>
+                    <span style="color:#1D4ED8;">👦 ${nbG} garçon${nbG > 1 ? 's' : ''}</span>
+                  </div>
+                </div>
+              </a>
+            `;
+          }).join("");
+        } else {
+          zoneClasses.innerHTML = classes.map(c => {
+            const nb = elevesEcole.filter(e => e.classe_id === c.id).length;
+            return `
+              <div class="mini-classe-item" id="itemClasse_${esc(c.id)}">
+                <span class="mini-classe-nom">${esc(c.nom)} ${c.niveau_base ? `(${esc(c.niveau_base)})` : ''}</span>
+                <span class="mini-classe-effectif" id="effClasse_${esc(c.id)}">${nb} élève${nb > 1 ? 's' : ''}</span>
+              </div>
+            `;
+          }).join("");
+        }
+      }
+    } catch (e) {
+      zoneClasses.innerHTML = `<div style="grid-column: 1 / -1; color:#EF4444; font-size:12px;">Erreur chargement classes: ${esc(e.message)}</div>`;
+    }
+  }
+
+  if (zoneEvals) {
+    try {
+      let qNotes = supabaseClient.from("notes").select("matiere, type_note, valeur, created_at, updated_at, eleve_id, classe_id").limit(10);
+      if (ecoleId) qNotes = qNotes.eq("ecole_id", ecoleId);
+      const { data: notesRecentes, error } = await qNotes;
+      if (!error && notesRecentes && notesRecentes.length > 0) {
+        zoneEvals.innerHTML = `
+          <div style="background:#F0FDF4;border:1.5px solid #BBF7D0;border-radius:12px;padding:14px 18px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
+            <div style="display:flex;align-items:center;gap:10px;">
+              <span style="font-size:22px;">📊</span>
+              <div>
+                <div style="font-size:13.5px;color:#166534;font-weight:700;">
+                  ${notesRecentes.length} note${notesRecentes.length > 1 ? 's' : ''} enregistrée${notesRecentes.length > 1 ? 's' : ''} récemment pour cet établissement
+                </div>
+                <div style="font-size:11.5px;color:#15803D;">Les devoirs et examens sont synchronisés avec les bulletins scolaires.</div>
+              </div>
+            </div>
+            <a href="notes.html" class="btn btn-sm btn-primaire" style="margin:0;padding:6px 14px;font-size:12px;">Ouvrir le carnet de notes →</a>
+          </div>
+        `;
+      } else {
+        zoneEvals.innerHTML = `
+          <div style="background:#F8FAFC;border:1.5px dashed #CBD5E1;border-radius:12px;padding:24px 20px;text-align:center;">
+            <span style="font-size:32px;display:block;margin-bottom:8px;">📝</span>
+            <h4 style="margin:0 0 6px 0;color:var(--navy);font-size:14px;font-weight:700;">Aucune évaluation enregistrée pour ${esc(nomEcole)}</h4>
+            <p style="margin:0 0 16px 0;font-size:12px;color:#64748B;max-width:460px;margin-left:auto;margin-right:auto;">
+              Les devoirs et examens saisis pour cet établissement s'afficheront ici en direct avec le détail de leurs moyennes et la validation des notes.
+            </p>
+            <a href="notes.html" class="btn btn-sm btn-primaire" style="margin:0;display:inline-flex;align-items:center;gap:6px;">
+              <span>+</span> Saisir une note pour ${esc(nomEcole)}
+            </a>
+          </div>
+        `;
+      }
+    } catch (_) {
+      zoneEvals.innerHTML = `
+        <div style="background:#F8FAFC;border:1px dashed #CBD5E1;border-radius:10px;padding:20px;text-align:center;">
+          <p style="font-size:12px;color:#64748B;margin:0 0 10px 0;">Carnet de notes prêt pour <b>${esc(nomEcole)}</b>.</p>
+          <a href="notes.html" class="btn btn-sm btn-primaire" style="margin:0;">+ Saisir des notes</a>
+        </div>
+      `;
+    }
+  }
+}
+
+(async function(){
+  try {
+    const urlParams = new URLSearchParams(window.location.search);
+    const hash = window.location.hash || '';
+
+    // Détermine si le tableau de bord interne a été expressément demandé
+    const vueDashboardDemandee = urlParams.get('vue') === 'dashboard' || urlParams.get('app') === '1';
+
+    // Si l'utilisateur clique sur l'un des liens de présentation (Aperçu, Fonctionnalités, Tarifs, etc.),
+    // on RESTE IMPÉRATIVEMENT sur le site public de présentation.
+    const estAncrageVitrine = hash.includes('apercu') || 
+                              hash.includes('feature') || 
+                              hash.includes('fonctionnalite') || 
+                              hash.includes('tarif') || 
+                              hash.includes('abonnement') || 
+                              hash.includes('apropos') || 
+                              hash.includes('contact');
+
+    // On ne monte le tableau de bord interne (afficherAccueil) que si expressément demandé
+    // ET qu'on ne cible pas une section vitrine/aperçu/fonctionnalités
+    if (vueDashboardDemandee && !estAncrageVitrine) {
+      const s = await getSessionActuelle();
+      if (s) {
+        await afficherAccueil();
+        return;
+      } else {
+        window.location.href = 'connexion.html';
+        return;
+      }
+    }
+
+    // SUR LE SITE PUBLIC (index.html sans ?vue=dashboard) :
+    const s = await getSessionActuelle();
+    if (s && s.profil) {
+      if (!estAncrageVitrine) {
+        await afficherAccueil();
+        return;
+      }
+      // Si sur un ancrage vitrine spécifique (#tarifs, etc.), afficher les boutons connectés dans la nav
+      const zoneD = document.getElementById('zoneAuthNavDesktop');
+      if (zoneD) {
+        const escNav = typeof escapeHtml === "function" ? escapeHtml : (v) => String(v ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+        zoneD.innerHTML = `
+          <a href="index.html?vue=dashboard" class="px-4 py-2 bg-gradient-to-r from-orange-500 to-orange-600 text-white rounded-lg font-bold hover:from-orange-600 hover:to-orange-700 transition shadow-md text-xs no-underline flex items-center gap-1.5">
+            📊 Mon Espace (${escNav(s.profil.role === 'enseignant' ? 'Enseignant' : s.profil.role)})
+          </a>
+        `;
+      }
+    }
+  } catch (err) {
+    console.error("Erreur de session ou affichage :", err);
+  }
+})();
+</script></body></html>

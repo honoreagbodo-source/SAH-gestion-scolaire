@@ -1,0 +1,1742 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>SAH — Saisie des notes</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<link rel="stylesheet" href="css/style.css?v=2.2">
+<style>
+  .grille-controles-saisie {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 14px;
+    align-items: end;
+  }
+  .entete-ecole-saisie {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 14px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid #E2E8F0;
+  }
+  .barre-contexte-saisie {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 10px 14px;
+    margin-bottom: 16px;
+    background: #F3F0E8;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-size: 13px;
+    color: var(--navy);
+  }
+  .barre-contexte-meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .onglets-mode-saisie {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 16px;
+    border-bottom: 2px solid var(--border);
+    padding-bottom: 2px;
+    flex-wrap: wrap;
+  }
+  .onglet-mode-btn {
+    padding: 10px 18px;
+    border-radius: 8px 8px 0 0;
+    background: #F8FAFC;
+    border: 1px solid var(--border);
+    border-bottom: none;
+    cursor: pointer;
+    font-weight: 700;
+    font-size: 13.5px;
+    color: var(--muted);
+    transition: all 0.18s ease;
+    font-family: var(--font-sans);
+  }
+  .onglet-mode-btn:hover {
+    background: #EFF6FF;
+    color: var(--navy);
+  }
+  .onglet-mode-btn.actif {
+    background: var(--navy);
+    color: #FFFFFF;
+    border-color: var(--navy);
+  }
+  .note-input {
+    width: 100%;
+    max-width: 130px;
+    padding: 9px 10px;
+    text-align: center;
+    font-weight: 700;
+    font-size: 15px;
+  }
+  .note-input.note-vide { background: #FFF4D6; border-color: #E2B93B; }
+  .note-input.note-validee { background: var(--green-bg); border-color: var(--green); color: #065F46; }
+  .note-input.note-faible { background: var(--red-bg); border-color: var(--red); color: #991B1B; }
+  .note-input:hover, .note-input:focus {
+    position: relative;
+    z-index: 2;
+    transform: scale(1.04);
+    box-shadow: 0 4px 12px rgba(22, 33, 62, .18);
+    transition: transform .15s ease, box-shadow .15s ease;
+  }
+  .max-label { font-size: 11px; color: var(--muted); font-weight: 700; display: block; margin-top: 2px; }
+  .eleve-epingle {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 16px;
+    padding: 14px 18px;
+    margin: 0 0 16px;
+    background: var(--navy);
+    color: #fff;
+    border-radius: var(--radius);
+    box-shadow: 0 8px 18px rgba(22, 33, 62, .16);
+  }
+  .eleve-epingle small { display: block; color: #B9C1DC; font-size: 11px; margin-bottom: 3px; }
+  .eleve-select-epingle {
+    min-width: 240px;
+    max-width: 340px;
+    margin: 0;
+    padding: 4px 8px;
+    color: #fff;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 6px;
+    font: 700 17px var(--font-serif);
+    cursor: pointer;
+  }
+  .eleve-select-epingle option { color: var(--ink); background: #fff; font: 600 13.5px var(--font-sans); }
+  .navigation-eleve-epingle { display: flex; align-items: center; gap: 7px; }
+  .fleche-eleve {
+    width: 32px;
+    height: 32px;
+    margin: 0;
+    padding: 0;
+    border: 1px solid #536486;
+    border-radius: 6px;
+    background: transparent;
+    color: #fff;
+    font-size: 20px;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .fleche-eleve:hover { background: var(--gold); color: var(--navy); border-color: var(--gold); }
+  .position-eleve { display: flex; align-items: center; gap: 8px; margin-top: 5px; color: #B9C1DC; font-size: 11.5px; font-weight: 600; }
+  .badge-non-enregistre {
+    display: none;
+    background: #F59E0B;
+    color: #0F172A;
+    font-size: 10.5px;
+    font-weight: 800;
+    padding: 2px 7px;
+    border-radius: 999px;
+  }
+  .eleve-resume { display: flex; align-items: center; gap: 20px; font-weight: 700; text-align: right; }
+  .eleve-resume span { color: #fff; font-size: 12.5px; }
+  .eleve-resume .matieres-progression { display: block; color: #B9C1DC; font-size: 11px; }
+  .eleve-resume .total-epingle {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    color: #F2C94C;
+    font-family: var(--font-serif);
+    font-size: 26px;
+    font-weight: 800;
+    line-height: 1.05;
+    white-space: nowrap;
+  }
+  .eleve-resume .total-epingle #totalEleve { color: #F2C94C; font-size: 28px; font-weight: 800; }
+  .eleve-resume .total-epingle small { display: inline; margin-left: 4px; color: #fff; font: 700 11px var(--font-sans); }
+  .table-notes-primaire td:first-child { font-weight: 700; color: var(--navy); }
+  .table-notes-primaire td:last-child, .table-notes-primaire th:last-child { text-align: center; width: 170px; }
+
+  .panneau-validation-saisie {
+    margin-top: 22px;
+    padding: 18px 22px;
+    background: #FFFBF5;
+    border: 2px solid #FED7AA;
+    border-radius: 14px;
+    box-shadow: 0 6px 20px rgba(10, 25, 47, 0.05);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 14px;
+  }
+  .validation-info-bloc { flex: 1; min-width: 220px; text-align: left; }
+  .validation-info-titre { font-size: 14.5px; font-weight: 800; color: var(--navy); display: flex; align-items: center; gap: 8px; }
+  .validation-info-sub { font-size: 12.5px; color: var(--muted); margin-top: 3px; }
+  .panneau-validation-boutons { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .btn-enregistrer-suivant {
+    background: linear-gradient(135deg, #FF6B00 0%, #EA580C 100%);
+    color: #FFFFFF !important;
+    border: 2px solid #FF8A3D;
+    border-radius: 12px;
+    padding: 12px 24px;
+    font-size: 14.5px;
+    font-weight: 800;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    box-shadow: 0 6px 18px rgba(234, 88, 12, 0.3);
+    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    font-family: var(--font-sans);
+  }
+  .btn-enregistrer-suivant:hover:not(:disabled) {
+    background: linear-gradient(135deg, #FF7B1A 0%, #F56317 100%);
+    transform: translateY(-2px);
+    box-shadow: 0 8px 24px rgba(234, 88, 12, 0.42);
+  }
+  .btn-enregistrer-suivant:disabled { opacity: 0.65; cursor: wait; transform: none; }
+
+  .toast-confirmation-saisie {
+    margin-bottom: 14px;
+    padding: 12px 16px;
+    background: #F0FDF4;
+    border: 1.5px solid #86EFAC;
+    border-radius: 10px;
+    color: #166534;
+    font-size: 13.5px;
+    font-weight: 700;
+    display: none;
+    align-items: center;
+    gap: 10px;
+    animation: fadeInToast 0.22s ease-out;
+  }
+  .toast-alerte-saisie {
+    margin-bottom: 14px;
+    padding: 11px 15px;
+    background: #FEF2F2;
+    border: 1.5px solid #FCA5A5;
+    border-radius: 10px;
+    color: #991B1B;
+    font-size: 13px;
+    font-weight: 700;
+    display: none;
+    align-items: center;
+    gap: 8px;
+  }
+  @keyframes fadeInToast {
+    from { opacity: 0; transform: translateY(-4px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .grille-matieres-rapide {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    gap: 10px;
+    margin-top: 14px;
+  }
+  .btn-matiere-college {
+    padding: 12px 14px;
+    border-radius: 10px;
+    background: #F8FAFC;
+    border: 1.5px solid #CBD5E1;
+    color: var(--navy);
+    font-weight: 700;
+    font-size: 13px;
+    cursor: pointer;
+    text-align: left;
+    transition: all 0.15s ease;
+    font-family: var(--font-sans);
+  }
+  .btn-matiere-college:hover {
+    background: #EFF6FF;
+    border-color: #2563EB;
+    transform: translateY(-1px);
+  }
+  .periode-active {
+    margin: 0 0 14px;
+    padding: 10px 14px;
+    color: var(--navy);
+    background: #F3F0E8;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  @media (max-width: 640px) {
+    .eleve-epingle { align-items: flex-start; flex-direction: column; gap: 10px; }
+    .eleve-select-epingle { min-width: 180px; max-width: 100%; font-size: 15px; }
+    .eleve-resume { width: 100%; justify-content: space-between; text-align: left; }
+    .eleve-resume .total-epingle { align-items: flex-start; font-size: 24px; }
+    .panneau-validation-saisie { flex-direction: column; align-items: stretch; padding: 14px; }
+    .panneau-validation-boutons, .btn-enregistrer-suivant { width: 100%; }
+  }
+</style>
+</head>
+<body>
+<script src="js/supabaseClient.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/constantes.js"></script>
+<script src="js/db.js"></script>
+<script src="js/abonnements.js"></script>
+<script src="js/layout.js"></script>
+<script>
+let MON_PROFIL = null;
+let ECOLE_ID = null;
+let ECOLE_ACTUELLE = null;
+let CLASSES_ECOLE = [];
+let CLASSE = null;
+let MATIERE_COLLEGE = null;
+let ELEVES = [];
+let NOTES_CLASSE_MAP = {}; // { eleve_id: { matiere: { UNIQUE, INTERROGATION, DEVOIR, COMPOSITION } } }
+let INDEX_ELEVE = 0;
+let PERIODE = "";
+let MODE_SAISIE_PRIMAIRE = "eleve"; // "eleve" | "matiere"
+let MATIERE_PRIMAIRE_ACTIVE = "";
+let MATIERES_ENSEIGNANT_COLLEGE = [];
+let SAISIE_MODIFIEE = false;
+const ANNEE_SCOLAIRE_ACTUELLE = "2026-2027";
+
+function getBanniereExplorationNotesHtml() {
+  if (MON_PROFIL?.role === "super_admin" || typeof verifierDroitActivite !== "function" || !ECOLE_ACTUELLE) return "";
+  const droit = verifierDroitActivite(ECOLE_ACTUELLE, "l'enregistrement des notes");
+  if (droit.autorise) return "";
+  const estSolo = typeof estCompteEnseignantSolo === "function" && estCompteEnseignantSolo(ECOLE_ACTUELLE, MON_PROFIL);
+  if (droit.suspendu) {
+    return `
+      <div class="banniere-quota-gratuit" style="margin-bottom:14px;background:#FFFBEB;border-color:#F59E0B;">
+        <div>
+          <h4 style="color:#92400E;">⏸️ Établissement mis en pause</h4>
+          <p style="color:#78350F;">Votre établissement est temporairement mis en pause par l'administrateur. L'enregistrement des notes est suspendu.</p>
+        </div>
+      </div>
+    `;
+  }
+  if (droit.expire) {
+    const labelBtnExp = estSolo ? "🔄 Réabonner (2 500 F)" : "🔄 Refaire un abonnement";
+    return `
+      <div class="banniere-quota-gratuit" style="margin-bottom:14px;background:linear-gradient(135deg,#FEF2F2,#FFF1F2);border-color:#EF4444;">
+        <div>
+          <h4 style="color:#991B1B;">⛔ Abonnement expiré — Enregistrement bloqué</h4>
+          <p style="color:#7F1D1D;">Votre abonnement de 9 mois est expiré. Souscrivez un nouvel abonnement pour enregistrer vos notes.</p>
+        </div>
+        <button type="button" class="btn btn-red btn-sm" onclick="ouvrirModalPaiementExpress({motif:'abonnement_expire', ecole: ECOLE_ACTUELLE, besoinBulletins: false, onSucces: () => location.reload()})">
+          ${labelBtnExp}
+        </button>
+      </div>
+    `;
+  }
+  const textePrix = estSolo
+    ? "Activez votre abonnement Enseignant Solo (<b>2 500 F CFA / 9 mois</b>) pour enregistrer vos notes."
+    : "Activez un abonnement établissement (à partir de <b>7 500 F CFA / 9 mois</b>) pour enregistrer vos notes.";
+  const labelBtn = estSolo ? "⚡ S'abonner (2 500 F)" : "⚡ Activer un abonnement";
+  return `
+    <div class="banniere-quota-gratuit" style="margin-bottom:14px;background:linear-gradient(135deg,#ECFDF5,#FFFBEB);border-color:#10B981;">
+      <div>
+        <h4>🎁 Mode Inscription Gratuite — Exploration libre</h4>
+        <p>Vous pouvez parcourir les classes et découvrir la saisie. ${textePrix}</p>
+      </div>
+      <button type="button" class="btn btn-or btn-sm" onclick="ouvrirModalPaiementExpress({motif:'abonnement_requis_activite', message: '${estSolo ? 'Activez votre abonnement Enseignant Solo (2 500 F CFA / 9 mois) pour enregistrer vos notes.' : 'Activez un abonnement (9 mois) pour enregistrer vos notes.'}', ecole: ECOLE_ACTUELLE, besoinBulletins: false, onSucces: () => location.reload()})">
+        ${labelBtn}
+      </button>
+    </div>
+  `;
+}
+
+function verifierAbonnementAvantEnregistrementNotes() {
+  if (MON_PROFIL?.role === "super_admin" || typeof verifierDroitActivite !== "function") return true;
+  const ecoleCible = ECOLE_ACTUELLE || (ECOLE_ID ? { id: ECOLE_ID } : null);
+  const droit = verifierDroitActivite(ecoleCible, "l'enregistrement des notes");
+  if (droit.autorise) return true;
+  if (typeof ouvrirModalPaiementExpress === "function") {
+    ouvrirModalPaiementExpress({
+      motif: droit.motif,
+      message: droit.message,
+      ecole: ecoleCible,
+      besoinBulletins: false,
+      onSucces: () => location.reload()
+    });
+  } else {
+    afficherAlerteValidation(droit.message);
+  }
+  return false;
+}
+
+function trierClassesOrdreScolaire(classes) {
+  const ordreBase = typeof CLASSES_DE_BASE !== "undefined" ? CLASSES_DE_BASE : [];
+  return [...(classes || [])].sort((a, b) => {
+    const idxA = ordreBase.indexOf(a.niveau_base);
+    const idxB = ordreBase.indexOf(b.niveau_base);
+    if (idxA !== -1 && idxB !== -1 && idxA !== idxB) return idxA - idxB;
+    if (idxA !== -1 && idxB === -1) return -1;
+    if (idxA === -1 && idxB !== -1) return 1;
+    return (a.nom || "").localeCompare(b.nom || "", "fr");
+  });
+}
+
+async function init() {
+  const session = await getSessionActuelle();
+  if (!session) { window.location.href = "index.html"; return; }
+  MON_PROFIL = await getMonProfil();
+  montageLayout(MON_PROFIL, "notes");
+
+  if (!MON_PROFIL || !MON_PROFIL.role) {
+    definirEnTete("Saisie des notes");
+    document.getElementById("contenuPage").innerHTML = '<div class="carte">⛔ Votre compte n\'est pas encore validé.</div>';
+    return;
+  }
+  if (!["enseignant", "secretaire", "directeur", "super_admin"].includes(MON_PROFIL.role)) {
+    definirEnTete("Saisie des notes");
+    document.getElementById("contenuPage").innerHTML = '<div class="carte">La saisie des notes est réservée au personnel enseignant et de direction.</div>';
+    return;
+  }
+
+  const urlParams = new URLSearchParams(window.location.search);
+  const ecoleUrl = urlParams.get("ecole");
+  const classeUrl = urlParams.get("classe");
+  const periodeUrl = urlParams.get("periode");
+  const estSuperAdminInit = MON_PROFIL.role === "super_admin";
+  if (estSuperAdminInit && ecoleUrl) sessionStorage.setItem("sah_eval_ecole", ecoleUrl);
+  if (classeUrl && MON_PROFIL.role !== "enseignant") sessionStorage.setItem("sah_eval_classe", classeUrl);
+  if (periodeUrl) sessionStorage.setItem("sah_eval_periode", periodeUrl);
+
+  ECOLE_ID = estSuperAdminInit
+    ? (ecoleUrl || sessionStorage.getItem("sah_eval_ecole") || MON_PROFIL.ecole_id || "")
+    : (MON_PROFIL.ecole_id || "");
+  if (ECOLE_ID) sessionStorage.setItem("sah_eval_ecole", ECOLE_ID);
+
+  // Mode Direction / Secrétariat / Super Admin (ou enseignant sans classe fixe)
+  if (["secretaire", "directeur", "super_admin"].includes(MON_PROFIL.role) || !MON_PROFIL.classe_id) {
+    definirEnTete("Saisie des notes", "Choisissez la classe et la période d'évaluation");
+    await afficherSelecteurDirection();
+    return;
+  }
+
+  // Mode Enseignant titulaire d'une classe
+  if (ECOLE_ID) {
+    try { ECOLE_ACTUELLE = await getEcoleById(ECOLE_ID); } catch (_) {}
+  }
+  const classes = await listerClasses(ECOLE_ID);
+  CLASSE = classes.find(c => c.id === MON_PROFIL.classe_id);
+  if (!CLASSE) {
+    definirEnTete("Saisie des notes");
+    document.getElementById("contenuPage").innerHTML = '<div class="carte empty">⚠️ Votre classe n\'est pas encore configurée. Contactez votre directeur.</div>';
+    return;
+  }
+  MATIERES_ENSEIGNANT_COLLEGE = estCollege(CLASSE.niveau_base)
+    ? (typeof parserMatieresProfil === "function" ? parserMatieresProfil(MON_PROFIL.matiere) : (MON_PROFIL.matiere ? [MON_PROFIL.matiere] : []))
+    : [];
+  MATIERE_COLLEGE = MATIERES_ENSEIGNANT_COLLEGE.length === 1 ? MATIERES_ENSEIGNANT_COLLEGE[0] : null;
+  const suffixeEntete = MATIERE_COLLEGE
+    ? " — " + MATIERE_COLLEGE
+    : (MATIERES_ENSEIGNANT_COLLEGE.length > 1 ? ` (${MATIERES_ENSEIGNANT_COLLEGE.length} matières)` : "");
+  definirEnTete(
+    "Saisie des notes — " + CLASSE.nom + suffixeEntete,
+    "Choisissez une période d'évaluation pour commencer la saisie"
+  );
+  afficherSelecteurPeriodeEnseignant();
+}
+
+// ════════════════════════════════════════════════════════════════════════
+//  INTERFACE DIRECTION (Directeur, Super Admin, Secrétaire)
+// ════════════════════════════════════════════════════════════════════════
+async function afficherSelecteurDirection() {
+  const isSuperAdmin = MON_PROFIL.role === "super_admin";
+  let ecoles = [];
+  if (isSuperAdmin) {
+    ecoles = await listerEcoles();
+  } else if (MON_PROFIL.ecole_id) {
+    ecoles = [normaliserEcole(MON_PROFIL.ecoles || { id: MON_PROFIL.ecole_id }, MON_PROFIL.ecole_id)];
+  }
+  if (ecoles.length === 0 && ECOLE_ID && isSuperAdmin) {
+    ecoles = [normaliserEcole(MON_PROFIL.ecoles || { id: ECOLE_ID }, ECOLE_ID)];
+  }
+
+  const ecolePref = isSuperAdmin
+    ? (sessionStorage.getItem("sah_eval_ecole") || MON_PROFIL.ecole_id || ecoles[0]?.id || "")
+    : (MON_PROFIL.ecole_id || ecoles[0]?.id || "");
+  if (ecolePref && ecoles.some(e => e.id === ecolePref)) {
+    ECOLE_ID = ecolePref;
+  } else if (ecoles[0]?.id) {
+    ECOLE_ID = ecoles[0].id;
+  }
+
+  if (!ECOLE_ID && ecoles.length === 0) {
+    document.getElementById("contenuPage").innerHTML = `
+      <div class="carte" style="text-align:center;padding:30px;">
+        <h3>🏫 Aucun établissement scolaire disponible</h3>
+        <p style="color:var(--muted);font-size:14px;margin-bottom:16px;">Veuillez d'abord configurer une école ou une classe.</p>
+        <a href="admin.html#sectionCreerEcole" class="btn btn-or">➕ Configurer une école</a>
+      </div>`;
+    return;
+  }
+
+  ECOLE_ACTUELLE = ecoles.find(e => e.id === ECOLE_ID) || (await getEcoleById(ECOLE_ID));
+  const nomEcoleDefaut = typeof extraireNomEcole === "function"
+    ? extraireNomEcole(ECOLE_ACTUELLE || MON_PROFIL.ecoles, "ÉTABLISSEMENT SCOLAIRE")
+    : (ECOLE_ACTUELLE?.nom || "ÉTABLISSEMENT SCOLAIRE");
+
+  const pMem = sessionStorage.getItem("sah_eval_periode") || "";
+
+  document.getElementById("contenuPage").innerHTML = `
+    <div id="banniereExplorationNotes">${getBanniereExplorationNotesHtml()}</div>
+    <div class="carte" id="carteSelecteursDirection" style="padding:18px 20px;">
+      <div class="entete-ecole-saisie">
+        <div style="display:flex;align-items:center;gap:12px;">
+          <span style="font-size:24px;">🏫</span>
+          <div>
+            <div style="font-size:11px;color:var(--muted);font-weight:700;text-transform:uppercase;">Établissement Scolaire</div>
+            ${isSuperAdmin && ecoles.length > 1 ? `
+              <select id="selEcole" onchange="onChangeEcoleDirection()" style="font-weight:700;font-size:13.5px;padding:6px 10px;border-radius:8px;border:1px solid #CBD5E1;margin-top:2px;">
+                ${ecoles.map(e => `<option value="${escapeHtml(e.id)}" ${e.id === ECOLE_ID ? "selected" : ""}>${escapeHtml(typeof extraireNomEcole === "function" ? extraireNomEcole(e, "ÉTABLISSEMENT") : e.nom)} (${escapeHtml(e.lieu || "Lomé")})</option>`).join("")}
+              </select>
+            ` : `
+              <div style="font-size:15.5px;font-weight:800;color:var(--navy);margin-top:2px;">${escapeHtml(nomEcoleDefaut)}</div>
+              <input type="hidden" id="selEcole" value="${escapeHtml(ECOLE_ID)}">
+            `}
+          </div>
+        </div>
+        <div style="font-size:12.5px;color:var(--muted);font-weight:600;">
+          Année scolaire : <b style="color:var(--navy);">${escapeHtml(ANNEE_SCOLAIRE_ACTUELLE)}</b>
+        </div>
+      </div>
+
+      <div class="grille-controles-saisie">
+        <div>
+          <label for="selClasse">📚 Classe * :</label>
+          <select id="selClasse" onchange="onChangeClasseDirection()" style="font-weight:700;border-color:#93C5FD;background:#F8FAFC;">
+            <option value="">-- Chargement des classes... --</option>
+          </select>
+        </div>
+
+        <div id="periodeControle">
+          <label for="selPeriode">🗓️ Période d'évaluation * :</label>
+          <select id="selPeriode" onchange="onChangePeriodeDirection()" style="font-weight:600;">
+            <option value="" ${!pMem ? "selected" : ""}>-- Choisir la période --</option>
+            ${PERIODES_EVALUATION.map(p => `<option value="${escapeHtml(p)}" ${p === pMem ? "selected" : ""}>${escapeHtml(p)}</option>`).join("")}
+          </select>
+        </div>
+
+        <div id="blocMatiereCollege" style="display:none;">
+          <label for="selMatiere">📖 Matière (Collège) * :</label>
+          <select id="selMatiere" onchange="onChangeMatiereDirection()" style="font-weight:600;">
+            <option value="">-- Choisir la matière --</option>
+            ${MATIERES_COLLEGE.map(m => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`).join("")}
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <div id="barreProgressionClasse"></div>
+    <div id="zoneSaisie"></div>
+  `;
+
+  await onChangeEcoleDirection(true);
+}
+
+async function onChangeEcoleDirection(estInitialisation = false) {
+  const selEcole = document.getElementById("selEcole");
+  const isSuperAdmin = MON_PROFIL && MON_PROFIL.role === "super_admin";
+  ECOLE_ID = isSuperAdmin
+    ? (selEcole ? selEcole.value : ECOLE_ID)
+    : (MON_PROFIL?.ecole_id || "");
+  if (ECOLE_ID) {
+    sessionStorage.setItem("sah_eval_ecole", ECOLE_ID);
+    try { ECOLE_ACTUELLE = await getEcoleById(ECOLE_ID); } catch (_) {}
+  }
+  const elBan = document.getElementById("banniereExplorationNotes");
+  if (elBan) elBan.innerHTML = getBanniereExplorationNotesHtml();
+
+  const brutes = await listerClasses(ECOLE_ID);
+  CLASSES_ECOLE = trierClassesOrdreScolaire(brutes);
+
+  const select = document.getElementById("selClasse");
+  if (!select) return;
+
+  if (CLASSES_ECOLE.length === 0) {
+    select.innerHTML = '<option value="">-- Aucune classe créée --</option>';
+    CLASSE = null;
+    document.getElementById("barreProgressionClasse").innerHTML = "";
+    document.getElementById("zoneSaisie").innerHTML = `
+      <div class="carte empty">
+        <p style="margin-bottom:12px;">Aucune classe n'est encore créée pour cet établissement.</p>
+        <a href="admin.html" class="btn btn-or btn-sm">⚙️ Créer des classes</a>
+      </div>`;
+    return;
+  }
+
+  const cMem = estInitialisation ? (sessionStorage.getItem("sah_eval_classe") || "") : "";
+  select.innerHTML = '<option value="">-- Choisir la classe --</option>' +
+    CLASSES_ECOLE.map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.nom)}</option>`).join("");
+
+  if (cMem && CLASSES_ECOLE.some(c => c.id === cMem)) {
+    select.value = cMem;
+  }
+
+  await onChangeClasseDirection();
+}
+
+async function onChangeClasseDirection() {
+  const selClasse = document.getElementById("selClasse");
+  const classeId = selClasse ? selClasse.value : "";
+  CLASSE = CLASSES_ECOLE.find(c => c.id === classeId) || null;
+  SAISIE_MODIFIEE = false;
+
+  const blocMatiere = document.getElementById("blocMatiereCollege");
+  if (blocMatiere) {
+    blocMatiere.style.display = (CLASSE && estCollege(CLASSE.niveau_base)) ? "block" : "none";
+  }
+
+  if (CLASSE) {
+    sessionStorage.setItem("sah_eval_classe", CLASSE.id);
+  } else {
+    sessionStorage.removeItem("sah_eval_classe");
+  }
+
+  const selPeriode = document.getElementById("selPeriode");
+  PERIODE = selPeriode ? selPeriode.value : PERIODE;
+
+  if (!CLASSE || !PERIODE) {
+    const carteSel = document.getElementById("carteSelecteursDirection");
+    if (carteSel) carteSel.style.display = "block";
+    document.getElementById("barreProgressionClasse").innerHTML = "";
+    document.getElementById("zoneSaisie").innerHTML = `
+      <div class="carte empty">
+        ${!CLASSE ? "👆 Sélectionnez une <b>classe</b> et une <b>période d'évaluation</b> ci-dessus pour commencer la saisie." : "🗓️ Sélectionnez maintenant la <b>période d'évaluation</b> pour saisir les notes."}
+      </div>`;
+    return;
+  }
+
+  await chargerSaisieDirection();
+}
+
+async function onChangePeriodeDirection() {
+  const selPeriode = document.getElementById("selPeriode");
+  PERIODE = selPeriode ? selPeriode.value : "";
+  if (PERIODE) {
+    sessionStorage.setItem("sah_eval_periode", PERIODE);
+  } else {
+    sessionStorage.removeItem("sah_eval_periode");
+  }
+  if (CLASSE && PERIODE) {
+    await chargerSaisieDirection();
+  } else {
+    const elBarre = document.getElementById("barreProgressionClasse");
+    if (elBarre) elBarre.innerHTML = "";
+    const zone = document.getElementById("zoneSaisie");
+    if (zone) zone.innerHTML = "";
+  }
+}
+
+async function onChangeMatiereDirection() {
+  const selMatiere = document.getElementById("selMatiere");
+  const candidate = selMatiere ? (selMatiere.value || null) : null;
+  const estDirection = MON_PROFIL && ["secretaire", "directeur", "super_admin"].includes(MON_PROFIL.role);
+  if (!estDirection && candidate && MATIERES_ENSEIGNANT_COLLEGE.length > 0 && !MATIERES_ENSEIGNANT_COLLEGE.includes(candidate)) {
+    afficherAlerteValidation("Accès restreint aux matières qui vous sont attribuées.");
+    return;
+  }
+  MATIERE_COLLEGE = candidate;
+  INDEX_ELEVE = 0;
+  SAISIE_MODIFIEE = false;
+  if (CLASSE && PERIODE && estCollege(CLASSE.niveau_base)) {
+    actualiserBarreContexteSaisie();
+    await afficherSaisieCollege();
+  }
+}
+
+function reafficherSelecteursDirection() {
+  SAISIE_MODIFIEE = false;
+  const carteSel = document.getElementById("carteSelecteursDirection");
+  if (carteSel) carteSel.style.display = "block";
+  const elBarre = document.getElementById("barreProgressionClasse");
+  if (elBarre) elBarre.innerHTML = "";
+  const zone = document.getElementById("zoneSaisie");
+  if (zone) zone.innerHTML = "";
+  definirEnTete("Saisie des notes", "Choisissez la classe et la période d'évaluation");
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+async function chargerSaisieDirection() {
+  const selEcole = document.getElementById("selEcole");
+  const selPeriode = document.getElementById("selPeriode");
+  const selMatiere = document.getElementById("selMatiere");
+
+  const isSuperAdmin = MON_PROFIL && MON_PROFIL.role === "super_admin";
+  if (isSuperAdmin && selEcole && selEcole.value) {
+    ECOLE_ID = selEcole.value;
+  } else if (!isSuperAdmin && MON_PROFIL?.ecole_id) {
+    ECOLE_ID = MON_PROFIL.ecole_id;
+  }
+  if (selPeriode && selPeriode.value) PERIODE = selPeriode.value;
+  if (!CLASSE || !PERIODE) return;
+  if (CLASSE.ecole_id && ECOLE_ID && String(CLASSE.ecole_id) !== String(ECOLE_ID)) {
+    document.getElementById("zoneSaisie").innerHTML = '<div class="carte empty">⛔ Classe non autorisée pour cet établissement.</div>';
+    return;
+  }
+
+  sessionStorage.setItem("sah_eval_periode", PERIODE);
+  sessionStorage.setItem("sah_eval_classe", CLASSE.id);
+  if (ECOLE_ID) sessionStorage.setItem("sah_eval_ecole", ECOLE_ID);
+
+  document.getElementById("zoneSaisie").innerHTML = '<div class="carte empty">⏳ Chargement des élèves...</div>';
+
+  ELEVES = await listerEleves(CLASSE.id);
+  if (!ELEVES || !ELEVES.length) {
+    const carteSel = document.getElementById("carteSelecteursDirection");
+    if (carteSel) carteSel.style.display = "block";
+    document.getElementById("barreProgressionClasse").innerHTML = "";
+    document.getElementById("zoneSaisie").innerHTML = `
+      <div class="carte empty">
+        <p style="margin-bottom:12px;">Aucun élève n'est inscrit dans la classe <b>${escapeHtml(CLASSE.nom)}</b>.</p>
+        <a href="inscription-eleve.html" class="btn btn-or btn-sm">📝 Inscrire un élève</a>
+        <a href="eleves.html" class="btn btn-fantome btn-sm">👥 Gérer les élèves</a>
+      </div>`;
+    return;
+  }
+
+  // Masquer la rubrique de choix une fois la classe et la période prêtes pour la saisie
+  const carteSel = document.getElementById("carteSelecteursDirection");
+  if (carteSel) carteSel.style.display = "none";
+
+  definirEnTete("Saisie des notes — " + CLASSE.nom, PERIODE);
+
+  NOTES_CLASSE_MAP = await listerNotesClassePeriode(CLASSE.id, PERIODE);
+  actualiserBarreContexteSaisie();
+
+  if (estCollege(CLASSE.niveau_base)) {
+    INDEX_ELEVE = 0;
+    MATIERE_COLLEGE = selMatiere ? (selMatiere.value || null) : MATIERE_COLLEGE;
+    await afficherSaisieCollege();
+  } else {
+    INDEX_ELEVE = 0;
+    const matieres = getMatieresNiveau(CLASSE.niveau_base);
+    if (!MATIERE_PRIMAIRE_ACTIVE || !matieres.includes(MATIERE_PRIMAIRE_ACTIVE)) {
+      MATIERE_PRIMAIRE_ACTIVE = matieres[0] || "";
+    }
+    await afficherInterfacePrimaire();
+  }
+}
+
+// ════════════════════════════════════════════════════════════════════════
+//  INTERFACE ENSEIGNANT (classe fixe)
+// ════════════════════════════════════════════════════════════════════════
+function afficherSelecteurPeriodeEnseignant() {
+  const main = document.getElementById("contenuPage");
+  const pMem = sessionStorage.getItem("sah_eval_periode") || "";
+  main.innerHTML = `
+    <div id="banniereExplorationNotes">${getBanniereExplorationNotesHtml()}</div>
+    <div class="carte" id="periodeControle">
+      <label for="selPeriode">🗓️ Période d'évaluation</label>
+      <select id="selPeriode" onchange="onChangePeriodeEnseignant()">
+        <option value="" disabled ${!pMem ? "selected" : ""}>-- Choisir la période --</option>
+        ${PERIODES_EVALUATION.map(p => `<option value="${escapeHtml(p)}" ${p === pMem ? "selected" : ""}>${escapeHtml(p)}</option>`).join("")}
+      </select>
+    </div>
+    <div id="barreProgressionClasse"></div>
+    <div id="zoneSaisie"></div>
+  `;
+  if (pMem) {
+    document.getElementById("selPeriode").value = pMem;
+    onChangePeriodeEnseignant();
+  }
+}
+
+function reafficherSelecteurEnseignant() {
+  SAISIE_MODIFIEE = false;
+  const ctrl = document.getElementById("periodeControle");
+  if (ctrl) ctrl.style.display = "block";
+  const sel = document.getElementById("selPeriode");
+  if (sel) sel.value = "";
+  const elBarre = document.getElementById("barreProgressionClasse");
+  if (elBarre) elBarre.innerHTML = "";
+  const zone = document.getElementById("zoneSaisie");
+  if (zone) zone.innerHTML = "";
+  definirEnTete(
+    "Saisie des notes — " + CLASSE.nom + (MATIERE_COLLEGE ? " — " + MATIERE_COLLEGE : ""),
+    "Choisissez une période d'évaluation pour commencer la saisie"
+  );
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+async function onChangePeriodeEnseignant() {
+  const sel = document.getElementById("selPeriode");
+  PERIODE = sel ? sel.value : (sessionStorage.getItem("sah_eval_periode") || "");
+  if (!PERIODE) return;
+  sessionStorage.setItem("sah_eval_periode", PERIODE);
+  if (CLASSE) sessionStorage.setItem("sah_eval_classe", CLASSE.id);
+  if (ECOLE_ID) sessionStorage.setItem("sah_eval_ecole", ECOLE_ID);
+
+  document.getElementById("zoneSaisie").innerHTML = '<div class="carte empty">⏳ Chargement des élèves...</div>';
+  ELEVES = await listerEleves(CLASSE.id);
+  if (!ELEVES || !ELEVES.length) {
+    document.getElementById("barreProgressionClasse").innerHTML = "";
+    document.getElementById("zoneSaisie").innerHTML = '<div class="carte empty">Aucun élève dans cette classe.</div>';
+    return;
+  }
+
+  const ctrl = document.getElementById("periodeControle");
+  if (ctrl) ctrl.style.display = "none";
+
+  definirEnTete(
+    "Saisie des notes — " + CLASSE.nom + (MATIERE_COLLEGE ? " — " + MATIERE_COLLEGE : ""),
+    PERIODE
+  );
+
+  NOTES_CLASSE_MAP = await listerNotesClassePeriode(CLASSE.id, PERIODE);
+  actualiserBarreContexteSaisie();
+
+  if (estCollege(CLASSE.niveau_base)) {
+    INDEX_ELEVE = 0;
+    await afficherSaisieCollege();
+  } else {
+    INDEX_ELEVE = 0;
+    const matieres = getMatieresNiveau(CLASSE.niveau_base);
+    if (!MATIERE_PRIMAIRE_ACTIVE || !matieres.includes(MATIERE_PRIMAIRE_ACTIVE)) {
+      MATIERE_PRIMAIRE_ACTIVE = matieres[0] || "";
+    }
+    await afficherInterfacePrimaire();
+  }
+}
+
+// ════════════════════════════════════════════════════════════════════════
+//  BARRE DE CONTEXTE DE SAISIE (sans mélange avec la consultation)
+// ════════════════════════════════════════════════════════════════════════
+function actualiserBarreContexteSaisie() {
+  const el = document.getElementById("barreProgressionClasse");
+  if (!el || !CLASSE || !PERIODE || !ELEVES.length) {
+    if (el) el.innerHTML = "";
+    return;
+  }
+  const estDirection = MON_PROFIL && (["secretaire", "directeur", "super_admin"].includes(MON_PROFIL.role) || !MON_PROFIL.classe_id);
+  const peutChangerMatiereCollege = estCollege(CLASSE.niveau_base) && MATIERE_COLLEGE && (estDirection || MATIERES_ENSEIGNANT_COLLEGE.length > 1);
+  const actionModifier = estDirection ? "reafficherSelecteursDirection()" : "reafficherSelecteurEnseignant()";
+  const libelleBouton = estDirection ? "Changer de classe / période" : "Changer de période";
+
+  el.innerHTML = `
+    <div class="barre-contexte-saisie">
+      <div class="barre-contexte-meta">
+        <span>Classe : <b>${escapeHtml(CLASSE.nom)}</b></span>
+        <span>·</span>
+        <span>Période : <b>${escapeHtml(PERIODE)}</b></span>
+        ${estCollege(CLASSE.niveau_base) && MATIERE_COLLEGE ? `<span>·</span><span>Matière : <b>${escapeHtml(MATIERE_COLLEGE)}</b></span>` : ""}
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        ${peutChangerMatiereCollege ? `<button type="button" class="btn btn-sm btn-fantome" onclick="changerMatiereCollege()">Changer de matière</button>` : ""}
+        <button type="button" class="btn btn-sm btn-fantome" onclick="${actionModifier}">${libelleBouton}</button>
+      </div>
+    </div>
+  `;
+}
+
+function changerMatiereCollege() {
+  MATIERE_COLLEGE = null;
+  const sel = document.getElementById("selMatiere");
+  if (sel) sel.value = "";
+  actualiserBarreContexteSaisie();
+  afficherSaisieCollege();
+}
+
+// ════════════════════════════════════════════════════════════════════════
+//  PRIMAIRE : Double mode (Par élève OU Par matière pour toute la classe)
+// ════════════════════════════════════════════════════════════════════════
+async function afficherInterfacePrimaire() {
+  const zone = document.getElementById("zoneSaisie");
+  zone.innerHTML = `
+    <div class="onglets-mode-saisie">
+      <button type="button" class="onglet-mode-btn ${MODE_SAISIE_PRIMAIRE === "eleve" ? "actif" : ""}" onclick="basculerModePrimaire('eleve')">
+        👤 Saisie par élève (toutes les matières)
+      </button>
+      <button type="button" class="onglet-mode-btn ${MODE_SAISIE_PRIMAIRE === "matiere" ? "actif" : ""}" onclick="basculerModePrimaire('matiere')">
+        📚 Saisie par matière (toute la classe)
+      </button>
+    </div>
+    <div id="conteneurModePrimaire"></div>
+  `;
+
+  if (MODE_SAISIE_PRIMAIRE === "matiere") {
+    await afficherSaisiePrimaireParMatiere();
+  } else {
+    await afficherSaisiePrimaireParEleve();
+  }
+}
+
+async function basculerModePrimaire(mode) {
+  MODE_SAISIE_PRIMAIRE = mode;
+  SAISIE_MODIFIEE = false;
+  await afficherInterfacePrimaire();
+}
+
+function compterMatieresSaisiesEleve(eleveId, matieres) {
+  const mapE = NOTES_CLASSE_MAP[eleveId] || {};
+  let nb = 0;
+  matieres.forEach(m => {
+    const val = mapE[m]?.UNIQUE;
+    if (val !== undefined && val !== null && String(val).trim() !== "") nb++;
+  });
+  return nb;
+}
+
+async function afficherSaisiePrimaireParEleve() {
+  const cont = document.getElementById("conteneurModePrimaire");
+  if (!cont) return;
+  const matieres = getMatieresNiveau(CLASSE.niveau_base);
+  if (INDEX_ELEVE >= ELEVES.length) INDEX_ELEVE = 0;
+  const eleve = ELEVES[INDEX_ELEVE];
+  if (!eleve) return;
+
+  const totalMaxPossible = matieres.reduce((s, m) => s + getMaxNoteDefaut(CLASSE.niveau_base, m, ECOLE_ACTUELLE), 0);
+
+  cont.innerHTML = `
+    <div class="carte" id="carteSaisiePrimaire">
+      <div class="eleve-epingle">
+        <div>
+          <small>Élève en cours de saisie</small>
+          <div class="navigation-eleve-epingle">
+            <button type="button" class="fleche-eleve" aria-label="Élève précédent" title="Élève précédent" onclick="naviguerEleve(-1)">‹</button>
+            <select id="selEleve" class="eleve-select-epingle" onchange="onChangeEleveSel()">
+              ${ELEVES.map((e, i) => {
+                const nb = compterMatieresSaisiesEleve(e.id, matieres);
+                const icone = nb === matieres.length && matieres.length > 0 ? "✅" : (nb > 0 ? "🟡" : "⚪");
+                return `<option value="${i}">${icone} ${escapeHtml(e.nom)} (${nb}/${matieres.length})</option>`;
+              }).join("")}
+            </select>
+            <button type="button" class="fleche-eleve" aria-label="Élève suivant" title="Élève suivant" onclick="naviguerEleve(1)">›</button>
+          </div>
+          <div class="position-eleve">
+            <span>Élève ${INDEX_ELEVE + 1} / ${ELEVES.length}</span>
+            <span id="badgeNonEnregistre" class="badge-non-enregistre">● Modifié (non enregistré)</span>
+          </div>
+        </div>
+
+        <div class="eleve-resume">
+          <span>
+            <span class="matieres-progression">Matières saisies</span>
+            <span id="matieresSaisies">0</span> / ${matieres.length}
+          </span>
+          <div class="total-epingle">
+            <div><span id="totalEleve">0</span><small>/ ${totalMaxPossible} pts</small></div>
+          </div>
+        </div>
+      </div>
+
+      <div id="toastConfirmationSaisie" class="toast-confirmation-saisie"></div>
+      <div id="toastAlerteSaisie" class="toast-alerte-saisie"></div>
+
+      <table class="table-notes-primaire">
+        <thead><tr><th>Matière</th><th>Note</th></tr></thead>
+        <tbody id="tbodyNotes">
+          <tr><td colspan="2" class="empty">Chargement...</td></tr>
+        </tbody>
+      </table>
+
+      <div class="panneau-validation-saisie">
+        <div class="validation-info-bloc">
+          <div class="validation-info-titre">💾 Validation des notes de ${escapeHtml(eleve.nom)}</div>
+          <div class="validation-info-sub">Astuce : appuyez sur <b>Entrée</b> pour passer rapidement à la matière suivante.</div>
+        </div>
+        <div class="panneau-validation-boutons">
+          <button type="button" class="btn btn-fantome" id="btnEnregistrerSeulPrimaire" onclick="onEnregistrerPrimaire(false)">
+            💾 Enregistrer
+          </button>
+          <button type="button" class="btn-enregistrer-suivant" id="btnEnregistrerPrimaire" onclick="onEnregistrerPrimaire(true)">
+            <span>💾</span>
+            <span>${INDEX_ELEVE < ELEVES.length - 1 ? "Enregistrer &amp; élève suivant" : "Enregistrer les notes"}</span>
+            ${INDEX_ELEVE < ELEVES.length - 1 ? "<span>➔</span>" : "<span>✓</span>"}
+          </button>
+        </div>
+      </div>
+
+      <div id="msgSaisie" class="msg"></div>
+    </div>`;
+
+  document.getElementById("selEleve").value = INDEX_ELEVE;
+  SAISIE_MODIFIEE = false;
+
+  const notes = NOTES_CLASSE_MAP[eleve.id] || (await listerNotesEleve(eleve.id, PERIODE));
+  NOTES_CLASSE_MAP[eleve.id] = notes;
+
+  document.getElementById("tbodyNotes").innerHTML = matieres.map((m, idx) => {
+    const max = getMaxNoteDefaut(CLASSE.niveau_base, m, ECOLE_ACTUELLE);
+    const val = (notes[m] && notes[m].UNIQUE !== undefined && notes[m].UNIQUE !== null) ? notes[m].UNIQUE : "";
+    return `<tr>
+      <td>${escapeHtml(m)}<span class="max-label">Note sur ${max}</span></td>
+      <td>
+        <input type="text"
+          inputmode="decimal"
+          class="note-input ${classeNote(val, max)}"
+          data-matiere="${escapeHtml(m)}"
+          data-max="${max}"
+          data-idx="${idx}"
+          value="${escapeHtml(val)}"
+          placeholder="0 – ${max}"
+          oninput="marquerModifie(); validerSaisie(this); actualiserEtatNote(this); actualiserTotalEleve(${totalMaxPossible})"
+          onblur="finaliserSaisieNote(this, () => actualiserTotalEleve(${totalMaxPossible}))"
+          onkeydown="gererNavigationClavierPrimaire(event, ${idx}, ${matieres.length}, 'eleve')">
+      </td>
+    </tr>`;
+  }).join("");
+
+  actualiserTotalEleve(totalMaxPossible);
+}
+
+async function afficherSaisiePrimaireParMatiere() {
+  const cont = document.getElementById("conteneurModePrimaire");
+  if (!cont) return;
+  const matieres = getMatieresNiveau(CLASSE.niveau_base);
+  if (!MATIERE_PRIMAIRE_ACTIVE || !matieres.includes(MATIERE_PRIMAIRE_ACTIVE)) {
+    MATIERE_PRIMAIRE_ACTIVE = matieres[0] || "";
+  }
+  const max = getMaxNoteDefaut(CLASSE.niveau_base, MATIERE_PRIMAIRE_ACTIVE, ECOLE_ACTUELLE);
+
+  cont.innerHTML = `
+    <div class="carte">
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:16px;">
+        <div style="flex:1;min-width:250px;">
+          <label for="selMatierePrimaire">📚 Matière à saisir pour toute la classe :</label>
+          <select id="selMatierePrimaire" onchange="onChangeMatierePrimaire()" style="font-weight:700;">
+            ${matieres.map(m => {
+              const mMax = getMaxNoteDefaut(CLASSE.niveau_base, m, ECOLE_ACTUELLE);
+              const nb = ELEVES.filter(e => {
+                const v = NOTES_CLASSE_MAP[e.id]?.[m]?.UNIQUE;
+                return v !== undefined && v !== null && String(v).trim() !== "";
+              }).length;
+              return `<option value="${escapeHtml(m)}" ${m === MATIERE_PRIMAIRE_ACTIVE ? "selected" : ""}>${escapeHtml(m)} (/ ${mMax}) — ${nb}/${ELEVES.length} saisis</option>`;
+            }).join("")}
+          </select>
+        </div>
+        <div style="text-align:right;">
+          <span class="badge badge-bleu" style="font-size:12.5px;padding:6px 12px;">Barème : / ${max}</span>
+        </div>
+      </div>
+
+      <div id="toastConfirmationSaisie" class="toast-confirmation-saisie"></div>
+      <div id="toastAlerteSaisie" class="toast-alerte-saisie"></div>
+
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:55px;">N°</th>
+              <th>Élève</th>
+              <th style="width:80px;text-align:center;">Sexe</th>
+              <th style="width:170px;text-align:center;">Note / ${max}</th>
+            </tr>
+          </thead>
+          <tbody id="tbodyPrimaireMatiere">
+            ${ELEVES.map((e, idx) => {
+              const val = NOTES_CLASSE_MAP[e.id]?.[MATIERE_PRIMAIRE_ACTIVE]?.UNIQUE ?? "";
+              return `<tr data-eleve="${escapeHtml(e.id)}">
+                <td style="color:var(--muted);font-weight:700;">${idx + 1}</td>
+                <td style="font-weight:700;color:var(--navy);">${escapeHtml(e.nom)}</td>
+                <td style="text-align:center;">${escapeHtml(e.sexe || "—")}</td>
+                <td style="text-align:center;">
+                  <input type="text"
+                    inputmode="decimal"
+                    class="note-input ${classeNote(val, max)}"
+                    data-eleve="${escapeHtml(e.id)}"
+                    data-max="${max}"
+                    data-idx="${idx}"
+                    value="${escapeHtml(val)}"
+                    placeholder="0 – ${max}"
+                    oninput="validerSaisie(this); actualiserEtatNote(this)"
+                    onblur="finaliserSaisieNote(this)"
+                    onkeydown="gererNavigationClavierPrimaire(event, ${idx}, ${ELEVES.length}, 'matiere')">
+                </td>
+              </tr>`;
+            }).join("")}
+          </tbody>
+        </table>
+      </div>
+
+      <div class="panneau-validation-saisie">
+        <div class="validation-info-bloc">
+          <div class="validation-info-titre">
+            <span>💾 Enregistrement — ${escapeHtml(MATIERE_PRIMAIRE_ACTIVE)}</span>
+            <span class="badge badge-bleu">${ELEVES.length} élèves</span>
+          </div>
+          <div class="validation-info-sub">Astuce : appuyez sur <b>Entrée</b> ou <b>Flèche bas</b> pour passer à l'élève suivant.</div>
+        </div>
+        <div class="panneau-validation-boutons">
+          <button type="button" class="btn-enregistrer-suivant" id="btnEnregistrerPrimaireMatiere" onclick="onEnregistrerPrimaireMatiere()">
+            <span>💾</span>
+            <span>Enregistrer toute la classe</span>
+            <span>✓</span>
+          </button>
+        </div>
+      </div>
+      <div id="msgSaisie" class="msg"></div>
+    </div>
+  `;
+}
+
+function onChangeMatierePrimaire() {
+  const sel = document.getElementById("selMatierePrimaire");
+  if (sel) MATIERE_PRIMAIRE_ACTIVE = sel.value;
+  afficherSaisiePrimaireParMatiere();
+}
+
+function marquerModifie() {
+  SAISIE_MODIFIEE = true;
+  const badge = document.getElementById("badgeNonEnregistre");
+  if (badge) badge.style.display = "inline-block";
+}
+
+function classeNote(valeur, maximum) {
+  if (valeur === "" || valeur === null || valeur === undefined) return "note-vide";
+  return Number(String(valeur).replace(",", ".")) >= Number(maximum) / 2 ? "note-validee" : "note-faible";
+}
+
+function actualiserEtatNote(input) {
+  input.classList.remove("note-vide", "note-validee", "note-faible");
+  input.classList.add(classeNote(input.value.trim(), input.dataset.max));
+}
+
+function actualiserTotalEleve() {
+  const inputs = [...document.querySelectorAll("#tbodyNotes .note-input")];
+  const total = inputs.reduce((s, input) => {
+    const valeur = parseFloat(input.value.replace(",", "."));
+    return s + (Number.isNaN(valeur) ? 0 : valeur);
+  }, 0);
+  const matieresSaisies = inputs.filter(input => input.value.trim() !== "").length;
+  const totalElement = document.getElementById("totalEleve");
+  const matieresElement = document.getElementById("matieresSaisies");
+  if (totalElement) totalElement.textContent = total.toLocaleString("fr-FR", { maximumFractionDigits: 2 });
+  if (matieresElement) matieresElement.textContent = matieresSaisies;
+}
+
+function onChangeEleveSel() {
+  INDEX_ELEVE = parseInt(document.getElementById("selEleve").value, 10) || 0;
+  afficherSaisiePrimaireParEleve();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function naviguerEleve(d) {
+  INDEX_ELEVE = Math.max(0, Math.min(ELEVES.length - 1, INDEX_ELEVE + d));
+  afficherSaisiePrimaireParEleve();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function gererNavigationClavierPrimaire(event, idx, total, mode) {
+  if (event.key === "Enter" || event.key === "ArrowDown") {
+    event.preventDefault();
+    const selector = mode === "eleve" ? `#tbodyNotes input[data-idx="${idx + 1}"]` : `#tbodyPrimaireMatiere input[data-idx="${idx + 1}"]`;
+    const next = document.querySelector(selector);
+    if (next) {
+      next.focus();
+      next.select();
+    } else if (event.key === "Enter" && mode === "eleve") {
+      onEnregistrerPrimaire(true);
+    }
+  } else if (event.key === "ArrowUp") {
+    event.preventDefault();
+    const selector = mode === "eleve" ? `#tbodyNotes input[data-idx="${idx - 1}"]` : `#tbodyPrimaireMatiere input[data-idx="${idx - 1}"]`;
+    const prev = document.querySelector(selector);
+    if (prev) {
+      prev.focus();
+      prev.select();
+    }
+  }
+}
+
+function afficherAlerteValidation(texte) {
+  const alerte = document.getElementById("toastAlerteSaisie");
+  if (!alerte) {
+    const zone = document.getElementById("zoneSaisie") || document.getElementById("banniereExplorationNotes");
+    if (zone) {
+      const div = document.createElement("div");
+      div.className = "msg msg-error";
+      div.style.display = "block";
+      div.textContent = "⚠️ " + String(texte || "");
+      zone.prepend(div);
+      setTimeout(() => { try { div.remove(); } catch (_) {} }, 4000);
+    }
+    return;
+  }
+  alerte.innerHTML = `<span>⚠️</span><span>${escapeHtml(texte)}</span>`;
+  alerte.style.display = "flex";
+  clearTimeout(window._timerAlerteNote);
+  window._timerAlerteNote = setTimeout(() => {
+    if (alerte) alerte.style.display = "none";
+  }, 3500);
+}
+
+function estNoteValideQuart(valStr) {
+  const v = String(valStr ?? "").trim().replace(",", ".");
+  if (v === "") return true;
+  return /^\d+(\.(25|5|75))?$/.test(v);
+}
+
+function validerSaisie(input) {
+  let v = input.value.replace(",", ".").replace(/[^0-9.]/g, "");
+  const parties = v.split(".");
+  if (parties.length > 2) {
+    v = parties[0] + "." + parties.slice(1).join("");
+  }
+  if (v.startsWith(".")) {
+    v = "0" + v;
+  }
+
+  const max = parseFloat(input.dataset.max);
+  const splitDec = v.split(".");
+  if (splitDec.length === 2) {
+    const intPart = splitDec[0];
+    const decPart = splitDec[1];
+
+    if (!isNaN(max) && parseFloat(intPart || "0") >= max) {
+      afficherAlerteValidation(`Note maximale atteinte (${max}) : aucune décimale possible.`);
+      v = String(max);
+    } else if (decPart.length === 1) {
+      if (!["0", "2", "5", "7"].includes(decPart)) {
+        afficherAlerteValidation("Seuls les entiers ou les décimales ,25, ,5 et ,75 sont autorisés.");
+        v = intPart + ".";
+      }
+    } else if (decPart.length >= 2) {
+      const prefix2 = decPart.slice(0, 2);
+      if (prefix2 === "50") {
+        v = intPart + ".5";
+      } else if (prefix2 === "00") {
+        v = intPart;
+      } else if (prefix2 === "25" || prefix2 === "75") {
+        v = intPart + "." + prefix2;
+      } else if (decPart[0] === "5") {
+        afficherAlerteValidation("Seuls les entiers ou les décimales ,25, ,5 et ,75 sont autorisés.");
+        v = intPart + ".5";
+      } else if (decPart[0] === "2" || decPart[0] === "7") {
+        afficherAlerteValidation("Seuls les entiers ou les décimales ,25, ,5 et ,75 sont autorisés.");
+        v = intPart + "." + decPart[0];
+      } else {
+        afficherAlerteValidation("Seuls les entiers ou les décimales ,25, ,5 et ,75 sont autorisés.");
+        v = intPart;
+      }
+    }
+  }
+
+  input.value = v;
+  const n = parseFloat(v);
+  if (!isNaN(n) && !isNaN(max) && n > max) {
+    afficherAlerteValidation(`Note invalide (${n}) : elle dépasse le maximum autorisé de ${max}.`);
+    input.value = "";
+  }
+}
+
+function finaliserSaisieNote(input, callbackResume = null) {
+  let v = String(input.value || "").trim().replace(",", ".");
+  if (v === "") return;
+  if (v.endsWith(".")) {
+    v = v.slice(0, -1);
+    input.value = v;
+  }
+  if (v.endsWith(".0")) {
+    v = v.slice(0, -2);
+    input.value = v;
+  }
+  if (!estNoteValideQuart(v)) {
+    afficherAlerteValidation("Note invalide : saisissez un entier ou une note terminée par ,25, ,5 ou ,75.");
+    input.value = "";
+  }
+  actualiserEtatNote(input);
+  if (typeof callbackResume === "function") callbackResume();
+}
+
+function verifierNotesValidesAvantEnregistrement(inputs) {
+  for (const inp of inputs) {
+    let v = String(inp.value || "").trim().replace(",", ".");
+    if (v === "") continue;
+    if (v.endsWith(".")) v = v.slice(0, -1);
+    if (v.endsWith(".0")) v = v.slice(0, -2);
+    inp.value = v;
+    const max = parseFloat(inp.dataset.max);
+    const n = parseFloat(v);
+    if (!estNoteValideQuart(v) || (!isNaN(max) && !isNaN(n) && n > max)) {
+      afficherAlerteValidation("Saisie invalide : seules les notes entières ou terminées par ,25, ,5 ou ,75 sont acceptées.");
+      inp.focus();
+      inp.select();
+      return false;
+    }
+  }
+  return true;
+}
+
+async function onEnregistrerPrimaire(allerSuivant = true) {
+  if (!verifierAbonnementAvantEnregistrementNotes()) return;
+  const eleve = ELEVES[INDEX_ELEVE];
+  if (!eleve) return;
+  const nomEleveActuel = eleve.nom;
+  const inputs = [...document.querySelectorAll("#tbodyNotes input")];
+  if (!verifierNotesValidesAvantEnregistrement(inputs)) return;
+  const msg = document.getElementById("msgSaisie");
+  const btn = document.getElementById("btnEnregistrerPrimaire");
+  const btnSeul = document.getElementById("btnEnregistrerSeulPrimaire");
+
+  if (btn) btn.disabled = true;
+  if (btnSeul) btnSeul.disabled = true;
+  if (btn) btn.innerHTML = `<span>⏳</span><span>Enregistrement...</span>`;
+
+  try {
+    const notesExistantes = NOTES_CLASSE_MAP[eleve.id] || {};
+    const records = inputs.map(inp => {
+      const matiere = inp.dataset.matiere;
+      const existait = notesExistantes[matiere]?.UNIQUE !== undefined && notesExistantes[matiere]?.UNIQUE !== null;
+      return {
+        eleve_id: eleve.id,
+        classe_id: CLASSE.id,
+        ecole_id: ECOLE_ID,
+        annee_scolaire: ANNEE_SCOLAIRE_ACTUELLE,
+        periode: PERIODE,
+        matiere,
+        type_note: "UNIQUE",
+        valeur: inp.value,
+        supprimerSiVide: existait
+      };
+    });
+
+    await enregistrerNotesLotDb(records);
+
+    // Mettre à jour le cache mémoire immédiatement
+    if (!NOTES_CLASSE_MAP[eleve.id]) NOTES_CLASSE_MAP[eleve.id] = {};
+    inputs.forEach(inp => {
+      const matiere = inp.dataset.matiere;
+      const valStr = inp.value.trim().replace(",", ".");
+      if (valStr === "") {
+        if (NOTES_CLASSE_MAP[eleve.id][matiere]) delete NOTES_CLASSE_MAP[eleve.id][matiere].UNIQUE;
+      } else {
+        if (!NOTES_CLASSE_MAP[eleve.id][matiere]) NOTES_CLASSE_MAP[eleve.id][matiere] = {};
+        NOTES_CLASSE_MAP[eleve.id][matiere].UNIQUE = parseFloat(valStr);
+      }
+    });
+
+    SAISIE_MODIFIEE = false;
+    actualiserBarreContexteSaisie();
+
+    const estDernier = INDEX_ELEVE >= ELEVES.length - 1;
+
+    if (allerSuivant && !estDernier) {
+      INDEX_ELEVE++;
+      await afficherSaisiePrimaireParEleve();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      const toast = document.getElementById("toastConfirmationSaisie");
+      if (toast) {
+        toast.innerHTML = `
+          <span style="font-size:20px;">✅</span>
+          <div>
+            <div>Notes enregistrées pour <b>${escapeHtml(nomEleveActuel)}</b> !</div>
+            <div style="font-size:12px;color:#15803D;font-weight:600;">Passage à l'élève suivant : <b>${escapeHtml(ELEVES[INDEX_ELEVE].nom)}</b></div>
+          </div>`;
+        toast.style.display = "flex";
+        setTimeout(() => { if (toast) toast.style.display = "none"; }, 3000);
+      }
+    } else {
+      await afficherSaisiePrimaireParEleve();
+      const toast = document.getElementById("toastConfirmationSaisie");
+      if (toast) {
+        toast.innerHTML = `
+          <span style="font-size:20px;">✅</span>
+          <div>
+            <div>Notes enregistrées avec succès pour <b>${escapeHtml(nomEleveActuel)}</b> !</div>
+            ${estDernier && allerSuivant ? '<div style="font-size:12px;color:#15803D;font-weight:600;">🏁 Dernier élève de la classe atteint.</div>' : ""}
+          </div>`;
+        toast.style.display = "flex";
+        setTimeout(() => { if (toast) toast.style.display = "none"; }, 3500);
+      }
+    }
+  } catch (e) {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = `<span>💾</span><span>${INDEX_ELEVE < ELEVES.length - 1 ? "Enregistrer &amp; élève suivant" : "Enregistrer les notes"}</span>`;
+    }
+    if (btnSeul) btnSeul.disabled = false;
+    if (msg) {
+      msg.className = "msg msg-error";
+      msg.textContent = "❌ Erreur lors de l'enregistrement : " + (e.message || e);
+      msg.style.display = "block";
+    }
+  }
+}
+
+async function onEnregistrerPrimaireMatiere() {
+  if (!verifierAbonnementAvantEnregistrementNotes()) return;
+  const btn = document.getElementById("btnEnregistrerPrimaireMatiere");
+  const msg = document.getElementById("msgSaisie");
+  const inputs = [...document.querySelectorAll("#tbodyPrimaireMatiere .note-input")];
+  if (!verifierNotesValidesAvantEnregistrement(inputs)) return;
+
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = `<span>⏳</span><span>Enregistrement en cours (${inputs.length} élèves)...</span>`;
+  }
+
+  try {
+    const records = inputs.map(inp => {
+      const eleveId = inp.dataset.eleve;
+      const existait = NOTES_CLASSE_MAP[eleveId]?.[MATIERE_PRIMAIRE_ACTIVE]?.UNIQUE !== undefined &&
+                       NOTES_CLASSE_MAP[eleveId]?.[MATIERE_PRIMAIRE_ACTIVE]?.UNIQUE !== null;
+      return {
+        eleve_id: eleveId,
+        classe_id: CLASSE.id,
+        ecole_id: ECOLE_ID,
+        annee_scolaire: ANNEE_SCOLAIRE_ACTUELLE,
+        periode: PERIODE,
+        matiere: MATIERE_PRIMAIRE_ACTIVE,
+        type_note: "UNIQUE",
+        valeur: inp.value,
+        supprimerSiVide: existait
+      };
+    });
+
+    await enregistrerNotesLotDb(records);
+
+    inputs.forEach(inp => {
+      const eleveId = inp.dataset.eleve;
+      const valStr = inp.value.trim().replace(",", ".");
+      if (!NOTES_CLASSE_MAP[eleveId]) NOTES_CLASSE_MAP[eleveId] = {};
+      if (valStr === "") {
+        if (NOTES_CLASSE_MAP[eleveId][MATIERE_PRIMAIRE_ACTIVE]) {
+          delete NOTES_CLASSE_MAP[eleveId][MATIERE_PRIMAIRE_ACTIVE].UNIQUE;
+        }
+      } else {
+        if (!NOTES_CLASSE_MAP[eleveId][MATIERE_PRIMAIRE_ACTIVE]) NOTES_CLASSE_MAP[eleveId][MATIERE_PRIMAIRE_ACTIVE] = {};
+        NOTES_CLASSE_MAP[eleveId][MATIERE_PRIMAIRE_ACTIVE].UNIQUE = parseFloat(valStr);
+      }
+    });
+
+    actualiserBarreContexteSaisie();
+    await afficherSaisiePrimaireParMatiere();
+
+    const toast = document.getElementById("toastConfirmationSaisie");
+    if (toast) {
+      toast.innerHTML = `
+        <span style="font-size:20px;">✅</span>
+        <div>Notes enregistrées avec succès pour <b>${escapeHtml(MATIERE_PRIMAIRE_ACTIVE)}</b> (${inputs.length} élèves traités).</div>`;
+      toast.style.display = "flex";
+      setTimeout(() => { if (toast) toast.style.display = "none"; }, 3500);
+    }
+  } catch (e) {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = `<span>💾</span><span>Enregistrer toute la classe</span><span>✓</span>`;
+    }
+    if (msg) {
+      msg.className = "msg msg-error";
+      msg.textContent = "❌ Erreur lors de l'enregistrement : " + (e.message || e);
+      msg.style.display = "block";
+    }
+  }
+}
+
+// ════════════════════════════════════════════════════════════════════════
+//  COLLÈGE : Une matière — Saisie élève par élève
+// ════════════════════════════════════════════════════════════════════════
+function choisirMatiereCollegeRapide(matiere) {
+  const estDirection = MON_PROFIL && ["secretaire", "directeur", "super_admin"].includes(MON_PROFIL.role);
+  if (!estDirection && MATIERES_ENSEIGNANT_COLLEGE.length > 0 && !MATIERES_ENSEIGNANT_COLLEGE.includes(matiere)) {
+    afficherAlerteValidation("Accès restreint aux matières qui vous sont attribuées.");
+    return;
+  }
+  MATIERE_COLLEGE = matiere;
+  INDEX_ELEVE = 0;
+  SAISIE_MODIFIEE = false;
+  const sel = document.getElementById("selMatiere");
+  if (sel) sel.value = matiere;
+  actualiserBarreContexteSaisie();
+  afficherSaisieCollege();
+}
+
+function compterNotesCollegeEleve(eleveId, matiere) {
+  const n = NOTES_CLASSE_MAP[eleveId]?.[matiere] || {};
+  return ["INTERROGATION", "DEVOIR", "COMPOSITION"].filter(t =>
+    n[t] !== undefined && n[t] !== null && String(n[t]).trim() !== ""
+  ).length;
+}
+
+async function afficherSaisieCollege() {
+  const zone = document.getElementById("zoneSaisie");
+  if (!MATIERE_COLLEGE) {
+    const estProfClasseFixe = MON_PROFIL && MON_PROFIL.role === "enseignant" && MON_PROFIL.classe_id;
+    const matieresDisponibles = estProfClasseFixe ? MATIERES_ENSEIGNANT_COLLEGE : MATIERES_COLLEGE;
+    if (estProfClasseFixe && matieresDisponibles.length === 0) {
+      zone.innerHTML = '<div class="carte empty">⚠️ Aucune matière associée à votre compte pour cette classe de collège. Contactez votre directeur.</div>';
+      return;
+    }
+    zone.innerHTML = `
+      <div class="carte">
+        <h3 style="margin-top:0;color:var(--navy);">📖 Choisissez une matière à saisir pour ${escapeHtml(CLASSE.nom)}</h3>
+        <div class="grille-matieres-rapide">
+          ${matieresDisponibles.map(m => {
+            const nbSaisis = ELEVES.filter(e => {
+              const nm = NOTES_CLASSE_MAP[e.id]?.[m];
+              return nm && Object.values(nm).some(v => v !== null && v !== undefined && String(v).trim() !== "");
+            }).length;
+            return `<button type="button" class="btn-matiere-college" onclick="choisirMatiereCollegeRapide('${escapeJsStr(m)}')">
+              <div>${escapeHtml(m)}</div>
+              <small style="color:var(--muted);font-weight:600;">${nbSaisis} / ${ELEVES.length} élèves saisis</small>
+            </button>`;
+          }).join("")}
+        </div>
+      </div>`;
+    return;
+  }
+
+  await afficherSaisieCollegeParEleve();
+}
+
+async function afficherSaisieCollegeParEleve() {
+  const cont = document.getElementById("zoneSaisie");
+  if (!cont) return;
+  if (INDEX_ELEVE >= ELEVES.length) INDEX_ELEVE = 0;
+  const eleve = ELEVES[INDEX_ELEVE];
+  if (!eleve) return;
+
+  const notesEleve = NOTES_CLASSE_MAP[eleve.id]?.[MATIERE_COLLEGE] || {};
+  const typesEval = [
+    { key: "INTERROGATION", label: "Interrogation", sub: "Note sur 20" },
+    { key: "DEVOIR", label: "Devoir", sub: "Note sur 20" },
+    { key: "COMPOSITION", label: "Composition", sub: "Note sur 20" }
+  ];
+
+  cont.innerHTML = `
+    <div class="carte" id="carteSaisieCollegeEleve">
+      <div class="eleve-epingle">
+        <div>
+          <small>Élève en cours de saisie · <b>${escapeHtml(MATIERE_COLLEGE)}</b></small>
+          <div class="navigation-eleve-epingle">
+            <button type="button" class="fleche-eleve" aria-label="Élève précédent" title="Élève précédent" onclick="naviguerEleveCollege(-1)">‹</button>
+            <select id="selEleveCollege" class="eleve-select-epingle" onchange="onChangeEleveCollegeSel()">
+              ${ELEVES.map((e, i) => {
+                const nb = compterNotesCollegeEleve(e.id, MATIERE_COLLEGE);
+                const icone = nb === 3 ? "✅" : (nb > 0 ? "🟡" : "⚪");
+                return `<option value="${i}">${icone} ${escapeHtml(e.nom)} (${nb}/3)</option>`;
+              }).join("")}
+            </select>
+            <button type="button" class="fleche-eleve" aria-label="Élève suivant" title="Élève suivant" onclick="naviguerEleveCollege(1)">›</button>
+          </div>
+          <div class="position-eleve">
+            <span>Élève ${INDEX_ELEVE + 1} / ${ELEVES.length}</span>
+            <span id="badgeNonEnregistre" class="badge-non-enregistre">● Modifié (non enregistré)</span>
+          </div>
+        </div>
+
+        <div class="eleve-resume">
+          <span>
+            <span class="matieres-progression">Notes saisies</span>
+            <span id="notesCollegeSaisies">0</span> / 3
+          </span>
+          <div class="total-epingle">
+            <div><span id="totalEleve">—</span><small>/ 20 moy.</small></div>
+          </div>
+        </div>
+      </div>
+
+      <div id="toastConfirmationSaisie" class="toast-confirmation-saisie"></div>
+      <div id="toastAlerteSaisie" class="toast-alerte-saisie"></div>
+
+      <table class="table-notes-primaire">
+        <thead><tr><th>Évaluation (${escapeHtml(MATIERE_COLLEGE)})</th><th>Note / 20</th></tr></thead>
+        <tbody id="tbodyNotesCollegeEleve">
+          ${typesEval.map((t, idx) => {
+            const val = (notesEleve[t.key] !== undefined && notesEleve[t.key] !== null) ? notesEleve[t.key] : "";
+            return `<tr>
+              <td>${escapeHtml(t.label)}<span class="max-label">${escapeHtml(t.sub)}</span></td>
+              <td>
+                <input type="text"
+                  inputmode="decimal"
+                  class="note-input ${classeNote(val, 20)}"
+                  data-type="${escapeHtml(t.key)}"
+                  data-max="20"
+                  data-idx="${idx}"
+                  value="${escapeHtml(val)}"
+                  placeholder="0 – 20"
+                  oninput="marquerModifie(); validerSaisie(this); actualiserEtatNote(this); actualiserResumeCollegeEleve()"
+                  onblur="finaliserSaisieNote(this, actualiserResumeCollegeEleve)"
+                  onkeydown="gererNavigationClavierCollegeEleve(event, ${idx}, ${typesEval.length})">
+              </td>
+            </tr>`;
+          }).join("")}
+        </tbody>
+      </table>
+
+      <div class="panneau-validation-saisie">
+        <div class="validation-info-bloc">
+          <div class="validation-info-titre">💾 Validation — ${escapeHtml(eleve.nom)} (${escapeHtml(MATIERE_COLLEGE)})</div>
+          <div class="validation-info-sub">Astuce : appuyez sur <b>Entrée</b> pour passer à la note suivante puis à l'élève suivant.</div>
+        </div>
+        <div class="panneau-validation-boutons">
+          <button type="button" class="btn btn-fantome" id="btnEnregistrerSeulCollegeEleve" onclick="onEnregistrerCollegeEleve(false)">
+            💾 Enregistrer
+          </button>
+          <button type="button" class="btn-enregistrer-suivant" id="btnEnregistrerCollegeEleve" onclick="onEnregistrerCollegeEleve(true)">
+            <span>💾</span>
+            <span>${INDEX_ELEVE < ELEVES.length - 1 ? "Enregistrer &amp; élève suivant" : "Enregistrer les notes"}</span>
+            ${INDEX_ELEVE < ELEVES.length - 1 ? "<span>➔</span>" : "<span>✓</span>"}
+          </button>
+        </div>
+      </div>
+
+      <div id="msgSaisie" class="msg"></div>
+    </div>
+  `;
+
+  const sel = document.getElementById("selEleveCollege");
+  if (sel) sel.value = INDEX_ELEVE;
+  SAISIE_MODIFIEE = false;
+  actualiserResumeCollegeEleve();
+}
+
+function actualiserResumeCollegeEleve() {
+  const inputs = [...document.querySelectorAll("#tbodyNotesCollegeEleve .note-input")];
+  const vals = inputs.map(i => parseFloat(i.value.replace(",", "."))).filter(v => !Number.isNaN(v));
+  const nb = vals.length;
+  const elNb = document.getElementById("notesCollegeSaisies");
+  const elMoy = document.getElementById("totalEleve");
+  if (elNb) elNb.textContent = nb;
+  if (elMoy) {
+    if (nb > 0) {
+      const moy = vals.reduce((a, b) => a + b, 0) / nb;
+      elMoy.textContent = moy.toLocaleString("fr-FR", { maximumFractionDigits: 2 });
+    } else {
+      elMoy.textContent = "—";
+    }
+  }
+}
+
+function onChangeEleveCollegeSel() {
+  const sel = document.getElementById("selEleveCollege");
+  INDEX_ELEVE = sel ? (parseInt(sel.value, 10) || 0) : 0;
+  afficherSaisieCollegeParEleve();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function naviguerEleveCollege(d) {
+  INDEX_ELEVE = Math.max(0, Math.min(ELEVES.length - 1, INDEX_ELEVE + d));
+  afficherSaisieCollegeParEleve();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function gererNavigationClavierCollegeEleve(event, idx, total) {
+  if (event.key === "Enter" || event.key === "ArrowDown") {
+    event.preventDefault();
+    const next = document.querySelector(`#tbodyNotesCollegeEleve input[data-idx="${idx + 1}"]`);
+    if (next) {
+      next.focus();
+      next.select();
+    } else if (event.key === "Enter") {
+      onEnregistrerCollegeEleve(true);
+    }
+  } else if (event.key === "ArrowUp") {
+    event.preventDefault();
+    const prev = document.querySelector(`#tbodyNotesCollegeEleve input[data-idx="${idx - 1}"]`);
+    if (prev) {
+      prev.focus();
+      prev.select();
+    }
+  }
+}
+
+async function onEnregistrerCollegeEleve(allerSuivant = true) {
+  if (!verifierAbonnementAvantEnregistrementNotes()) return;
+  const eleve = ELEVES[INDEX_ELEVE];
+  if (!eleve || !MATIERE_COLLEGE) return;
+  const nomEleveActuel = eleve.nom;
+  const inputs = [...document.querySelectorAll("#tbodyNotesCollegeEleve input")];
+  if (!verifierNotesValidesAvantEnregistrement(inputs)) return;
+  const msg = document.getElementById("msgSaisie");
+  const btn = document.getElementById("btnEnregistrerCollegeEleve");
+  const btnSeul = document.getElementById("btnEnregistrerSeulCollegeEleve");
+
+  if (btn) btn.disabled = true;
+  if (btnSeul) btnSeul.disabled = true;
+  if (btn) btn.innerHTML = `<span>⏳</span><span>Enregistrement...</span>`;
+
+  try {
+    const existantsMat = NOTES_CLASSE_MAP[eleve.id]?.[MATIERE_COLLEGE] || {};
+    const records = inputs.map(inp => {
+      const typeNote = inp.dataset.type;
+      const existait = existantsMat[typeNote] !== undefined && existantsMat[typeNote] !== null;
+      return {
+        eleve_id: eleve.id,
+        classe_id: CLASSE.id,
+        ecole_id: ECOLE_ID,
+        annee_scolaire: ANNEE_SCOLAIRE_ACTUELLE,
+        periode: PERIODE,
+        matiere: MATIERE_COLLEGE,
+        type_note: typeNote,
+        valeur: inp.value,
+        supprimerSiVide: existait
+      };
+    });
+
+    await enregistrerNotesLotDb(records);
+
+    if (!NOTES_CLASSE_MAP[eleve.id]) NOTES_CLASSE_MAP[eleve.id] = {};
+    if (!NOTES_CLASSE_MAP[eleve.id][MATIERE_COLLEGE]) NOTES_CLASSE_MAP[eleve.id][MATIERE_COLLEGE] = {};
+    inputs.forEach(inp => {
+      const typeNote = inp.dataset.type;
+      const valStr = inp.value.trim().replace(",", ".");
+      if (valStr === "") delete NOTES_CLASSE_MAP[eleve.id][MATIERE_COLLEGE][typeNote];
+      else NOTES_CLASSE_MAP[eleve.id][MATIERE_COLLEGE][typeNote] = parseFloat(valStr);
+    });
+
+    SAISIE_MODIFIEE = false;
+    actualiserBarreContexteSaisie();
+
+    const estDernier = INDEX_ELEVE >= ELEVES.length - 1;
+    if (allerSuivant && !estDernier) {
+      INDEX_ELEVE++;
+      await afficherSaisieCollegeParEleve();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      const toast = document.getElementById("toastConfirmationSaisie");
+      if (toast) {
+        toast.innerHTML = `
+          <span style="font-size:20px;">✅</span>
+          <div>
+            <div>Notes enregistrées pour <b>${escapeHtml(nomEleveActuel)}</b> (${escapeHtml(MATIERE_COLLEGE)}) !</div>
+            <div style="font-size:12px;color:#15803D;font-weight:600;">Passage à l'élève suivant : <b>${escapeHtml(ELEVES[INDEX_ELEVE].nom)}</b></div>
+          </div>`;
+        toast.style.display = "flex";
+        setTimeout(() => { if (toast) toast.style.display = "none"; }, 3000);
+      }
+    } else {
+      await afficherSaisieCollegeParEleve();
+      const toast = document.getElementById("toastConfirmationSaisie");
+      if (toast) {
+        toast.innerHTML = `
+          <span style="font-size:20px;">✅</span>
+          <div>
+            <div>Notes enregistrées avec succès pour <b>${escapeHtml(nomEleveActuel)}</b> (${escapeHtml(MATIERE_COLLEGE)}) !</div>
+            ${estDernier && allerSuivant ? '<div style="font-size:12px;color:#15803D;font-weight:600;">🏁 Dernier élève de la classe atteint.</div>' : ""}
+          </div>`;
+        toast.style.display = "flex";
+        setTimeout(() => { if (toast) toast.style.display = "none"; }, 3500);
+      }
+    }
+  } catch (e) {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = `<span>💾</span><span>${INDEX_ELEVE < ELEVES.length - 1 ? "Enregistrer &amp; élève suivant" : "Enregistrer les notes"}</span>`;
+    }
+    if (btnSeul) btnSeul.disabled = false;
+    if (msg) {
+      msg.className = "msg msg-error";
+      msg.textContent = "❌ Erreur lors de l'enregistrement : " + (e.message || e);
+      msg.style.display = "block";
+    }
+  }
+}
+
+init();
+</script>
+</body>
+</html>

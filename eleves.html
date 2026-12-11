@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>SAH — Élèves</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<link rel="stylesheet" href="css/style.css?v=2.2">
+<style>
+  .grille-stats {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+  }
+  .stat {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    width: 88px;
+    height: 68px;
+    min-width: 84px;
+    border-radius: 10px;
+    padding: 6px 10px;
+    text-align: center;
+    color: #ffffff;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.08);
+    user-select: none;
+    flex-shrink: 0;
+  }
+  .stat b {
+    font-size: 20px;
+    font-weight: 800;
+    line-height: 1.1;
+    color: #ffffff;
+  }
+  .stat span {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+    opacity: 0.95;
+    color: #ffffff;
+    margin-top: 3px;
+    white-space: nowrap;
+  }
+  .stat-filles { background: #C24A76; }
+  .stat-garcons { background: #2C5FA8; }
+  .stat-total { background: #10B981; }
+
+  .eleve-item { display:flex; justify-content:space-between; align-items:center; padding:10px 12px;
+                border:1px solid var(--border); border-radius:8px; margin-top:8px; }
+  .badge-F { background:#C24A76; } .badge-M { background:#2C5FA8; }
+  .actions-eleve { display:flex; gap:6px; margin-left:12px; }
+  .modal-eleve { position:fixed; inset:0; z-index:300; display:flex; align-items:center; justify-content:center; padding:20px; background:rgba(13,23,48,.72); }
+  .modal-eleve .carte { width:100%; max-width:720px; max-height:90vh; overflow:auto; }
+  .form-modification { display:grid; grid-template-columns:repeat(2,1fr); gap:0 14px; }
+  .form-modification .plein { grid-column:1/-1; }
+  .form-modification button { margin-right:8px; }
+  .form-modification .actions-modal { grid-column:1/-1; text-align:center; }
+  @media(max-width:650px){.form-modification{grid-template-columns:1fr}.eleve-item{align-items:flex-start}.actions-eleve{flex-direction:column}}
+</style>
+</head>
+<body>
+<script src="js/supabaseClient.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/constantes.js"></script>
+<script src="js/db.js"></script>
+<script src="js/abonnements.js"></script>
+<script src="js/layout.js"></script>
+<script src="js/pdfExport.js"></script>
+<script>
+let MON_PROFIL = null, CLASSE_ACTUELLE = null, ECOLE_ACTUELLE_DATA = null, CLASSE_ACTUELLE_DATA = null;
+let ELEVES_ACTUELS = [];
+
+async function init() {
+  const session = await getSessionActuelle();
+  if (!session) { window.location.href = "index.html"; return; }
+  MON_PROFIL = await getMonProfil();
+  montageLayout(MON_PROFIL, "eleves");
+
+  if (!MON_PROFIL || !["super_admin", "directeur", "secretaire", "enseignant"].includes(MON_PROFIL.role)) {
+    definirEnTete("Élèves");
+    document.getElementById("contenuPage").innerHTML = '<div class="carte">⛔ Accès non autorisé ou compte en attente de validation.</div>';
+    return;
+  }
+
+  if (MON_PROFIL.ecole_id) {
+    const { data: ec } = await supabaseClient.from("ecoles").select("*").eq("id", MON_PROFIL.ecole_id).single();
+    ECOLE_ACTUELLE_DATA = ec;
+  }
+
+  if (MON_PROFIL.role === "enseignant") {
+    if (!MON_PROFIL.classe_id) {
+      definirEnTete("Élèves");
+      document.getElementById("contenuPage").innerHTML = '<div class="carte">⚠️ Aucune classe associée à votre compte.</div>';
+      return;
+    }
+    CLASSE_ACTUELLE = MON_PROFIL.classe_id;
+    definirEnTete("Élèves — " + (MON_PROFIL.classes?.nom || ""), "Consultez les informations des élèves de votre classe");
+    await rendrePage();
+  } else {
+    definirEnTete("Listes des Classes & Élèves", "Consultez les effectifs de chaque classe et téléchargez les listes officielles en PDF");
+    await afficherSelecteurClasse();
+  }
+}
+
+async function afficherSelecteurClasse() {
+  const cible = document.getElementById("contenuPage");
+  const isSuperAdmin = MON_PROFIL.role === "super_admin";
+  const ecolesDispos = isSuperAdmin ? await listerEcoles() : [];
+  const ecoles = ecolesDispos.length > 0 ? ecolesDispos : (MON_PROFIL.ecole_id ? [normaliserEcole(MON_PROFIL.ecoles || { id: MON_PROFIL.ecole_id }, MON_PROFIL.ecole_id)] : []);
+  const ecoleDefautId = MON_PROFIL.ecole_id || (ecoles[0]?.id || "");
+  const nomEcoleDefaut = (typeof extraireNomEcole === 'function' ? extraireNomEcole(ECOLE_ACTUELLE_DATA || MON_PROFIL.ecoles, 'CS LA MISSION DE DIEU') : (ECOLE_ACTUELLE_DATA?.nom || MON_PROFIL.ecoles?.nom || 'CS LA MISSION DE DIEU'));
+
+  if (!ecoleDefautId && ecoles.length === 0) {
+    cible.innerHTML = `
+      <div class="carte" style="text-align:center;padding:30px;">
+        <h3>🏫 Aucun établissement scolaire configuré</h3>
+        <p style="color:var(--muted);font-size:14px;margin-bottom:16px;">Veuillez configurer votre école pour commencer à gérer vos classes et élèves.</p>
+        <a href="admin.html#sectionCreerEcole" class="btn btn-or">➕ Configurer mon école</a>
+      </div>
+    `;
+    return;
+  }
+
+  cible.innerHTML = `
+    <div class="carte" style="padding:16px 20px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px;">
+        
+        <!-- Affichage Établissement (Fixe pour le personnel, sélecteur uniquement si super admin multi-écoles) -->
+        <div style="display:flex;align-items:center;gap:12px;">
+          <span style="font-size:26px;">🏫</span>
+          <div>
+            <div style="font-size:11px;color:var(--muted);font-weight:700;text-transform:uppercase;">Établissement Scolaire</div>
+            ${isSuperAdmin && ecoles.length > 1 ? `
+              <select id="selEcole" onchange="onChangeEcoleSel()" style="font-weight:700;font-size:13.5px;padding:6px 10px;border-radius:8px;border:1px solid #CBD5E1;margin-top:2px;">
+                ${ecoles.map(e => `<option value="${escapeHtml(e.id)}" ${e.id === ecoleDefautId ? 'selected' : ''}>${escapeHtml(typeof extraireNomEcole === 'function' ? extraireNomEcole(e, 'CS LA MISSION DE DIEU') : (e.nom || 'CS LA MISSION DE DIEU'))} (${escapeHtml(e.lieu || 'Lomé')})</option>`).join("")}
+              </select>
+            ` : `
+              <div style="font-size:15px;font-weight:900;color:var(--navy);margin-top:2px;">${escapeHtml(nomEcoleDefaut)}</div>
+              <input type="hidden" id="selEcole" value="${escapeHtml(ecoleDefautId)}">
+            `}
+          </div>
+        </div>
+
+        <!-- Sélection directe de la Classe -->
+        <div style="flex:1;max-width:380px;min-width:240px;">
+          <label style="font-weight:700;font-size:12px;color:var(--navy);display:block;margin-bottom:4px;">
+            <i class="fas fa-school" style="color:#2563EB;"></i> Sélectionner la Classe * :
+          </label>
+          <select id="selClasse" onchange="onChangeClasseSel()" style="font-weight:700;font-size:13.5px;padding:9px 12px;border:1.5px solid #3B82F6;border-radius:8px;width:100%;background:#F8FAFC;">
+            <option value="">-- Choisir une classe pour afficher la liste --</option>
+          </select>
+        </div>
+
+      </div>
+    </div>
+    <div id="zoneQuotaEleves"></div>
+    <div id="msgElevesPage" class="msg" style="display:none;margin-bottom:12px;"></div>
+    <div id="zoneEleves"></div>
+  `;
+
+  await onChangeEcoleSel();
+}
+
+function afficherMsgEleves(texte, type = "error") {
+  let zone = document.getElementById("msgElevesPage");
+  if (!zone) {
+    zone = document.createElement("div");
+    zone.id = "msgElevesPage";
+    const cible = document.getElementById("zoneEleves") || document.getElementById("contenuPage");
+    if (cible && cible.parentElement) cible.parentElement.insertBefore(zone, cible);
+  }
+  zone.className = `msg ${type === "success" ? "msg-success" : "msg-error"}`;
+  zone.textContent = texte;
+  zone.style.display = "block";
+}
+
+async function onChangeEcoleSel() {
+  const isSuperAdmin = MON_PROFIL?.role === "super_admin";
+  const ecoleId = isSuperAdmin ? document.getElementById("selEcole").value : MON_PROFIL.ecole_id;
+  if (!isSuperAdmin && document.getElementById("selEcole")) {
+    document.getElementById("selEcole").value = MON_PROFIL.ecole_id || "";
+  }
+  const selClasse = document.getElementById("selClasse");
+  selClasse.innerHTML = '<option value="">-- Choisir --</option>';
+  if (!ecoleId) { selClasse.disabled = true; return; }
+  const { data: ec } = await supabaseClient.from("ecoles").select("*").eq("id", ecoleId).single();
+  ECOLE_ACTUELLE_DATA = ec;
+  const classes = await listerClasses(ecoleId);
+  classes.forEach(c => { selClasse.innerHTML += `<option value="${escapeHtml(c.id)}">${escapeHtml(c.nom)}</option>`; });
+  selClasse.disabled = false;
+}
+
+function onChangeClasseSel() {
+  CLASSE_ACTUELLE = document.getElementById("selClasse").value;
+  if (CLASSE_ACTUELLE) rendrePage("zoneEleves");
+}
+
+async function rendrePage(cibleId) {
+  const cible = document.getElementById(cibleId || "contenuPage");
+  if (!CLASSE_ACTUELLE) {
+    cible.innerHTML = '<div class="vide">Veuillez sélectionner une classe.</div>';
+    return;
+  }
+  if (MON_PROFIL.role === "enseignant" && CLASSE_ACTUELLE !== MON_PROFIL.classe_id) {
+    cible.innerHTML = '<div class="carte">⛔ Vous ne pouvez consulter que votre classe assignée.</div>';
+    return;
+  }
+  cible.innerHTML = '<div class="vide">Chargement des élèves...</div>';
+
+  const isSuperAdmin = MON_PROFIL.role === "super_admin";
+  const ecoleId = isSuperAdmin ? (ECOLE_ACTUELLE_DATA?.id || MON_PROFIL.ecole_id) : MON_PROFIL.ecole_id;
+  
+  // Hydratation de la classe actuelle (avec enseignant titulaire)
+  const classesEcole = await listerClasses(ecoleId);
+  const classeTrouvee = classesEcole.find(c => c.id === CLASSE_ACTUELLE);
+  if (!classeTrouvee && !isSuperAdmin) {
+    cible.innerHTML = '<div class="carte">⛔ Classe introuvable dans votre établissement.</div>';
+    return;
+  }
+  CLASSE_ACTUELLE_DATA = classeTrouvee || { id: CLASSE_ACTUELLE, nom: "Classe" };
+  
+  if (MON_PROFIL.role === "enseignant") {
+    CLASSE_ACTUELLE_DATA.enseignant_nom = MON_PROFIL.nom_complet;
+    CLASSE_ACTUELLE_DATA.enseignant_titre = MON_PROFIL.titre || "M.";
+  }
+
+  // Hydratation du logo de l'école
+  if (ECOLE_ACTUELLE_DATA && typeof enrichirEcoleAvecLogo === "function") {
+    enrichirEcoleAvecLogo(ECOLE_ACTUELLE_DATA, ecoleId);
+  }
+  CLASSE_ACTUELLE_DATA.ecoles = ECOLE_ACTUELLE_DATA;
+
+  const eleves = await listerEleves(CLASSE_ACTUELLE);
+  ELEVES_ACTUELS = eleves;
+  const filles = eleves.filter(e => e.sexe === "F").length;
+  const garcons = eleves.filter(e => e.sexe === "M").length;
+
+  const totalEcole = await compterElevesEcole(ecoleId);
+  const verifQuota = ECOLE_ACTUELLE_DATA ? verifierQuotaEleves(ECOLE_ACTUELLE_DATA, totalEcole) : { autorise: true, illimite: true };
+
+  let banniereQuota = "";
+  if (MON_PROFIL.role !== "super_admin" && !verifQuota.illimite) {
+    if (verifQuota.motif === "ecole_en_pause") {
+      banniereQuota = `
+        <div class="banniere-quota-gratuit" style="background:#FFFBEB;border-color:#F59E0B;">
+          <div>
+            <h4 style="color:#92400E;">⏸️ Établissement mis en pause</h4>
+            <p style="color:#78350F;">Votre établissement est temporairement mis en pause par l'administrateur. L'inscription d'élèves et les exports PDF sont suspendus.</p>
+          </div>
+        </div>
+      `;
+    } else if (verifQuota.motif === "abonnement_expire") {
+      banniereQuota = `
+        <div class="banniere-quota-gratuit" style="background:linear-gradient(135deg,#FEF2F2,#FFF1F2);border-color:#EF4444;">
+          <div>
+            <h4 style="color:#991B1B;">⛔ Abonnement expiré — Fonctionnalités bloquées</h4>
+            <p style="color:#7F1D1D;">Votre abonnement de 9 mois est expiré. Souscrivez un nouvel abonnement pour inscrire des élèves et exporter les listes PDF.</p>
+          </div>
+          <button type="button" class="btn btn-red btn-sm" onclick="ouvrirModalPaiementExpress({motif:'abonnement_expire', ecole: ECOLE_ACTUELLE_DATA, besoinBulletins: false, onSucces: () => location.reload()})">
+            🔄 Refaire un abonnement
+          </button>
+        </div>
+      `;
+    } else {
+      banniereQuota = `
+        <div class="banniere-quota-gratuit" style="background:linear-gradient(135deg,#ECFDF5,#FFFBEB);border-color:#10B981;">
+          <div>
+            <h4>🎁 Mode Inscription Gratuite — Exploration libre</h4>
+            <p>Vous pouvez consulter les classes librement. Activez un abonnement (valable 9 mois) pour inscrire des élèves et exporter les listes PDF.</p>
+          </div>
+          <button type="button" class="btn btn-or btn-sm" onclick="ouvrirModalPaiementExpress({motif:'abonnement_requis_activite', ecole: ECOLE_ACTUELLE_DATA, besoinBulletins: false, onSucces: () => location.reload()})">
+            ⚡ Activer un abonnement
+          </button>
+        </div>
+      `;
+    }
+  }
+
+  const enseignantNomAffiche = CLASSE_ACTUELLE_DATA.enseignant_nom 
+    ? `${CLASSE_ACTUELLE_DATA.enseignant_titre || "M."} ${CLASSE_ACTUELLE_DATA.enseignant_nom}` 
+    : "Non assigné";
+
+  let html = `
+    ${banniereQuota}
+    <div class="carte">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:14px;padding-bottom:14px;border-bottom:1px solid var(--border,#E2E8F0);margin-bottom:14px;">
+        <div class="grille-stats" style="margin-bottom:0;">
+          <div class="stat stat-filles"><b>${filles}</b><span>Filles</span></div>
+          <div class="stat stat-garcons"><b>${garcons}</b><span>Garçons</span></div>
+          <div class="stat stat-total"><b>${eleves.length}</b><span>Total Classe</span></div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <button type="button" class="btn btn-or" onclick="lancerTelechargerListeClasse()" style="display:inline-flex;align-items:center;gap:6px;font-weight:800;padding:9px 18px;box-shadow:0 2px 8px rgba(201,148,54,0.3);">
+            📥 Télécharger la liste de la classe (PDF)
+          </button>
+        </div>
+      </div>
+
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:12px;font-size:13px;color:var(--muted);">
+        <div>
+          Classe : <strong style="color:var(--navy);">${escapeHtml(CLASSE_ACTUELLE_DATA.nom)}</strong>
+          ${CLASSE_ACTUELLE_DATA.niveau_base && CLASSE_ACTUELLE_DATA.niveau_base.trim().toUpperCase() !== (CLASSE_ACTUELLE_DATA.nom || '').trim().toUpperCase() ? ` · Niveau : <strong>${escapeHtml(CLASSE_ACTUELLE_DATA.niveau_base)}</strong>` : ''}
+          · Maître/Titulaire : <strong style="color:#1D4ED8;">${escapeHtml(enseignantNomAffiche)}</strong>
+        </div>
+        ${ECOLE_ACTUELLE_DATA?.nom ? `<div style="font-weight:600;color:var(--navy);">🏫 ${escapeHtml(extraireNomEcole ? extraireNomEcole(ECOLE_ACTUELLE_DATA) : ECOLE_ACTUELLE_DATA.nom)}</div>` : ''}
+      </div>
+
+      <div id="listeEleves" style="margin-top:10px;">
+        ${eleves.length ? eleves.map((e,i) => `
+          <div class="eleve-item">
+            <div><b>${i+1}. ${escapeHtml(e.nom)}</b> <span class="badge badge-${escapeHtml(e.sexe)}">${escapeHtml(e.sexe)}</span><br><small>ID : <b>${escapeHtml(e.code || "En attente")}</b> · ${e.date_naissance ? `Né(e) le ${escapeHtml(e.date_naissance)}` : "Date de naissance non renseignée"}${e.numero_eleve ? ` · N° ${escapeHtml(e.numero_eleve)}` : ""}${e.parent_nom ? ` · Parent : ${escapeHtml(e.parent_nom)}` : ""}${e.parent_numero ? ` · ${escapeHtml(e.parent_numero)}` : ""}${e.tuteur_nom ? ` · Tuteur : ${escapeHtml(e.tuteur_nom)}` : ""}${e.domicile ? ` · ${escapeHtml(e.domicile)}` : ""}${e.maladie ? ` · Maladie : ${escapeHtml(e.maladie)}` : ""}</small></div>${["super_admin","directeur","secretaire"].includes(MON_PROFIL.role) ? `<div class="actions-eleve"><button class="btn-sm btn-fantome" onclick="ouvrirModification('${escapeHtml(escapeJsStr(e.id))}')">Modifier</button><button class="btn-sm btn-rouge" onclick="supprimerEleve('${escapeHtml(escapeJsStr(e.id))}')">Supprimer</button></div>` : ""}
+          </div>`).join("") : '<div class="vide">Aucun élève dans cette classe.</div>'}
+      </div>
+    </div><div id="modalEleve"></div>`;
+  cible.innerHTML = html;
+}
+
+async function lancerTelechargerListeClasse() {
+  if (!CLASSE_ACTUELLE) {
+    afficherMsgEleves("Veuillez sélectionner une classe.");
+    return;
+  }
+  const ecoleId = ECOLE_ACTUELLE_DATA?.id || MON_PROFIL?.ecole_id;
+  
+  let classeObj = CLASSE_ACTUELLE_DATA;
+  if (!classeObj || classeObj.id !== CLASSE_ACTUELLE) {
+    const classes = await listerClasses(ecoleId);
+    classeObj = classes.find(c => c.id === CLASSE_ACTUELLE) || { id: CLASSE_ACTUELLE, nom: "Classe" };
+  }
+
+  if (MON_PROFIL?.role === "enseignant") {
+    classeObj.enseignant_nom = MON_PROFIL.nom_complet;
+    classeObj.enseignant_titre = MON_PROFIL.titre || "M.";
+  }
+
+  let ecoleObj = ECOLE_ACTUELLE_DATA;
+  if (!ecoleObj && ecoleId) {
+    ecoleObj = typeof getEcoleById === "function" ? await getEcoleById(ecoleId) : null;
+  }
+  if (!ecoleObj) {
+    ecoleObj = { id: ecoleId, nom: MON_PROFIL?.ecoles?.nom || "Établissement Scolaire" };
+  }
+
+  if (typeof enrichirEcoleAvecLogo === "function") {
+    enrichirEcoleAvecLogo(ecoleObj, ecoleId);
+  }
+  classeObj.ecoles = ecoleObj;
+
+  if (MON_PROFIL?.role !== "super_admin" && typeof verifierDroitTelechargement === "function") {
+    const droit = verifierDroitTelechargement(ecoleObj, 1, "liste_classe");
+    if (!droit.autorise) {
+      if (typeof ouvrirModalPaiementExpress === "function") {
+        ouvrirModalPaiementExpress({
+          motif: droit.motif,
+          message: droit.message,
+          ecole: ecoleObj,
+          nbDemandes: 1,
+          besoinBulletins: false,
+          onSucces: () => lancerTelechargerListeClasse()
+        });
+      } else {
+        afficherMsgEleves(droit.message);
+      }
+      return;
+    }
+  }
+
+  await telechargerPdfListeClasse({
+    classe: classeObj,
+    eleves: ELEVES_ACTUELS,
+    ecole: ecoleObj
+  });
+}
+
+async function ouvrirModification(id) {
+  if (!["super_admin", "directeur", "secretaire"].includes(MON_PROFIL?.role)) return;
+  const e = ELEVES_ACTUELS.find(item => item.id === id);
+  if (!e) return;
+  if (MON_PROFIL.role !== "super_admin" && e.ecole_id && e.ecole_id !== MON_PROFIL.ecole_id) return;
+  const targetEcoleId = MON_PROFIL.role === "super_admin" ? (ECOLE_ACTUELLE_DATA?.id || e.ecole_id || MON_PROFIL.ecole_id) : MON_PROFIL.ecole_id;
+  const classes = await listerClasses(targetEcoleId);
+  const statutActuel = typeof getStatutScolaireEleve === "function" ? getStatutScolaireEleve(e) : "";
+  document.getElementById("modalEleve").innerHTML = `<div class="modal-eleve"><div class="carte"><h3>Modifier l'élève</h3><form class="form-modification" onsubmit="enregistrerModification(event,'${escapeHtml(escapeJsStr(e.id))}')"><div><label>Classe</label><select id="modClasse">${classes.map(c => `<option value="${escapeHtml(c.id)}" ${c.id === e.classe_id ? "selected" : ""}>${escapeHtml(c.nom)}</option>`).join("")}</select></div><div><label>Nom complet</label><input id="modNom" value="${escapeHtml(e.nom || "")}" required></div><div><label>Sexe</label><select id="modSexe"><option value="M" ${e.sexe === "M" ? "selected" : ""}>Masculin</option><option value="F" ${e.sexe === "F" ? "selected" : ""}>Féminin</option></select></div><div><label>Date de naissance</label><input id="modDate" type="date" value="${escapeHtml(e.date_naissance || "")}"></div><div><label>Numéro élève</label><input id="modNumero" value="${escapeHtml(e.numero_eleve || "")}"></div><div><label>Parent</label><input id="modParent" value="${escapeHtml(e.parent_nom || "")}"></div><div><label>Numéro parent</label><input id="modParentNumero" value="${escapeHtml(e.parent_numero || "")}"></div><div><label>Tuteur</label><input id="modTuteur" value="${escapeHtml(e.tuteur_nom || "")}"></div><div><label>Numéro tuteur</label><input id="modTuteurNumero" value="${escapeHtml(e.tuteur_numero || "")}"></div><div><label>Domicile</label><input id="modDomicile" value="${escapeHtml(e.domicile || "")}"></div><div><label>Statut scolaire (Collège)</label><select id="modStatutScolaire"><option value="" ${!statutActuel ? "selected" : ""}>-- Non précisé --</option><option value="Nouveau" ${statutActuel === "Nouveau" ? "selected" : ""}>Nouveau</option><option value="Ancien" ${statutActuel === "Ancien" ? "selected" : ""}>Ancien</option></select></div><div><label>Maladie</label><input id="modMaladie" value="${escapeHtml(e.maladie || "")}"></div><div class="actions-modal"><button type="button" class="btn-fantome" onclick="fermerModification()">Annuler</button><button class="btn-or" type="submit">Enregistrer</button></div><div id="msgModification" class="msg plein"></div></form></div></div>`;
+}
+
+function fermerModification() { document.getElementById("modalEleve").innerHTML = ""; }
+
+async function enregistrerModification(event, id) {
+  event.preventDefault();
+  if (!["super_admin", "directeur", "secretaire"].includes(MON_PROFIL?.role)) return;
+  try {
+    const nouvelleClasseId = document.getElementById("modClasse").value;
+    if (MON_PROFIL.role !== "super_admin") {
+      const classesAutorisees = await listerClasses(MON_PROFIL.ecole_id);
+      if (!classesAutorisees.some(c => c.id === nouvelleClasseId)) {
+        throw new Error("Classe cible non autorisée pour votre établissement.");
+      }
+    }
+    await modifierEleveDb(id, document.getElementById("modNom").value, document.getElementById("modSexe").value, { classe_id: nouvelleClasseId, date_naissance: document.getElementById("modDate").value || null, numero_eleve: document.getElementById("modNumero").value.trim() || null, parent_nom: document.getElementById("modParent").value.trim() || null, parent_numero: document.getElementById("modParentNumero").value.trim() || null, tuteur_nom: document.getElementById("modTuteur").value.trim() || null, tuteur_numero: document.getElementById("modTuteurNumero").value.trim() || null, domicile: document.getElementById("modDomicile").value.trim() || null, maladie: document.getElementById("modMaladie").value.trim() || null });
+    if (typeof setStatutScolaireEleve === "function") {
+      setStatutScolaireEleve(id, document.getElementById("modStatutScolaire")?.value || "");
+    }
+    fermerModification(); await rendrePage(MON_PROFIL.role === "enseignant" ? null : "zoneEleves");
+  } catch (e) { const msg = document.getElementById("msgModification"); msg.className = "msg msg-error plein"; msg.textContent = e.message; msg.style.display = "block"; }
+}
+
+function afficherDialogueConfirmationEleve({ titre, messageHtml, onConfirmer }) {
+  let modal = document.getElementById("modalConfirmationEleve");
+  if (!modal) {
+    modal = document.createElement("div");
+    modal.id = "modalConfirmationEleve";
+    modal.style.cssText = "position:fixed;inset:0;background:rgba(11,23,40,0.7);z-index:999999;display:flex;align-items:center;justify-content:center;padding:16px;backdrop-filter:blur(3px);";
+    document.body.appendChild(modal);
+  }
+
+  modal.innerHTML = `
+    <div style="background:#fff;border-radius:14px;max-width:440px;width:100%;box-shadow:0 25px 50px -12px rgba(0,0,0,0.35);overflow:hidden;border:1px solid #CBD5E1;">
+      <div style="padding:16px 20px;border-bottom:1px solid #E2E8F0;display:flex;align-items:center;gap:10px;background:#F8FAFC;">
+        <span style="font-size:24px;">🗑️</span>
+        <h3 style="margin:0;font-size:16px;color:var(--navy);font-weight:700;">${escapeHtml(titre)}</h3>
+      </div>
+      <div style="padding:18px 20px;font-size:13.5px;color:#334155;line-height:1.6;">
+        ${messageHtml}
+      </div>
+      <div style="padding:12px 20px;background:#F8FAFC;border-top:1px solid #E2E8F0;display:flex;justify-content:flex-end;gap:10px;">
+        <button class="btn btn-fantome" id="btnAnnulerConfEleve" style="padding:7px 14px;">Annuler</button>
+        <button class="btn btn-rouge" id="btnValiderConfEleve" style="padding:7px 16px;font-weight:700;">Supprimer</button>
+      </div>
+    </div>
+  `;
+
+  modal.style.display = "flex";
+  const fermer = () => { modal.style.display = "none"; };
+  document.getElementById("btnAnnulerConfEleve").onclick = fermer;
+  document.getElementById("btnValiderConfEleve").onclick = async () => {
+    fermer();
+    if (typeof onConfirmer === "function") await onConfirmer();
+  };
+}
+
+function supprimerEleve(id) {
+  if (!["super_admin", "directeur", "secretaire"].includes(MON_PROFIL?.role)) return;
+  const e = ELEVES_ACTUELS.find(item => item.id === id);
+  if (e && MON_PROFIL.role !== "super_admin" && e.ecole_id && e.ecole_id !== MON_PROFIL.ecole_id) return;
+  const nom = e ? `<b>${escapeHtml(e.nom)}</b>` : "cet élève";
+  afficherDialogueConfirmationEleve({
+    titre: "Supprimer l'élève",
+    messageHtml: `Êtes-vous certain de vouloir supprimer définitivement ${nom} ainsi que toutes ses notes ?`,
+    onConfirmer: async () => {
+      try {
+        await supprimerEleveDb(id);
+        await rendrePage(MON_PROFIL.role === "enseignant" ? null : "zoneEleves");
+      } catch (err) {
+        afficherMsgEleves("Erreur suppression : " + (err.message || err));
+      }
+    }
+  });
+}
+
+init();
+</script>
+</body>
+</html>

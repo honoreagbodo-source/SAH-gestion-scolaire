@@ -1,0 +1,1641 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>SAH — Impression officielle</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root { --navy: #1a2a4a; --gold: #c29b38; }
+  * { box-sizing: border-box; font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif; }
+  body { margin: 0; background: #525659; padding: 0; color: #111; }
+  
+  /* Barre de commande en haut (hors impression) */
+  .barre-impression {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    background: #1e293b;
+    color: #fff;
+    padding: 10px 20px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+  }
+  .barre-titre { font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 10px; }
+  .barre-boutons { display: flex; gap: 10px; align-items: center; }
+  .btn-print {
+    background: #f59e0b;
+    color: #1e293b;
+    border: none;
+    padding: 8px 18px;
+    border-radius: 6px;
+    font-weight: 700;
+    font-size: 13.5px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .btn-print:hover { background: #d97706; }
+  .btn-fermer {
+    background: transparent;
+    border: 1px solid #64748b;
+    color: #cbd5e1;
+    padding: 7px 14px;
+    border-radius: 6px;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .btn-fermer:hover { background: #334155; color: #fff; }
+
+  /* Feuille A4 */
+  .conteneur-pages {
+    padding: 20px 10px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 24px;
+  }
+  .page-a4 {
+    background: #fff;
+    width: 210mm;
+    min-height: 297mm;
+    padding: 16mm 16mm;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.25);
+    position: relative;
+    overflow: hidden;
+  }
+  .page-a4.paysage {
+    width: 297mm;
+    min-height: 210mm;
+    padding: 12mm 14mm;
+  }
+
+  /* Logo officiel en haut centré */
+  .logo-officiel-haut {
+    text-align: center;
+    margin-bottom: 6px;
+    position: relative;
+    z-index: 2;
+  }
+  .img-logo-haut {
+    max-height: 75px;
+    max-width: 185px;
+    width: auto;
+    height: auto;
+    object-fit: contain;
+    display: inline-block;
+  }
+
+  /* Grand filigrane au centre au tout premier plan (Watermark) */
+  .filigrane-page {
+    position: absolute;
+    top: 56%;
+    left: 50%;
+    transform: translate(-50%, -44%);
+    width: 96%;
+    height: 94%;
+    max-width: 98%;
+    max-height: 94%;
+    opacity: 0.15;
+    pointer-events: none;
+    z-index: 9999;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    user-select: none;
+  }
+  .page-a4.paysage .filigrane-page {
+    top: 58%;
+    transform: translate(-50%, -42%);
+    width: 86%;
+    height: 84%;
+  }
+  .filigrane-page img {
+    width: 100%;
+    height: 100%;
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+    display: block;
+  }
+
+  /* En-tête officiel */
+  .entete-officiel {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    border-bottom: 2px solid #000;
+    padding-bottom: 10px;
+    margin-bottom: 14px;
+    position: relative;
+    z-index: 1;
+  }
+  .entete-titre-doc, table, .bloc-signatures, .cadre-bulletin {
+    position: relative;
+    z-index: 1;
+  }
+  .entete-gauche { text-align: left; }
+  .entete-gauche h1 { margin: 0; font-size: 17px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; }
+  .entete-gauche p { margin: 3px 0 0; font-size: 11.5px; color: #444; }
+  .entete-droite { text-align: right; font-size: 11px; line-height: 1.4; color: #333; }
+  .entete-titre-doc {
+    text-align: center;
+    margin: 10px 0 14px;
+  }
+  .entete-titre-doc h2 {
+    margin: 0;
+    font-size: 15px;
+    text-transform: uppercase;
+    font-weight: 800;
+    letter-spacing: 0.8px;
+    text-decoration: underline;
+  }
+  .entete-titre-doc p {
+    margin: 4px 0 0;
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  /* Tables */
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 10px;
+    font-size: 11.5px;
+  }
+  th, td {
+    border: 1px solid #222;
+    padding: 5px 6px;
+    text-align: center;
+  }
+  th {
+    background: #f1f1f1;
+    color: #000;
+    font-weight: 700;
+  }
+  td.col-nom { text-align: left; font-weight: 600; }
+  .ligne-total td { font-weight: bold; background: #fafafa; }
+
+  /* Signatures */
+  .bloc-signatures {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 28px;
+    padding-top: 10px;
+    page-break-inside: avoid;
+  }
+  .box-sign {
+    width: 45%;
+    text-align: center;
+    font-size: 11.5px;
+    font-weight: bold;
+    min-height: 75px;
+    border-top: 1px dashed #444;
+    padding-top: 6px;
+  }
+
+  /* Bulletin individuel */
+  .cadre-bulletin {
+    border: 2px solid #000;
+    padding: 16px;
+  }
+  .bulletin-eleve-infos {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    font-weight: bold;
+    margin: 10px 0;
+    padding: 6px 10px;
+    border: 1px solid #000;
+    background: #fafafa;
+  }
+  .bulletin-recap {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 14px;
+    font-weight: bold;
+    font-size: 12.5px;
+    border: 2px solid #000;
+    padding: 8px;
+    text-align: center;
+  }
+  .bulletin-decision {
+    margin-top: 10px;
+    border: 2px solid #000;
+    padding: 8px;
+    text-align: center;
+    font-weight: bold;
+    font-size: 13px;
+  }
+
+  /* Modèle officiel Collège (HTML) */
+  .page-a4.bulletin-college-page {
+    padding: 4.5mm 4.5mm;
+  }
+  .cadre-bulletin-college, .cadre-bulletin-college * {
+    font-family: 'Times New Roman', Georgia, serif;
+    color: #000;
+  }
+  .cadre-bulletin-college {
+    border: 3px solid #000;
+    padding: 5px 7px 7px;
+    position: relative;
+    z-index: 1;
+    font-size: 10.8px;
+    line-height: 1.22;
+    background: #fff;
+  }
+  .college-header-3col {
+    display: grid;
+    grid-template-columns: 1fr 88px 1fr;
+    align-items: start;
+    gap: 6px;
+  }
+  .college-header-gauche {
+    text-align: center;
+    font-weight: 700;
+    font-size: 10.5px;
+    line-height: 1.25;
+  }
+  .college-header-centre {
+    text-align: center;
+    align-self: center;
+  }
+  .college-header-centre img {
+    max-height: 74px;
+    max-width: 88px;
+    width: auto;
+    height: auto;
+    object-fit: contain;
+    display: inline-block;
+  }
+  .college-header-droite {
+    text-align: center;
+    font-size: 10px;
+    line-height: 1.25;
+  }
+  .college-mini-table {
+    width: 100%;
+    margin-top: 5px;
+    border-collapse: collapse;
+    border: 1.8px solid #000;
+    font-size: 10px;
+  }
+  .college-mini-table td {
+    border: 1px solid #000;
+    padding: 2px 4px;
+    background: transparent !important;
+    font-weight: 700;
+  }
+  .college-banner {
+    text-align: center;
+    margin: 10px 0 6px;
+    width: 100%;
+  }
+  .college-banner h1 {
+    margin: 0;
+    font-size: 27px;
+    font-weight: 800;
+    letter-spacing: 0.6px;
+    line-height: 1.1;
+  }
+  .college-banner .devise {
+    font-weight: 700;
+    font-size: 11px;
+    margin-top: 2px;
+  }
+  .college-banner .titre-trim {
+    font-weight: 800;
+    font-size: 12.6px;
+    margin-top: 3px;
+  }
+  .college-tbl-notes {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+    border: 2.2px solid #000;
+    margin-top: 4px;
+    font-size: 11.2px;
+  }
+  .college-tbl-notes th, .college-tbl-notes td {
+    border: 1px solid #000;
+    padding: 2.5px 2.5px;
+    background: transparent !important;
+    color: #000;
+  }
+  .college-tbl-notes th {
+    font-weight: 700;
+    font-size: 9.8px;
+    line-height: 1.15;
+  }
+  .college-tbl-notes td {
+    font-size: 11.2px;
+  }
+  .college-tbl-notes td:first-child {
+    font-size: 10.3px;
+    font-weight: 700;
+  }
+  .college-recap-bar {
+    display: grid;
+    grid-template-columns: 1.2fr 1.6fr 0.8fr;
+    align-items: center;
+    border: 2.2px solid #000;
+    border-top: none;
+    padding: 5px 7px;
+    font-size: 11.4px;
+  }
+  .college-footer-grid {
+    display: grid;
+    grid-template-columns: 1fr 2.1fr;
+    gap: 10px;
+    margin-top: 8px;
+    align-items: stretch;
+  }
+  .college-footer-right {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .college-trim-wrap {
+    display: flex;
+    justify-content: center;
+  }
+  .college-footer-tbl {
+    width: 100%;
+    margin: 0;
+    border-collapse: collapse;
+    border: 1.8px solid #000;
+    font-size: 9.6px;
+  }
+  .college-footer-tbl td, .college-footer-tbl th {
+    border: 1px solid #000;
+    padding: 2px 4px;
+    background: transparent !important;
+  }
+  .college-conseil-box {
+    border: 2px solid #000;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    text-align: center;
+  }
+  .college-conseil-head {
+    border-bottom: 1px solid #000;
+    padding: 4px 6px;
+    font-weight: 700;
+    font-size: 10px;
+    line-height: 1.2;
+  }
+  .college-conseil-body {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 8px;
+    font-weight: 700;
+    font-size: 13.5px;
+  }
+  .college-signatures-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-top: 22px;
+    padding: 0 20px;
+  }
+  .college-sign-col {
+    width: 38%;
+    text-align: center;
+    font-size: 10.6px;
+  }
+  .college-reclamation {
+    text-align: center;
+    font-weight: 700;
+    font-style: italic;
+    font-size: 10.2px;
+    margin-top: 8px;
+  }
+
+  .message-chargement {
+    text-align: center;
+    padding: 50px;
+    font-size: 16px;
+    color: #666;
+  }
+
+  @media print {
+    .no-print, .barre-impression { display: none !important; }
+    body { background: #fff !important; }
+    .conteneur-pages { padding: 0 !important; gap: 0 !important; }
+    .page-a4 {
+      box-shadow: none !important;
+      padding: 10mm 12mm !important;
+      width: 100% !important;
+      min-height: auto !important;
+      page-break-after: always;
+    }
+    .page-a4.bulletin-college-page {
+      padding: 4.5mm !important;
+    }
+    .page-a4:last-child { page-break-after: auto; }
+    th { background: #eaeaea !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  }
+</style>
+</head>
+<body>
+
+<div class="barre-impression no-print">
+  <div class="barre-titre">
+    <span>🖨️ Document officiel</span>
+    <small style="color:#94a3b8;" id="barreSousTitre"></small>
+  </div>
+  <div class="barre-boutons" id="barreBoutonsAction">
+    <button class="btn-print" id="btnTelechargerPdf" onclick="telechargerDirectementPdf()" style="background:#10b981; color:#fff;">
+      📥 Télécharger en PDF
+    </button>
+    <button class="btn-print" onclick="lancerImpressionPapierControlee()" style="background:#3b82f6; color:#fff;">
+      🖨️ Imprimer papier
+    </button>
+    <button class="btn-fermer" onclick="window.close()">✕ Fermer</button>
+  </div>
+</div>
+
+<div class="conteneur-pages" id="conteneurPages">
+  <div class="page-a4" id="pageChargement">
+    <div class="message-chargement">Chargement et mise en page du document officiel...</div>
+  </div>
+</div>
+
+<script src="js/supabaseClient.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/abonnements.js"></script>
+<script src="js/constantes.js"></script>
+<script src="js/db.js"></script>
+<script src="js/jspdf.umd.min.js"></script>
+<script src="js/jspdf.plugin.autotable.min.js"></script>
+<script src="js/pdfExport.js"></script>
+<script>
+let DONNEES_IMPRESSION = null;
+const _escImp = (v) => (typeof escapeHtml === "function")
+  ? escapeHtml(v)
+  : String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+const _safeImgImp = (u) => (typeof sanitizeImageUrl === "function")
+  ? sanitizeImageUrl(u)
+  : ((String(u || "").startsWith("data:image/png;") || String(u || "").startsWith("data:image/jpeg;") || String(u || "").startsWith("data:image/webp;") || /^https?:\/\//i.test(String(u || ""))) ? String(u) : "");
+
+function _afficherBlocageImpression(titre, message, avecLienConnexion = false) {
+  document.getElementById("conteneurPages").innerHTML = `
+    <div class="page-a4" style="padding:32px;text-align:center;">
+      <h3 style="color:#b91c1c;margin-bottom:10px;">${_escImp(titre)}</h3>
+      <p style="color:#334155;margin-bottom:16px;">${_escImp(message)}</p>
+      ${avecLienConnexion ? '<a href="connexion.html" style="display:inline-block;padding:8px 16px;background:#0f172a;color:#fff;border-radius:6px;text-decoration:none;font-weight:700;">Se connecter →</a>' : '<button onclick="window.close()">Fermer</button>'}
+    </div>`;
+}
+
+async function init() {
+  const params = new URLSearchParams(window.location.search);
+  const typeDoc = params.get("type") || params.get("doc"); // "releve" | "merite" | "rapport" | "bulletin" | "tous_bulletins" | "liste_classe"
+  const classeId = params.get("classe") || params.get("classe_id");
+  const periode = params.get("periode");
+  const eleveId = params.get("eleve") || params.get("eleve_id");
+
+  if (!typeDoc || !classeId || (!periode && typeDoc !== "liste_classe")) {
+    _afficherBlocageImpression("Erreur : paramètres manquants pour l'impression.", "Veuillez revenir à l'application et relancer l'impression.");
+    return;
+  }
+
+  // 1. Authentification obligatoire avant tout chargement de données scolaires
+  const profilActif = typeof verifierSession === "function"
+    ? await verifierSession()
+    : (typeof getMonProfil === "function" ? await getMonProfil() : null);
+  if (!profilActif || !profilActif.role || profilActif.role === "en_attente") {
+    _afficherBlocageImpression("🔒 Connexion requise", "Vous devez être connecté avec un compte validé pour consulter ou imprimer ce document officiel.", true);
+    return;
+  }
+
+  // Chargement des données
+  const { data: classe } = await supabaseClient.from("classes").select("*, ecoles(*)").eq("id", classeId).single();
+  if (!classe) {
+    _afficherBlocageImpression("Classe introuvable", "La classe demandée est introuvable ou inaccessible.");
+    return;
+  }
+
+  // 2. Cloisonnement strict par établissement (hors super_admin)
+  if (profilActif.role !== "super_admin") {
+    if (!profilActif.ecole_id || String(profilActif.ecole_id) !== String(classe.ecole_id || "")) {
+      _afficherBlocageImpression("⛔ Accès refusé — Isolation multi-établissements", "Ce document appartient à un autre établissement scolaire.");
+      return;
+    }
+    if (profilActif.role === "enseignant" && profilActif.classe_id && String(profilActif.classe_id) !== String(classeId)) {
+      _afficherBlocageImpression("⛔ Accès réservé au titulaire", "Vous ne pouvez imprimer que les documents de votre propre classe.");
+      return;
+    }
+  }
+
+  if (classe) {
+    if (!classe.ecoles) classe.ecoles = {};
+    if (classe.ecole_id && typeof getEcoleById === "function") {
+      try {
+        const ecoleComplete = await getEcoleById(classe.ecole_id);
+        if (ecoleComplete) {
+          classe.ecoles = { ...(classe.ecoles || {}), ...ecoleComplete };
+        }
+      } catch (_) {}
+    }
+    if (typeof normaliserEcole === "function") {
+      classe.ecoles = normaliserEcole(classe.ecoles, classe.ecole_id) || classe.ecoles;
+    }
+    if (typeof enrichirEcoleAvecLogo === "function") {
+      enrichirEcoleAvecLogo(classe.ecoles, classe.ecole_id);
+    }
+  }
+
+  const eleves = await listerEleves(classeId);
+  const estSoloCollege = typeof estCompteEnseignantSolo === "function" && estCompteEnseignantSolo(classe?.ecoles || profilActif?.ecoles || { id: classe?.ecole_id || profilActif?.ecole_id }, profilActif);
+  const estMaitreCollege = !!(!estSoloCollege && profilActif && profilActif.role === "enseignant" && classe && estCollege(classe.niveau_base));
+
+  if (estMaitreCollege && (typeDoc === "bulletin" || typeDoc === "tous_bulletins")) {
+    _afficherBlocageImpression("⛔ Accès réservé à la direction et au secrétariat", "Un enseignant de collège ne peut consulter que les résultats de sa matière.");
+    return;
+  }
+
+  let notesRows = [];
+  if (periode) {
+    let qNotes = supabaseClient.from("notes")
+      .select("eleve_id, matiere, type_note, valeur")
+      .eq("classe_id", classeId)
+      .eq("periode", periode);
+    const matsProf = estMaitreCollege && typeof parserMatieresProfil === "function"
+      ? parserMatieresProfil(profilActif.matiere)
+      : [];
+    if (estMaitreCollege && matsProf.length) {
+      qNotes = qNotes.in("matiere", matsProf);
+    }
+    const { data: nr } = await qNotes;
+    notesRows = estMaitreCollege ? (nr || []).filter(n => matsProf.includes(n.matiere)) : (nr || []);
+  }
+
+  const rapport = periode ? calculerRapportClasse(eleves, notesRows, classe.niveau_base, classe.ecoles) : null;
+  if (estMaitreCollege && rapport) {
+    const matsProf = typeof parserMatieresProfil === "function" ? parserMatieresProfil(profilActif.matiere) : [];
+    if (matsProf.length && rapport.matieresComposees.length === 0) {
+      rapport.matieresComposees = matsProf;
+    }
+  }
+  let contexteCollege = null;
+  if (classe && estCollege(classe.niveau_base) && (typeDoc === "bulletin" || typeDoc === "tous_bulletins") && typeof chargerContexteBulletinCollegePdf === "function") {
+    try {
+      contexteCollege = await chargerContexteBulletinCollegePdf({
+        classe,
+        periode,
+        eleves,
+        rapport,
+        effectifClasse: eleves?.length || 1
+      });
+    } catch (_) {}
+  }
+  DONNEES_IMPRESSION = { typeDoc, classe, periode: periode || "Année scolaire", eleves, rapport, eleveId, contexteCollege };
+
+  document.getElementById("barreSousTitre").textContent = `${classe.nom}${periode ? ' · ' + periode : ' · Liste de classe'}`;
+
+  rafraichirAffichageDocuments();
+
+  if (params.get("telecharger") === "1" || params.get("auto") === "1" || params.get("action") === "telecharger") {
+    setTimeout(() => {
+      telechargerDirectementPdf();
+    }, 500);
+  }
+}
+
+function rafraichirAffichageDocuments() {
+  if (!DONNEES_IMPRESSION) return;
+  const { typeDoc, classe, periode, eleves, rapport, eleveId } = DONNEES_IMPRESSION;
+  const conteneur = document.getElementById("conteneurPages");
+  if (!conteneur) return;
+
+  if (typeDoc === "releve") {
+    conteneur.innerHTML = genererPageReleve(classe, periode, eleves, rapport);
+  } else if (typeDoc === "merite") {
+    conteneur.innerHTML = genererPageMerite(classe, periode, rapport);
+  } else if (typeDoc === "rapport") {
+    conteneur.innerHTML = genererPageRapport(classe, periode, rapport);
+  } else if (typeDoc === "bulletin") {
+    conteneur.innerHTML = genererPageBulletinSeul(classe, periode, eleves, rapport, eleveId);
+  } else if (typeDoc === "tous_bulletins") {
+    conteneur.innerHTML = genererPagesTousBulletins(classe, periode, eleves, rapport);
+  } else if (typeDoc === "liste_classe") {
+    conteneur.innerHTML = genererPageListeClasse(classe, eleves);
+  }
+}
+
+window.addEventListener("sah_logo_modifie", (e) => {
+  if (DONNEES_IMPRESSION?.classe?.ecoles) {
+    const safeUrl = _safeImgImp(e.detail?.logo_url);
+    DONNEES_IMPRESSION.classe.ecoles.logo_url = safeUrl;
+    DONNEES_IMPRESSION.classe.ecoles.logo = safeUrl;
+    rafraichirAffichageDocuments();
+  }
+});
+
+function genererBlocFiligraneHtml(ecole) {
+  let logo = ecole?.logo_url || ecole?.logo;
+  if (!logo && typeof recupererLogoEcole === "function") {
+    logo = recupererLogoEcole(ecole);
+  }
+  const safeLogo = _safeImgImp(logo);
+  if (!safeLogo) return "";
+  return `<div class="filigrane-page" aria-hidden="true"><img src="${_escImp(safeLogo)}" alt=""></div>`;
+}
+
+function genererBlocLogoHautHtml(ecole) {
+  let logo = ecole?.logo_url || ecole?.logo;
+  if (!logo && typeof recupererLogoEcole === "function") {
+    logo = recupererLogoEcole(ecole);
+  }
+  const safeLogo = _safeImgImp(logo);
+  if (!safeLogo) return "";
+  return `<div class="logo-officiel-haut"><img src="${_escImp(safeLogo)}" class="img-logo-haut" alt="Logo de l'établissement"></div>`;
+}
+
+async function lancerImpressionPapierControlee() {
+  if (!DONNEES_IMPRESSION) return;
+  const { classe, typeDoc, eleves } = DONNEES_IMPRESSION;
+  if (classe && !classe.ecoles) classe.ecoles = {};
+  if (typeof enrichirEcoleAvecLogo === "function") {
+    enrichirEcoleAvecLogo(classe.ecoles, classe.ecole_id);
+  }
+  const ecole = classe?.ecoles;
+
+  if (typeof verifierLogoEcoleAvantAction === "function") {
+    const logoOk = await verifierLogoEcoleAvantAction(ecole);
+    if (!logoOk) return;
+    rafraichirAffichageDocuments();
+  }
+
+  const nbDocs = (typeDoc === "tous_bulletins" || typeDoc === "releve") ? (eleves?.length || 1) : 1;
+
+  if (typeof verifierDroitTelechargement === "function") {
+    const droit = verifierDroitTelechargement(ecole, nbDocs, typeDoc);
+    if (!droit.autorise) {
+      if (typeof ouvrirModalPaiementExpress === "function") {
+        ouvrirModalPaiementExpress({
+          motif: droit.motif,
+          message: droit.message,
+          ecole: ecole,
+          nbDemandes: nbDocs,
+          besoinBulletins: Boolean(droit.besoinBulletins),
+          onSucces: () => {
+            window.print();
+          }
+        });
+      } else {
+        alert(droit.message || "Impression réservée aux forfaits actifs.");
+      }
+      return;
+    }
+    await consommerQuotaTelechargement(ecole?.id, nbDocs);
+  }
+
+  window.print();
+}
+
+async function telechargerDirectementPdf() {
+  if (!DONNEES_IMPRESSION) {
+    alert("Les données du document sont en cours de préparation. Veuillez patienter un instant...");
+    return;
+  }
+
+  const btn = document.getElementById("btnTelechargerPdf");
+  const texteInitial = btn ? btn.innerHTML : "";
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = "⏳ Génération du PDF...";
+    btn.style.opacity = "0.75";
+  }
+
+  try {
+    const { typeDoc, classe, periode, eleves, rapport, eleveId } = DONNEES_IMPRESSION;
+    if (classe && !classe.ecoles) classe.ecoles = {};
+    if (typeof enrichirEcoleAvecLogo === "function") {
+      enrichirEcoleAvecLogo(classe.ecoles, classe.ecole_id);
+    }
+    const ecole = classe?.ecoles;
+    const nbDocs = (typeDoc === "tous_bulletins" || typeDoc === "releve") ? (eleves?.length || 1) : 1;
+
+    if (typeof verifierDroitTelechargement === "function") {
+      const droit = verifierDroitTelechargement(ecole, nbDocs, typeDoc);
+      if (!droit.autorise) {
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = texteInitial || "📥 Télécharger en PDF";
+          btn.style.opacity = "1";
+        }
+        if (typeof ouvrirModalPaiementExpress === "function") {
+          ouvrirModalPaiementExpress({
+            motif: droit.motif,
+            message: droit.message,
+            ecole: ecole,
+            nbDemandes: nbDocs,
+            besoinBulletins: Boolean(droit.besoinBulletins),
+            onSucces: () => telechargerDirectementPdf()
+          });
+        } else {
+          alert(droit.message || "Téléchargement réservé aux forfaits actifs.");
+        }
+        return;
+      }
+      await consommerQuotaTelechargement(ecole?.id, nbDocs);
+    }
+
+    if (typeof verifierLogoEcoleAvantAction === "function") {
+      await verifierLogoEcoleAvantAction(ecole);
+    }
+
+    if (typeDoc === "releve") {
+      await telechargerPdfReleve({ classe, periode, eleves, rapport });
+    } else if (typeDoc === "merite") {
+      await telechargerPdfMerite({ classe, periode, rapport });
+    } else if (typeDoc === "rapport") {
+      await telechargerPdfRapport({ classe, periode, rapport });
+    } else if (typeDoc === "bulletin") {
+      const eleve = (eleves || []).find(e => String(e.id) === String(eleveId)) || eleves?.[0] || { nom: "Élève" };
+      const res = (rapport?.resultats || []).find(r => String(r.id) === String(eleveId)) || rapport?.resultats?.[0] || { notes: {}, moyenneGenerale: 0, rang: 1, mention: "-", total: 0 };
+      await telechargerPdfBulletin({
+        classe,
+        periode,
+        eleve,
+        res,
+        nbTotal: rapport?.resultats?.length || 1,
+        rapport,
+        effectifClasse: eleves?.length || 1
+      });
+    } else if (typeDoc === "tous_bulletins") {
+      await telechargerPdfTousBulletins({
+        classe,
+        periode,
+        eleves: eleves || [],
+        rapport: rapport || { resultats: [] }
+      });
+    } else if (typeDoc === "liste_classe") {
+      await telechargerPdfListeClasse({ classe, eleves: eleves || [], ecole });
+    } else {
+      // Fallback si type non reconnu
+      await telechargerPdfTousBulletins({ classe, periode, eleves: eleves || [], rapport: rapport || { resultats: [] } });
+    }
+
+    if (btn) {
+      btn.innerHTML = "✅ PDF Prêt !";
+      btn.style.opacity = "1";
+      setTimeout(() => {
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = "📥 Télécharger à nouveau";
+        }
+      }, 3000);
+    }
+  } catch (err) {
+    console.error("Erreur lors du téléchargement du PDF :", err);
+    alert("Une erreur est survenue lors de la création du PDF : " + (err.message || err));
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = texteInitial || "📥 Télécharger en PDF";
+      btn.style.opacity = "1";
+    }
+  }
+}
+
+// 1. RELEVÉ DE NOTES (Format paysage recommandé)
+function genererPageReleve(classe, periode, eleves, rapport) {
+  const college = estCollege(classe.niveau_base);
+  const matieres = rapport.matieresComposees.length > 0 ? rapport.matieresComposees : getMatieresNiveau(classe.niveau_base);
+  const ecole = classe.ecoles || {};
+
+  const elevesTries = [...eleves].sort((a,b) => a.nom.localeCompare(b.nom));
+
+  const sommesParMatiere = {};
+  const nbNotesParMatiere = {};
+  matieres.forEach(m => { sommesParMatiere[m] = 0; nbNotesParMatiere[m] = 0; });
+
+  let lignes = "";
+  elevesTries.forEach((e, idx) => {
+    const res = rapport.resultats.find(r => r.id === e.id);
+    lignes += `
+      <tr>
+        <td>${idx + 1}</td>
+        <td class="col-nom">${_escImp(e.nom)}</td>
+        <td>${_escImp(e.sexe || "-")}</td>
+        ${matieres.map(m => {
+          let val = "-";
+          if (res) {
+            if (college) {
+              val = res.notes[m + "_COMPOSITION"] ?? res.notes[m + "_DEVOIR"] ?? res.notes[m + "_INTERROGATION"] ?? "-";
+            } else {
+              val = res.notes[m] ?? "-";
+            }
+          }
+          if (val !== "-") {
+            sommesParMatiere[m] += Number(val);
+            nbNotesParMatiere[m]++;
+          }
+          return `<td>${_escImp(val)}</td>`;
+        }).join("")}
+        <td style="font-weight:bold;">${res ? _escImp(res.total) : "-"}</td>
+        <td style="font-weight:bold;">${res ? _escImp(res.moyenneGenerale.toFixed(2)) : "-"}</td>
+        <td style="font-weight:bold;">${res ? _escImp(formatRangFr(res.rang)) : "-"}</td>
+      </tr>`;
+  });
+
+  const nomEcoleRel = typeof extraireNomEcole === "function" ? extraireNomEcole(ecole, "CS LA MISSION DE DIEU") : (ecole.nom && ecole.nom !== "undefined" ? ecole.nom : "CS LA MISSION DE DIEU");
+  return `
+    <div class="page-a4 paysage">
+      ${genererBlocFiligraneHtml(ecole)}
+      ${genererBlocLogoHautHtml(ecole)}
+      <div class="entete-officiel">
+        <div class="entete-gauche">
+          <h1>${_escImp(nomEcoleRel)}</h1>
+          <p>${ecole.lieu ? "Lieu : " + _escImp(ecole.lieu) : ""} ${ecole.telephone ? "· Tél : " + _escImp(ecole.telephone) : ""}</p>
+        </div>
+        <div class="entete-droite">
+          <b>Année scolaire :</b> ${_escImp(classe.annee_scolaire || "2026-2027")}<br>
+          <b>Classe :</b> ${_escImp(classe.nom)}<br>
+          <b>Effectif :</b> ${eleves.length} élèves
+        </div>
+      </div>
+
+      <div class="entete-titre-doc">
+        <h2>RELEVÉ DES NOTES D'ÉVALUATION</h2>
+        <p>${_escImp(periode)}</p>
+      </div>
+
+      <table>
+        <thead>
+          <tr>
+            <th style="width:28px;">N°</th>
+            <th class="col-nom">Nom & Prénoms</th>
+            <th style="width:30px;">Sexe</th>
+            ${matieres.map(m => `<th>${_escImp(m)}<br><small>${college ? 'Coeff.' + _escImp(getCoefficient(classe.niveau_base, m)) : '/' + _escImp(getMaxNoteDefaut(classe.niveau_base, m))}</small></th>`).join("")}
+            <th>${college ? 'Total' : 'Total<br><small>/ ' + _escImp(rapport.stats.totalMaxPoints) + '</small>'}</th>
+            <th>Moy.</th>
+            <th>Rang</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${lignes}
+          <tr class="ligne-total">
+            <td colspan="3" style="text-align:right;">Moyenne de la classe :</td>
+            ${matieres.map(m => {
+              const nb = nbNotesParMatiere[m];
+              const moy = nb > 0 ? (sommesParMatiere[m] / nb).toFixed(2) : "-";
+              return `<td>${_escImp(moy)}</td>`;
+            }).join("")}
+            <td>—</td>
+            <td>${_escImp(rapport.stats.moyenneClasse)}</td>
+            <td>—</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="bloc-signatures">
+        <div class="box-sign">L'Enseignant(e) Titulaire</div>
+        <div class="box-sign">La Direction de l'Établissement</div>
+      </div>
+    </div>`;
+}
+
+// 2. ORDRE DE MÉRITE
+function genererPageMerite(classe, periode, rapport) {
+  const ecole = classe.ecoles || {};
+  const stats = rapport.stats;
+  const nomEcoleMer = typeof extraireNomEcole === "function" ? extraireNomEcole(ecole, "CS LA MISSION DE DIEU") : (ecole.nom && ecole.nom !== "undefined" ? ecole.nom : "CS LA MISSION DE DIEU");
+
+  return `
+    <div class="page-a4">
+      ${genererBlocFiligraneHtml(ecole)}
+      ${genererBlocLogoHautHtml(ecole)}
+      <div class="entete-officiel">
+        <div class="entete-gauche">
+          <h1>${_escImp(nomEcoleMer)}</h1>
+          <p>${ecole.lieu ? "Lieu : " + _escImp(ecole.lieu) : ""} ${ecole.telephone ? "· Tél : " + _escImp(ecole.telephone) : ""}</p>
+        </div>
+        <div class="entete-droite">
+          <b>Année scolaire :</b> ${_escImp(classe.annee_scolaire || "")}<br>
+          <b>Classe :</b> ${_escImp(classe.nom)}<br>
+          <b>Effectif total :</b> ${stats.totalInscrits} élèves
+        </div>
+      </div>
+
+      <div class="entete-titre-doc">
+        <h2>TABLEAU OFFICIEL D'ORDRE DE MÉRITE</h2>
+        <p>${_escImp(periode)}</p>
+      </div>
+
+      <div style="display:flex; justify-content:space-between; font-size:12px; font-weight:bold; margin-bottom:12px; border:1px solid #000; padding:8px;">
+        <span>Composants : ${_escImp(stats.composants)}</span>
+        <span>Admis : ${_escImp(stats.admis)}</span>
+        <span>Ajournés : ${_escImp(stats.ajournes)}</span>
+        <span>Taux de réussite : ${_escImp(stats.pourcentage)} %</span>
+        <span>Moyenne classe : ${_escImp(stats.moyenneClasse)} / 20</span>
+      </div>
+
+      <table>
+        <thead>
+          <tr>
+            <th style="width:40px;">Rang</th>
+            <th class="col-nom">Nom & Prénoms</th>
+            <th style="width:40px;">Sexe</th>
+            <th style="width:70px;">Total Points</th>
+            <th style="width:70px;">Moyenne / 20</th>
+            <th style="width:80px;">Décision</th>
+            <th>Mention</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rapport.resultats.map(r => `
+            <tr>
+              <td style="font-weight:bold;">${_escImp(formatRangFr(r.rang))}</td>
+              <td class="col-nom">${_escImp(r.nom)}</td>
+              <td>${_escImp(r.sexe || "-")}</td>
+              <td>${_escImp(r.total)}</td>
+              <td style="font-weight:bold;">${_escImp(r.moyenneGenerale.toFixed(2))}</td>
+              <td>${r.admis ? "ADMIS(E)" : "AJOURNÉ(E)"}</td>
+              <td>${_escImp(r.mention)}</td>
+            </tr>
+          `).join("")}
+        </tbody>
+      </table>
+
+      <div class="bloc-signatures">
+        <div class="box-sign">L'Enseignant(e) Titulaire</div>
+        <div class="box-sign">Le / La Directeur(trice)</div>
+      </div>
+    </div>`;
+}
+
+// 3. RAPPORT D'ÉVALUATION
+function genererPageRapport(classe, periode, rapport) {
+  const ecole = classe.ecoles || {};
+  const stats = rapport.stats;
+  const matieresStats = rapport.statsMatieres || [];
+  const nomEcoleRap = typeof extraireNomEcole === "function" ? extraireNomEcole(ecole, "CS LA MISSION DE DIEU") : (ecole.nom && ecole.nom !== "undefined" ? ecole.nom : "CS LA MISSION DE DIEU");
+
+  return `
+    <div class="page-a4">
+      ${genererBlocFiligraneHtml(ecole)}
+      ${genererBlocLogoHautHtml(ecole)}
+      <div class="entete-officiel">
+        <div class="entete-gauche">
+          <h1>${_escImp(nomEcoleRap)}</h1>
+          <p>${ecole.lieu ? "Lieu : " + _escImp(ecole.lieu) : ""} ${ecole.telephone ? "· Tél : " + _escImp(ecole.telephone) : ""}</p>
+        </div>
+        <div class="entete-droite">
+          <b>Année scolaire :</b> ${_escImp(classe.annee_scolaire || "")}<br>
+          <b>Classe :</b> ${_escImp(classe.nom)}<br>
+          <b>Période :</b> ${_escImp(periode)}
+        </div>
+      </div>
+
+      <div class="entete-titre-doc">
+        <h2>RAPPORT OFFICIEL DE L'ÉVALUATION</h2>
+        <p>Bilan analytique et pédagogique</p>
+      </div>
+
+      <h4 style="margin:12px 0 6px; font-size:12.5px;">1. SYNTHÈSE DES RÉSULTATS PAR SEXE</h4>
+      <table>
+        <thead>
+          <tr>
+            <th style="text-align:left;">Désignation</th>
+            <th>Garçons</th>
+            <th>Filles</th>
+            <th>Total Général</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td style="text-align:left;"><b>Inscrits</b></td>
+            <td>${stats.garcons}</td>
+            <td>${stats.filles}</td>
+            <td><b>${stats.totalInscrits}</b></td>
+          </tr>
+          <tr>
+            <td style="text-align:left;"><b>Ayant composé</b></td>
+            <td>${stats.garconsComposants}</td>
+            <td>${stats.fillesComposantes}</td>
+            <td><b>${stats.composants}</b></td>
+          </tr>
+          <tr>
+            <td style="text-align:left;"><b>Absents / Non-composants</b></td>
+            <td>${stats.garcons - stats.garconsComposants}</td>
+            <td>${stats.filles - stats.fillesComposantes}</td>
+            <td><b>${stats.totalInscrits - stats.composants}</b></td>
+          </tr>
+          <tr>
+            <td style="text-align:left;"><b>Admis</b></td>
+            <td>${stats.garconsAdmis}</td>
+            <td>${stats.fillesAdmis}</td>
+            <td><b>${stats.admis}</b></td>
+          </tr>
+          <tr>
+            <td style="text-align:left;"><b>Ajournés</b></td>
+            <td>${stats.garconsAjournes}</td>
+            <td>${stats.fillesAjournees}</td>
+            <td><b>${stats.ajournes}</b></td>
+          </tr>
+          <tr class="ligne-total">
+            <td style="text-align:left;"><b>Taux de réussite</b></td>
+            <td>${stats.pourcentageGarcons} %</td>
+            <td>${stats.pourcentageFilles} %</td>
+            <td><b>${stats.pourcentage} %</b></td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h4 style="margin:16px 0 6px; font-size:12.5px;">2. INDICATEURS CLÉS DE PERFORMANCE</h4>
+      <table>
+        <tbody>
+          <tr>
+            <td style="text-align:left; width:50%;">Plus fort point : <b>${_escImp(stats.pointMax !== undefined ? stats.pointMax : (rapport.resultats?.[0]?.total ?? '-'))} ${stats.totalMaxPoints > 0 ? '/ ' + _escImp(stats.totalMaxPoints) : ''}</b> (${_escImp(stats.elevePointMax || stats.eleveMax || '—')})</td>
+            <td style="text-align:left; width:50%;">Plus faible point : <b>${_escImp(stats.pointMin !== undefined ? stats.pointMin : (rapport.resultats?.[rapport.resultats.length-1]?.total ?? '-'))} ${stats.totalMaxPoints > 0 ? '/ ' + _escImp(stats.totalMaxPoints) : ''}</b> (${_escImp(stats.elevePointMin || stats.eleveMin || '—')})</td>
+          </tr>
+          <tr>
+            <td style="text-align:left; width:50%;">Plus forte moyenne : <b>${_escImp(stats.moyenneMax)} / 20</b> (${_escImp(stats.eleveMax)})</td>
+            <td style="text-align:left; width:50%;">Plus faible moyenne : <b>${_escImp(stats.moyenneMin)} / 20</b> (${_escImp(stats.eleveMin)})</td>
+          </tr>
+          <tr>
+            <td style="text-align:left;">Moyenne générale de la classe : <b>${_escImp(stats.moyenneClasse)} / 20</b></td>
+            <td style="text-align:left;">Taux de participation : <b>${stats.totalInscrits > 0 ? ((stats.composants / stats.totalInscrits) * 100).toFixed(1) : 0} %</b></td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h4 style="margin:16px 0 6px; font-size:12.5px;">3. BILAN PAR MATIÈRE / DISCIPLINE</h4>
+      <table>
+        <thead>
+          <tr>
+            <th style="text-align:left;">Matière</th>
+            <th>Coeff / Barème</th>
+            <th>Forte</th>
+            <th>Faible</th>
+            <th>Moyenne</th>
+            <th>Admis</th>
+            <th>% Réussite</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${matieresStats.map(m => `
+            <tr>
+              <td style="text-align:left;"><b>${_escImp(m.matiere)}</b></td>
+              <td>${estCollege(classe.niveau_base) ? 'Coeff. ' + _escImp(m.coeff) : '/' + _escImp(m.maxNote)}</td>
+              <td>${_escImp(m.noteForte)}</td>
+              <td>${_escImp(m.noteFaible)}</td>
+              <td style="font-weight:bold;">${_escImp(m.moyenne)}</td>
+              <td>${_escImp(m.nbAdmis)} / ${_escImp(m.nbNotes)}</td>
+              <td><b>${_escImp(m.pourcentage)} %</b></td>
+            </tr>
+          `).join("")}
+        </tbody>
+      </table>
+
+      <div class="bloc-signatures">
+        <div class="box-sign">
+          Observations du Maître / Titulaire<br>
+          <small style="font-weight:normal;">(Date et Signature)</small>
+        </div>
+        <div class="box-sign">
+          Visa de la Direction<br>
+          <small style="font-weight:normal;">(Date, Signature et Cachet)</small>
+        </div>
+      </div>
+    </div>`;
+}
+
+// 4. BULLETIN SEUL
+function genererPageBulletinSeul(classe, periode, eleves, rapport, eleveId) {
+  const eleve = eleves.find(e => e.id === eleveId);
+  const resultat = rapport.resultats.find(r => r.id === eleveId);
+  if (!resultat) return `<div class="page-a4"><p>Aucune note trouvée pour cet élève.</p></div>`;
+  const clsCollege = estCollege(classe.niveau_base) ? " bulletin-college-page" : "";
+  return `<div class="page-a4${clsCollege}">${genererHtmlBulletin(classe, periode, eleve, resultat, rapport.resultats.length, eleves.length, rapport)}</div>`;
+}
+
+// 5. TOUS LES BULLETINS
+function genererPagesTousBulletins(classe, periode, eleves, rapport) {
+  const clsCollege = estCollege(classe.niveau_base) ? " bulletin-college-page" : "";
+  return rapport.resultats.map(res => {
+    const eleve = eleves.find(e => e.id === res.id) || { nom: res.nom, sexe: res.sexe };
+    return `<div class="page-a4${clsCollege}">${genererHtmlBulletin(classe, periode, eleve, res, rapport.resultats.length, eleves.length, rapport)}</div>`;
+  }).join("");
+}
+
+function genererHtmlBulletinCollege(classe, periode, eleve, res, nbTotal, effectifClasse, rapport) {
+  const ecole = classe.ecoles || {};
+  const ctx = DONNEES_IMPRESSION?.contexteCollege || {};
+  const infosPers = ctx.infosPersonnel || {};
+  const profsParMatiere = infosPers.profsParMatiere || {};
+  const nomTitulaire = infosPers.enseignant || (classe.enseignant_nom ? `${classe.enseignant_titre || "M."} ${classe.enseignant_nom}` : "");
+  const nomDirecteur = infosPers.directeur || ecole.directeur_nom || "La Direction";
+  const statsClasse = ctx.statsClasse || rapport?.stats || {
+    moyenneMax: res.moyenneGenerale !== undefined ? Number(res.moyenneGenerale).toFixed(2) : "0.00",
+    moyenneMin: res.moyenneGenerale !== undefined ? Number(res.moyenneGenerale).toFixed(2) : "0.00",
+    moyenneClasse: res.moyenneGenerale !== undefined ? Number(res.moyenneGenerale).toFixed(2) : "0.00"
+  };
+  const effectif = ctx.effectif || effectifClasse || nbTotal || 1;
+  const trimIdx = typeof getTrimestreIndexDePeriode === "function" ? getTrimestreIndexDePeriode(periode) : 0;
+  const trimData = (ctx.moyennesTrimestresParEleve && eleve?.id) ? (ctx.moyennesTrimestresParEleve[eleve.id] || {}) : {};
+  const fmtV = (v, d = 2) => (v === undefined || v === null || v === "" || isNaN(Number(v))) ? "-" : Number(v).toFixed(d).replace(".", ",");
+  const esc = (t) => String(t ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+  const infosEcole = typeof extraireInfosCompletesEcole === "function"
+    ? extraireInfosCompletesEcole(ecole)
+    : {
+        nom: (typeof extraireNomEcole === "function" ? extraireNomEcole(ecole, "ÉTABLISSEMENT SCOLAIRE") : (ecole.nom || "ÉTABLISSEMENT SCOLAIRE")),
+        pays: ecole.pays || "",
+        region: ecole.region || "",
+        dre: ecole.dre || "",
+        iepp: ecole.iepp || "",
+        devise: typeof extraireDevisePropre === "function" ? extraireDevisePropre(ecole.devise, "") : "",
+        email: ecole.email || "",
+        adresse: ecole.adresse || ecole.lieu || "",
+        telephones: ecole.telephone || ""
+      };
+  const nomEcole = (infosEcole.nom || "ÉTABLISSEMENT SCOLAIRE").toUpperCase();
+  const deviseAffichee = infosEcole.devise || "Travail - Discipline - Succès";
+  const titreTrim = typeof getTitreBulletinTrimestre === "function" ? getTitreBulletinTrimestre(periode) : `BULLETIN DE NOTES — ${periode}`;
+  const regionTxt = infosEcole.region ? infosEcole.region.toUpperCase() : "";
+  const dreTxt = (infosEcole.dre || "DIRECTION REGIONALE DE L'EDUCATION").toUpperCase();
+  const ieppTxt = (infosEcole.iepp || "INSPECTION DE L'ENSEIGNEMENT SECONDAIRE GENERAL").toUpperCase();
+  const paysTxt = (infosEcole.pays || "REPUBLIQUE TOGOLAISE").toUpperCase();
+  const anneeScol = classe.annee_scolaire || (typeof anneeScolaireDeDate === "function" ? anneeScolaireDeDate(new Date()) : "2025-2026");
+  const adresseTxt = infosEcole.adresse ? `Adresse : ${infosEcole.adresse}` : "";
+  const telTxt = infosEcole.telephones ? `Tél : ${infosEcole.telephones}` : "";
+  const emailTxt = infosEcole.email ? `Email : ${infosEcole.email}` : "";
+
+  const statutEleve = typeof getStatutScolaireEleve === "function" ? getStatutScolaireEleve(eleve) : "";
+  const txtNouveau = statutEleve === "Nouveau" ? "OUI" : (statutEleve === "Ancien" ? "NON" : "-");
+  const txtAncien = statutEleve === "Ancien" ? "OUI" : (statutEleve === "Nouveau" ? "NON" : "-");
+
+  const detailsParCle = {};
+  const detailsSource = res.matieresDetails || {};
+  Object.keys(detailsSource).forEach(mKey => {
+    const cle = typeof normaliserCleMatiereBulletin === "function" ? normaliserCleMatiereBulletin(mKey) : mKey.toUpperCase().trim();
+    detailsParCle[cle] = detailsSource[mKey];
+  });
+
+  const grpLitt = [
+    { cle: "FRANCAIS", label: "FRANÇAIS" },
+    { cle: "ANGLAIS", label: "ANGLAIS" },
+    { cle: "HISTO-GEO", label: "HISTO-GEO" },
+    { cle: "ECM", label: "ECM" }
+  ];
+  const grpSci = [
+    { cle: "MATHS", label: "MATHS" },
+    { cle: "PCT", label: "PCT" },
+    { cle: "SVT", label: "SVT" }
+  ];
+  const grpFac = [
+    { cle: "EPS", label: "EPS" },
+    { cle: "ART MENAGER", label: "ART MENAGER" },
+    { cle: "MUSIQUE", label: "MUSIQUE" },
+    { cle: "EWE", label: "EWE" }
+  ];
+  const deja = new Set([...grpLitt, ...grpSci, ...grpFac].map(x => x.cle));
+  Object.keys(detailsParCle).forEach(cle => {
+    if (!deja.has(cle)) {
+      grpFac.push({ cle, label: detailsParCle[cle].matiere || cle });
+      deja.add(cle);
+    }
+  });
+
+  let totalCoef = 0;
+  let totalPts = 0;
+  const renderGroupe = (items, titreMoy) => {
+    let sumC = 0, sumMC = 0;
+    let rowsHtml = "";
+    items.forEach(it => {
+      const det = detailsParCle[it.cle];
+      const prof = profsParMatiere[it.cle] || "";
+      if (det) {
+        sumC += det.coeff;
+        sumMC += det.moyCoef;
+        const app = typeof getAppreciationCollege === "function" ? getAppreciationCollege(det.moySur20) : "-";
+        const rTxt = det.rang ? (typeof formatRangCollegeFr === "function" ? formatRangCollegeFr(det.rang) : formatRangFr(det.rang)) : "-";
+        rowsHtml += `<tr>
+          <td style="text-align:left;font-weight:700;">${esc(it.label)}</td>
+          <td>${fmtV(det.n1, 1)}</td>
+          <td>${fmtV(det.nd, 1)}</td>
+          <td>${fmtV(det.moyClasse, 1)}</td>
+          <td>${fmtV(det.nc, 1)}</td>
+          <td><b>${fmtV(det.moySur20, 2)}</b></td>
+          <td>${det.coeff}</td>
+          <td><b>${fmtV(det.moyCoef, 2)}</b></td>
+          <td><b>${esc(rTxt)}</b></td>
+          <td style="font-size:9.6px;">${esc(app)}</td>
+          <td style="font-size:8.6px;">${esc(prof)}</td>
+          <td></td>
+        </tr>`;
+      } else {
+        rowsHtml += `<tr>
+          <td style="text-align:left;font-weight:700;">${esc(it.label)}</td>
+          <td>-</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td>
+          <td style="font-size:8.6px;">${esc(prof || "-")}</td><td>-</td>
+        </tr>`;
+      }
+    });
+    totalCoef += sumC;
+    totalPts += sumMC;
+    const moyG = sumC > 0 ? (sumMC / sumC) : null;
+    rowsHtml += `<tr><td colspan="6"></td><td><b>${sumC > 0 ? sumC : "-"}</b></td><td><b>${sumC > 0 ? fmtV(sumMC, 2) : "-"}</b></td><td colspan="4"></td></tr>`;
+    rowsHtml += `<tr><td colspan="7" style="text-align:right;font-weight:700;font-style:italic;">${esc(titreMoy)}&nbsp;</td><td><b>${moyG !== null ? fmtV(moyG, 2) : "-"}</b></td><td colspan="4"></td></tr>`;
+    return rowsHtml;
+  };
+
+  const bodyHtml = renderGroupe(grpLitt, "Moyenne Littéraire:")
+    + renderGroupe(grpSci, "Moyenne Scientifique:")
+    + renderGroupe(grpFac, "Moyenne matière facultative:")
+    + `<tr><td colspan="6" style="text-align:left;font-weight:700;">TOTAL DEFINITIF :</td><td><b>${totalCoef}</b></td><td><b>${fmtV(totalPts, 2)}</b></td><td colspan="4"></td></tr>`;
+
+  const moyTrim = totalCoef > 0 ? (totalPts / totalCoef) : (res.moyenneGenerale || 0);
+  const moyLettres = typeof nombreEnLettresFr === "function" ? nombreEnLettresFr(moyTrim) : fmtV(moyTrim, 2);
+  const rangTxt = typeof formatRangCollegeFr === "function" ? formatRangCollegeFr(res.rang || 1) : formatRangFr(res.rang || 1);
+  const valT1 = trimIdx === 1 ? fmtV(moyTrim, 2) : (trimData.t1 != null ? fmtV(trimData.t1, 2) : "");
+  const valT2 = trimIdx === 2 ? fmtV(moyTrim, 2) : (trimData.t2 != null ? fmtV(trimData.t2, 2) : "");
+  const valT3 = trimIdx === 3 ? fmtV(moyTrim, 2) : (trimData.t3 != null ? fmtV(trimData.t3, 2) : "");
+  const valAnn = (trimIdx === 3 && trimData.annuelle != null) ? fmtV(trimData.annuelle, 2) : "";
+  const valRangAnn = (trimIdx === 3 && trimData.rangAnnuel) ? formatRangCollegeFr(trimData.rangAnnuel) : "";
+
+  const moyPourConseil = (trimIdx === 3 && trimData.annuelle !== null && trimData.annuelle !== undefined)
+    ? trimData.annuelle
+    : moyTrim;
+  const appGen = typeof getAppreciationTravailCollege === "function"
+    ? getAppreciationTravailCollege(moyPourConseil)
+    : `Travail ${typeof getAppreciationCollege === "function" ? getAppreciationCollege(moyPourConseil) : (res.mention || "Passable")}`;
+  const decisionConseil = (trimIdx === 3 && typeof getDecisionConseilCollege === "function")
+    ? getDecisionConseilCollege(moyPourConseil)
+    : "";
+
+  let logo = ecole?.logo_url || ecole?.logo || (typeof recupererLogoEcole === "function" ? recupererLogoEcole(ecole) : "");
+  const safeLogoCol = _safeImgImp(logo);
+  const logoImg = safeLogoCol ? `<img src="${_escImp(safeLogoCol)}" alt="Logo">` : "";
+  const lieuFait = ecole.lieu ? `Fait à ${ecole.lieu} le` : "Fait le";
+  const dateFmt = new Date().toLocaleDateString("fr-FR");
+
+  return `
+    ${genererBlocFiligraneHtml(ecole)}
+    <div class="cadre-bulletin-college">
+      <div class="college-header-3col">
+        <div class="college-header-gauche">
+          <div>MINISTERE DE L'EDUCATION<br>NATIONALE</div>
+          ${regionTxt ? `<div style="margin-top:3px;">${esc(regionTxt)}</div>` : ""}
+          <div style="margin-top:3px;">${esc(dreTxt)}</div>
+          <div style="margin-top:3px;">${esc(ieppTxt)}</div>
+          ${adresseTxt ? `<div style="margin-top:4px;font-size:9.6px;">${esc(adresseTxt)}</div>` : ""}
+        </div>
+        <div class="college-header-centre">${logoImg}</div>
+        <div class="college-header-droite">
+          <div style="font-weight:700;text-decoration:underline;">${esc(paysTxt)}</div>
+          <div style="font-weight:700;">Travail-Liberté-Patrie</div>
+          ${telTxt ? `<div style="margin-top:3px;font-weight:700;font-size:9.6px;">${esc(telTxt)}</div>` : ""}
+          ${emailTxt ? `<div style="margin-top:2px;font-weight:700;font-size:9.6px;">${esc(emailTxt)}</div>` : ""}
+          <table class="college-mini-table">
+            <tr><td>Année Scolaire</td><td>${esc(anneeScol)}</td></tr>
+            <tr><td>Effectif</td><td>${effectif}</td></tr>
+            <tr><td><b>Classe</b></td><td><b>${esc(classe.nom || "-")}</b></td></tr>
+          </table>
+        </div>
+      </div>
+
+      <div class="college-banner">
+        <h1>${esc(nomEcole)}</h1>
+        <div class="devise">${esc(deviseAffichee)}</div>
+        <div class="titre-trim">${esc(titreTrim)}</div>
+      </div>
+
+      <table class="college-tbl-notes">
+        <colgroup>
+          <col style="width:14.2%;">
+          <col style="width:6.1%;">
+          <col style="width:6.6%;">
+          <col style="width:6.6%;">
+          <col style="width:6.6%;">
+          <col style="width:7.4%;">
+          <col style="width:4.8%;">
+          <col style="width:7.4%;">
+          <col style="width:6.8%;">
+          <col style="width:12.2%;">
+          <col style="width:12.2%;">
+          <col style="width:9.1%;">
+        </colgroup>
+        <thead>
+          <tr>
+            <th colspan="10" style="text-align:left;padding:3.5px 6px;border-bottom:2px solid #000;">
+              <b>Nom de l'élève :</b> <span style="font-size:12px;font-weight:800;margin-left:14px;">${esc((eleve.nom || "").toUpperCase())}</span>
+            </th>
+            <th style="padding:2px;border-bottom:2px solid #000;">Nouveau<br><b>${txtNouveau}</b></th>
+            <th style="padding:2px;border-bottom:2px solid #000;">Ancien<br><b>${txtAncien}</b></th>
+          </tr>
+          <tr>
+            <th style="text-align:left;">Discipline</th>
+            <th>Note<br>1</th>
+            <th>Note<br>devoir</th>
+            <th>Moy.<br>classe</th>
+            <th>Note<br>Comp.</th>
+            <th>Moy.<br>sur 20</th>
+            <th>coef</th>
+            <th>Moy.<br>Coef</th>
+            <th>Rang</th>
+            <th>Appréciation des<br>professeurs</th>
+            <th>Nom des<br>Professeurs</th>
+            <th>Signature<br>des profs</th>
+          </tr>
+        </thead>
+        <tbody>${bodyHtml}</tbody>
+      </table>
+
+      <div class="college-recap-bar">
+        <div><b>Moyenne trimestrielle :</b> <b style="margin-left:10px;font-size:13px;">${fmtV(moyTrim, 2)}</b></div>
+        <div style="text-align:center;"><div style="font-size:9.2px;font-weight:700;">Moyenne en lettres :</div><b style="font-size:11.5px;">${esc(moyLettres)}</b></div>
+        <div style="text-align:right;"><b>Rang :</b> <b style="margin-left:10px;font-size:13px;">${esc(rangTxt)}</b></div>
+      </div>
+
+      <div class="college-footer-grid">
+        <table class="college-footer-tbl">
+          <tr><td><b>Moy plus forte de la classe:</b></td><td style="text-align:center;width:46px;"><b>${fmtV(statsClasse.moyenneMax, 2)}</b></td></tr>
+          <tr><td><b>Moy plus faible de la classe:</b></td><td style="text-align:center;"><b>${fmtV(statsClasse.moyenneMin, 2)}</b></td></tr>
+          <tr><td><b>Moy de la classe :</b></td><td style="text-align:center;"><b>${fmtV(statsClasse.moyenneClasse, 2)}</b></td></tr>
+          <tr><td>Tableau d'honneur :</td><td></td></tr>
+          <tr><td>Félicitation :</td><td></td></tr>
+          <tr><td>Encouragement :</td><td></td></tr>
+          <tr><td>Avertissement pour le travail :</td><td></td></tr>
+          <tr><td>Avertissement pour la discipline:</td><td></td></tr>
+          <tr><td>Blâme pour le travail :</td><td></td></tr>
+          <tr><td>Blâme pour la discipline :</td><td></td></tr>
+          <tr><td>Nombre de retard :</td><td></td></tr>
+          <tr><td>Nombre d'heures d'absences</td><td></td></tr>
+        </table>
+
+        <div class="college-footer-right">
+          <div class="college-trim-wrap">
+            <table class="college-footer-tbl" style="width:62%;">
+              <tr><th>Trimestre</th><th>Moyenne</th></tr>
+              <tr><td>1 er Trimestre</td><td><b>${valT1}</b></td></tr>
+              <tr><td>2 ème Trimestre</td><td><b>${valT2}</b></td></tr>
+              <tr><td>3 ème Trimestre</td><td><b>${valT3}</b></td></tr>
+              <tr><td>Moyenne Annuelle</td><td><b>${valAnn}</b></td></tr>
+              <tr><td>Rang Annuel</td><td><b>${esc(valRangAnn)}</b></td></tr>
+            </table>
+          </div>
+
+          <div class="college-conseil-box">
+            <div class="college-conseil-head">APPRÉCIATION ET DÉCISION DU CONSEIL DES PROFESSEURS</div>
+            <div class="college-conseil-body" style="flex-direction:column;gap:4px;">
+              <div>${esc(appGen)}</div>
+              ${decisionConseil ? `<div style="font-size:10.5px;">Décision : ${esc(decisionConseil)}</div>` : ""}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="college-signatures-row">
+        <div class="college-sign-col">
+          <div style="font-weight:700;">Nom et Signature du Titulaire</div>
+          <div style="margin-top:34px;font-weight:700;">${esc(nomTitulaire !== "Enseignant non assigné" ? nomTitulaire : "")}</div>
+        </div>
+        <div class="college-sign-col">
+          <div style="font-weight:700;">Le Directeur</div>
+          <div style="margin-top:34px;font-weight:700;">${esc(nomDirecteur)}</div>
+        </div>
+      </div>
+
+      <div style="text-align:center;margin-top:6px;font-size:9px;">${esc(lieuFait)} &nbsp; ${esc(dateFmt)}</div>
+
+      <div class="college-reclamation">
+        Aucune réclamation ne sera acceptée un (1) mois après la remise des bulletins
+      </div>
+    </div>`;
+}
+
+function genererHtmlBulletin(classe, periode, eleve, res, nbTotal, effectifClasse = null, rapport = null) {
+  if (classe && estCollege(classe.niveau_base)) {
+    return genererHtmlBulletinCollege(classe, periode, eleve, res, nbTotal, effectifClasse, rapport);
+  }
+  const ecole = classe.ecoles || {};
+  const college = estCollege(classe.niveau_base);
+  const matieres = getMatieresNiveau(classe.niveau_base);
+  const esc = (t) => String(t ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const infosEcole = typeof extraireInfosCompletesEcole === "function"
+    ? extraireInfosCompletesEcole(ecole)
+    : {
+        nom: (typeof extraireNomEcole === "function" ? extraireNomEcole(ecole, "CS LA MISSION DE DIEU") : (ecole.nom || "CS LA MISSION DE DIEU")),
+        pays: ecole.pays || "",
+        region: ecole.region || "",
+        dre: ecole.dre || "",
+        iepp: ecole.iepp || "",
+        devise: typeof extraireDevisePropre === "function" ? extraireDevisePropre(ecole.devise, "") : "",
+        email: ecole.email || "",
+        adresse: ecole.adresse || ecole.lieu || "",
+        telephones: ecole.telephone || ""
+      };
+  const logoPerso = ecole?.logo_url || ecole?.logo || (typeof recupererLogoEcole === "function" ? recupererLogoEcole(ecole) : "");
+  const safeLogoPrim = _safeImgImp(logoPerso);
+  const logoImgPrim = safeLogoPrim ? `<img src="${_escImp(safeLogoPrim)}" class="img-logo-haut" style="max-height:66px;max-width:90px;" alt="Logo">` : "";
+
+  let lignesMatieres = "";
+  if (college) {
+    lignesMatieres = `<thead><tr><th style="text-align:left;">Matière</th><th>Interro</th><th>Devoir</th><th>Composition</th><th>Coeff.</th></tr></thead><tbody>`;
+    matieres.forEach(m => {
+      const i = res.notes[m + "_INTERROGATION"], d = res.notes[m + "_DEVOIR"], c = res.notes[m + "_COMPOSITION"];
+      if (i === undefined && d === undefined && c === undefined) return;
+      lignesMatieres += `<tr><td style="text-align:left;">${esc(m)}</td><td>${esc(i ?? "-")}</td><td>${esc(d ?? "-")}</td><td>${esc(c ?? "-")}</td><td>${esc(getCoefficient(classe.niveau_base, m))}</td></tr>`;
+    });
+    lignesMatieres += "</tbody>";
+  } else {
+    lignesMatieres = `<thead><tr><th style="text-align:left;">Matière</th><th>Note obtenue</th><th>Barème</th></tr></thead><tbody>`;
+    matieres.forEach(m => {
+      const v = res.notes[m];
+      if (v === undefined || v === null) return;
+      lignesMatieres += `<tr><td style="text-align:left;">${esc(m)}</td><td style="font-weight:bold;">${esc(v)}</td><td>/ ${esc(getMaxNoteDefaut(classe.niveau_base, m))}</td></tr>`;
+    });
+    lignesMatieres += "</tbody>";
+  }
+
+  return `
+    <div class="cadre-bulletin">
+      ${genererBlocFiligraneHtml(ecole)}
+      <div style="display:grid;grid-template-columns:1fr 95px 1fr;gap:8px;align-items:start;border-bottom:2px solid #000;padding-bottom:8px;margin-bottom:10px;position:relative;z-index:1;">
+        <div style="text-align:center;font-size:10.5px;line-height:1.3;">
+          <div style="font-weight:800;">MINISTÈRE DE L'ÉDUCATION NATIONALE</div>
+          ${infosEcole.region ? `<div style="font-weight:700;margin-top:2px;">${esc(infosEcole.region.toUpperCase())}</div>` : ""}
+          ${infosEcole.dre ? `<div style="font-weight:700;margin-top:2px;">${esc(infosEcole.dre.toUpperCase())}</div>` : ""}
+          ${infosEcole.iepp ? `<div style="font-weight:700;margin-top:2px;">${esc(infosEcole.iepp.toUpperCase())}</div>` : ""}
+          ${infosEcole.adresse ? `<div style="margin-top:3px;font-size:10px;">Adresse : ${esc(infosEcole.adresse)}</div>` : ""}
+        </div>
+        <div style="text-align:center;align-self:center;">${logoImgPrim}</div>
+        <div style="text-align:center;font-size:10.5px;line-height:1.3;">
+          <div style="font-weight:800;text-decoration:underline;">${esc((infosEcole.pays || "RÉPUBLIQUE TOGOLAISE").toUpperCase())}</div>
+          <div style="font-weight:700;">Travail-Liberté-Patrie</div>
+          ${infosEcole.telephones ? `<div style="margin-top:3px;font-size:10px;">Tél : ${esc(infosEcole.telephones)}</div>` : ""}
+          ${infosEcole.email ? `<div style="margin-top:2px;font-size:10px;">Email : ${esc(infosEcole.email)}</div>` : ""}
+          <div style="margin-top:4px;font-size:10.5px;"><b>Année :</b> ${esc(classe.annee_scolaire || "")} · <b>Classe :</b> ${esc(classe.nom)}</div>
+          ${classe.enseignant_nom ? `<div style="font-size:10px;"><b>Titulaire :</b> ${esc((classe.enseignant_titre || "M.") + " " + classe.enseignant_nom)}</div>` : ""}
+        </div>
+      </div>
+
+      <div style="text-align:center;margin:8px 0 6px;position:relative;z-index:1;">
+        <h1 style="margin:0;font-size:20px;font-weight:800;text-transform:uppercase;">${esc(infosEcole.nom.toUpperCase())}</h1>
+        ${infosEcole.devise ? `<div style="font-style:italic;font-weight:700;font-size:11.5px;margin-top:2px;">« ${esc(infosEcole.devise)} »</div>` : ""}
+      </div>
+
+      <div class="entete-titre-doc">
+        <h2>BULLETIN DE NOTES</h2>
+        <p>${esc(periode)}</p>
+      </div>
+
+      <div class="bulletin-eleve-infos">
+        <span>Nom & Prénoms : ${esc(eleve.nom)}</span>
+        <span>Sexe : ${esc(eleve.sexe || "-")}</span>
+        <span>Classe : ${esc(classe.nom)}</span>
+      </div>
+
+      <table>${lignesMatieres}</table>
+
+      <div class="bulletin-recap">
+        <div>${college ? `Total : <b>${esc(res.total)}</b>` : `Total : <b>${esc(res.total)} / ${esc(res.totalMax)} pts (${esc((res.pourcentage || 0).toFixed(1))}%)</b>`}</div>
+        <div>Moyenne : <b>${esc(res.moyenneGenerale.toFixed(2))} / 20</b></div>
+        <div>Rang : <b>${esc(formatRangFr(res.rang))} / ${nbTotal}</b></div>
+        <div>Mention : <b>${esc(res.mention)}</b></div>
+      </div>
+
+      <div class="bulletin-decision">
+        ${res.admis ? "✅ ADMIS(E)" : "⚠️ AJOURNÉ(E)"}
+      </div>
+
+      <div class="bloc-signatures">
+        <div class="box-sign">L'Enseignant(e) Titulaire</div>
+        <div class="box-sign">Le / La Directeur(trice)</div>
+      </div>
+    </div>`;
+}
+
+// 6. LISTE OFFICIELLE DE LA CLASSE (Format portrait avec en-tête complet, logo et maître)
+function genererPageListeClasse(classe, eleves) {
+  const ecole = classe.ecoles || {};
+  const elevesTries = [...(eleves || [])].sort((a, b) => (a.nom || "").localeCompare(b.nom || ""));
+  const filles = elevesTries.filter(e => e.sexe === "F").length;
+  const garcons = elevesTries.filter(e => e.sexe === "M").length;
+  const total = elevesTries.length;
+
+  const enseignant = classe.enseignant_nom 
+    ? `${classe.enseignant_titre || "M."} ${classe.enseignant_nom}`.trim() 
+    : "Enseignant non assigné";
+  const directeur = ecole.directeur_nom || "La Direction";
+
+  const annee = classe.annee_scolaire || (typeof anneeScolaireDeDate === "function" ? anneeScolaireDeDate(new Date()) : "2025-2026");
+  const dateEdition = new Date().toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
+  const lieuFait = ecole.lieu ? `Fait à ${ecole.lieu}` : "Fait";
+
+  const lieu = ecole.lieu ? `Lieu : ${ecole.lieu}` : "";
+  const tel = ecole.telephone ? `Tél : ${ecole.telephone}` : "";
+  const lieuTel = [lieu, tel].filter(Boolean).join("  |  ");
+
+  let lignesEleves = "";
+  elevesTries.forEach((el, idx) => {
+    let parentInfoHtml = "";
+    const pNom = (el.parent_nom || el.tuteur_nom || "").trim();
+    const telParent = (el.parent_numero || el.tuteur_numero || "").trim();
+    if (pNom && telParent) {
+      parentInfoHtml = `${_escImp(pNom)} <small style="color:#64748b;">(${_escImp(telParent)})</small>`;
+    } else if (pNom) {
+      parentInfoHtml = _escImp(pNom);
+    } else if (telParent) {
+      parentInfoHtml = _escImp(telParent);
+    }
+
+    let dateNaiss = el.date_naissance || "";
+    if (dateNaiss && dateNaiss.includes("-")) {
+      const parts = dateNaiss.split("-");
+      if (parts.length === 3) dateNaiss = `${parts[2]}/${parts[1]}/${parts[0]}`;
+    }
+
+    lignesEleves += `
+      <tr>
+        <td style="text-align:center;font-weight:700;color:#000;">${idx + 1}</td>
+        <td style="text-align:center;font-family:monospace;font-weight:700;font-size:12px;color:#000;">${_escImp(el.code || el.numero_eleve || '-')}</td>
+        <td style="font-weight:700;color:#000;">${_escImp((el.nom || '').trim())}</td>
+        <td style="text-align:center;font-weight:700;color:#000;">${_escImp(el.sexe || '-')}</td>
+        <td style="text-align:center;font-size:12px;color:#000;">${_escImp(dateNaiss || '—')}</td>
+        <td style="font-size:12px;color:#000;">${parentInfoHtml || '—'}</td>
+      </tr>
+    `;
+  });
+
+  const nomEcoleListe = typeof extraireNomEcole === "function" ? extraireNomEcole(ecole, "CS LA MISSION DE DIEU") : (ecole.nom && ecole.nom !== "undefined" ? ecole.nom : "CS LA MISSION DE DIEU");
+  return `
+    <div class="page-a4 page-portrait" style="position:relative;">
+      ${genererBlocFiligraneHtml(ecole)}
+      <div class="contenu-page">
+        <div class="entete-doc">
+          <div class="entete-gauche">
+            ${genererBlocLogoHautHtml(ecole)}
+            <div class="ecole-nom" style="color:#000;">${_escImp(nomEcoleListe.toUpperCase())}</div>
+            ${lieuTel ? `<div class="ecole-lieu" style="color:#000;">${_escImp(lieuTel)}</div>` : ""}
+            <div class="ecole-lieu" style="color:#000;">Direction : <b>${_escImp(directeur)}</b></div>
+          </div>
+          <div class="entete-droite">
+            <div class="meta-item" style="color:#000;">Année scolaire : <b>${_escImp(annee)}</b></div>
+            <div class="meta-item" style="color:#000;">Classe : <b>${_escImp(classe.nom || "Classe")}</b></div>
+            <div class="meta-item" style="color:#000;">Maître/Titulaire : <b>${_escImp(enseignant)}</b></div>
+            <div class="meta-item" style="color:#000;">Effectif : <b>${total} élèves</b> (F: ${filles} · G: ${garcons})</div>
+          </div>
+        </div>
+
+        <div class="entete-titre-doc" style="text-align:center;margin:12px 0 16px 0;">
+          <h2 style="margin:0;font-size:18px;color:#000;letter-spacing:0.5px;">LISTE OFFICIELLE DES ÉLÈVES</h2>
+          <p style="margin:4px 0 0 0;font-weight:700;color:#000;font-size:13px;">CLASSE : ${_escImp((classe.nom || "").toUpperCase())}</p>
+        </div>
+
+        <table style="width:100%;border-collapse:collapse;margin-top:8px;border:1px solid #000;">
+          <thead>
+            <tr style="background:#fff;border-bottom:1px solid #000;">
+              <th style="width:36px;text-align:center;border:1px solid #000;color:#000;">N°</th>
+              <th style="width:100px;text-align:center;border:1px solid #000;color:#000;">Matricule</th>
+              <th style="text-align:left;border:1px solid #000;color:#000;">Nom & Prénoms</th>
+              <th style="width:45px;text-align:center;border:1px solid #000;color:#000;">Sexe</th>
+              <th style="width:105px;text-align:center;border:1px solid #000;color:#000;">Date Naiss.</th>
+              <th style="text-align:left;border:1px solid #000;color:#000;">Parent / Tuteur & Contact</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${lignesEleves}
+          </tbody>
+        </table>
+
+        <div style="margin-top:12px;background:#fff;border:1px solid #000;padding:8px 14px;border-radius:0;font-size:12px;font-weight:700;display:flex;justify-content:space-around;color:#000;">
+          <span>Total Inscrits : ${total}</span>
+          <span>Filles : ${filles}</span>
+          <span>Garçons : ${garcons}</span>
+        </div>
+
+        <div style="margin-top:28px;display:flex;justify-content:space-between;padding:0 20px;">
+          <div style="text-align:center;">
+            <b style="font-size:13px;color:#000;">Le Maître / Titulaire de la classe</b><br>
+            <span style="font-size:12px;color:#000;display:inline-block;margin-top:4px;">(${_escImp(enseignant)})</span>
+          </div>
+          <div style="text-align:center;">
+            <span style="font-style:italic;font-size:11.5px;color:#000;">${_escImp(lieuFait)}, le ${_escImp(dateEdition)}</span><br>
+            <b style="font-size:13px;color:#000;display:inline-block;margin-top:4px;">Le Chef d'Établissement / Direction</b><br>
+            <span style="font-size:12px;color:#000;display:inline-block;margin-top:4px;">(${_escImp(directeur)})</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+init();
+</script>
+</body>
+</html>

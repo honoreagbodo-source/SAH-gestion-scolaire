@@ -1,0 +1,2016 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>Inscription &amp; Formules — SAH Gestion Scolaire</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="Créez votre compte gratuitement sur SAH Gestion Scolaire et découvrez nos formules adaptées à votre école (Maternelle, Primaire, Collège) ou enseignant solo.">
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Playfair+Display:ital,wght@0,600;0,700;0,800;1,400&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<link rel="stylesheet" href="css/style.css?v=2.2">
+<style>
+  body {
+    min-height: 100vh;
+    background: #F8FAFC;
+    color: #0A192F;
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    font-weight: 500;
+  }
+  h1, h2, h3 {
+    font-family: 'Playfair Display', Georgia, serif;
+    font-weight: 800;
+    letter-spacing: -0.015em;
+    text-wrap: balance;
+  }
+  label {
+    font-weight: 700 !important;
+    color: #0A192F;
+  }
+  input, select, textarea {
+    font-weight: 600;
+    color: #0F172A;
+  }
+  input::placeholder, textarea::placeholder {
+    font-weight: 400;
+    color: #94A3B8;
+  }
+  strong, b { font-weight: 700; }
+  .tabular-nums { font-variant-numeric: tabular-nums; }
+  .carte-profil {
+    border: 1.5px solid #E2E8F0;
+    border-radius: 14px;
+    padding: 18px 20px;
+    cursor: pointer;
+    transition: transform .15s ease, border-color .15s ease, box-shadow .15s ease;
+    background: #FFFFFF;
+    text-align: left;
+  }
+  .carte-profil:hover {
+    border-color: #FF6B00;
+    transform: translateY(-2px);
+    box-shadow: 0 10px 24px rgba(10, 25, 47, 0.08);
+  }
+  .plan-radio-card {
+    border: 1.5px solid #E2E8F0;
+    border-radius: 12px;
+    padding: 12px 14px;
+    cursor: pointer;
+    background: #FFFFFF;
+    transition: border-color .15s ease, background-color .15s ease, box-shadow .15s ease;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .plan-radio-card:hover {
+    border-color: #FB923C;
+    background: #FFFBF7;
+  }
+  .plan-radio-card.selectionne {
+    border: 2px solid #FF6B00;
+    background: #FFF7ED;
+    box-shadow: 0 4px 12px rgba(255, 107, 0, 0.12);
+  }
+  .plan-radio-card.plan-gratuit.selectionne {
+    border: 2px solid #059669;
+    background: #ECFDF5;
+    box-shadow: 0 4px 12px rgba(5, 150, 105, 0.12);
+  }
+  .carte-moyen-paiement {
+    border: 1.5px solid #E2E8F0;
+    border-radius: 12px;
+    padding: 12px;
+    cursor: pointer;
+    background: #FFFFFF;
+    transition: border-color .15s ease, box-shadow .15s ease;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    text-align: left;
+  }
+  .carte-moyen-paiement:hover {
+    border-color: #FB923C;
+  }
+  .carte-moyen-paiement.actif {
+    border: 2px solid #FF6B00;
+    background: #FFFBF7;
+    box-shadow: 0 4px 14px rgba(255, 107, 0, 0.14);
+  }
+  .boite-instructions-paiement {
+    background: #F8FAFC;
+    border: 1px solid #E2E8F0;
+    border-radius: 12px;
+    padding: 16px;
+    margin-top: 14px;
+  }
+  .code-ussd-bloc {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    background: #0A192F;
+    color: #FBBF24;
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-variant-numeric: tabular-nums;
+    font-size: 14px;
+    font-weight: 700;
+    padding: 10px 14px;
+    border-radius: 8px;
+    margin: 8px 0;
+    word-break: break-all;
+  }
+  .btn-copier-ussd {
+    background: rgba(255,255,255,0.16);
+    border: none;
+    color: #FFFFFF;
+    padding: 5px 10px;
+    font-size: 11px;
+    font-weight: 700;
+    border-radius: 6px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .btn-copier-ussd:hover {
+    background: rgba(255,255,255,0.28);
+  }
+  .ligne-double {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+  @media (max-width: 640px) {
+    .ligne-double { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body class="min-h-screen flex flex-col bg-slate-50 text-slate-900">
+
+<!-- Top Navigation Bar (Simple 3-zone) -->
+<header class="bg-white border-b border-slate-200 sticky top-0 z-40">
+  <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-6">
+    <a href="index.html" class="flex items-center gap-2.5 no-underline shrink-0 whitespace-nowrap">
+      <div class="w-9 h-9 bg-gradient-to-br from-orange-500 to-orange-600 rounded-xl flex items-center justify-center shadow-sm">
+        <i class="fas fa-graduation-cap text-white text-base"></i>
+      </div>
+      <span class="text-lg font-extrabold text-slate-950 tracking-tight">SAH <span class="text-orange-600">Gestion Scolaire</span></span>
+    </a>
+
+    <nav class="hidden md:flex items-center gap-6 text-sm font-semibold text-slate-600">
+      <a href="index.html" class="hover:text-orange-600 transition whitespace-nowrap">Accueil</a>
+      <a href="index.html#features" class="hover:text-orange-600 transition whitespace-nowrap">Fonctionnalités</a>
+      <a href="index.html#abonnement" class="hover:text-orange-600 transition whitespace-nowrap">Tarifs</a>
+      <a href="index.html#contact" class="hover:text-orange-600 transition whitespace-nowrap">Contact</a>
+    </nav>
+
+    <div class="flex items-center gap-3 shrink-0">
+      <a href="connexion.html" class="px-4 py-2 rounded-lg bg-slate-950 text-white text-xs sm:text-sm font-bold hover:bg-slate-800 transition no-underline whitespace-nowrap">
+        Connexion
+      </a>
+    </div>
+  </div>
+</header>
+
+<main class="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
+
+  <!-- ════════════════════════════════════════════════════════════
+       ÉTAPE 1 : VUE D'ENSEMBLE CLAIRE (PROFILS + FORMULES)
+       ════════════════════════════════════════════════════════════ -->
+  <div id="vueChoix">
+    <div class="text-center max-w-3xl mx-auto mb-8">
+      <p class="text-xs font-bold uppercase tracking-wider text-emerald-700 mb-2">Inscription gratuite · Sans engagement</p>
+      <h1 class="text-2xl sm:text-3xl md:text-4xl font-extrabold text-slate-950 tracking-tight text-balance">
+        Ouvrez votre compte simplement selon vos besoins
+      </h1>
+      <p class="text-sm sm:text-base text-slate-600 mt-2.5 leading-relaxed">
+        Créez un compte gratuitement pour explorer l'espace quel que soit votre nombre de classes, puis choisissez votre formule au moment de démarrer vos activités.
+      </p>
+    </div>
+
+    <!-- Choix rapide du profil -->
+    <div>
+      <div class="flex items-center justify-between mb-3.5">
+        <h2 class="text-sm sm:text-base font-extrabold text-slate-950 uppercase tracking-wider">Choisissez votre profil</h2>
+        <span class="text-xs text-slate-500 hidden sm:inline">3 profils adaptés à votre activité</span>
+      </div>
+
+      <div class="grid md:grid-cols-3 gap-5">
+        <button type="button" class="carte-profil flex flex-col justify-between" onclick="choisirParcours('directeur')">
+          <div>
+            <div class="w-10 h-10 rounded-xl bg-orange-50 text-orange-600 flex items-center justify-center text-lg mb-3">
+              <i class="fas fa-school"></i>
+            </div>
+            <div class="font-extrabold text-slate-950 text-base mb-1">Directeur / École</div>
+            <p class="text-xs text-slate-600 leading-relaxed">
+              Créez votre établissement, configurez vos classes (Maternelle, Primaire, Collège) et gérez vos enseignants.
+            </p>
+          </div>
+          <div class="mt-4 pt-3 border-t border-slate-100 text-xs font-bold text-orange-600 flex items-center justify-between">
+            <span>Créer mon école</span>
+            <i class="fas fa-arrow-right"></i>
+          </div>
+        </button>
+
+        <button type="button" class="carte-profil flex flex-col justify-between" onclick="choisirParcours('solo')">
+          <div>
+            <div class="w-10 h-10 rounded-xl bg-sky-50 text-sky-700 flex items-center justify-center text-lg mb-3">
+              <i class="fas fa-chalkboard-teacher"></i>
+            </div>
+            <div class="font-extrabold text-slate-950 text-base mb-1">Enseignant Solo</div>
+            <p class="text-xs text-slate-600 leading-relaxed">
+              Une seule classe (titulaire ou répétiteur) : élèves, saisie des notes, relevés et ordre de mérite (sans bulletin).
+            </p>
+          </div>
+          <div class="mt-4 pt-3 border-t border-slate-100 text-xs font-bold text-sky-700 flex items-center justify-between">
+            <span>Gérer 1 classe</span>
+            <i class="fas fa-arrow-right"></i>
+          </div>
+        </button>
+
+        <button type="button" class="carte-profil flex flex-col justify-between" onclick="choisirParcours('rejoindre')">
+          <div>
+            <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center text-lg mb-3">
+              <i class="fas fa-user-tie"></i>
+            </div>
+            <div class="font-extrabold text-slate-950 text-base mb-1">Personnel d'école</div>
+            <p class="text-xs text-slate-600 leading-relaxed">
+              Enseignant ou secrétaire : rejoignez un établissement déjà inscrit sur SAH (aucun paiement requis pour vous).
+            </p>
+          </div>
+          <div class="mt-4 pt-3 border-t border-slate-100 text-xs font-bold text-emerald-700 flex items-center justify-between">
+            <span>Rejoindre mon école</span>
+            <i class="fas fa-arrow-right"></i>
+          </div>
+        </button>
+      </div>
+    </div>
+  </div>
+
+
+
+  <!-- ════════════════════════════════════════════════════════════
+       ÉTAPE 2A : CRÉATION D'ÉCOLE (DIRECTEUR)
+       ════════════════════════════════════════════════════════════ -->
+  <div id="vueDirecteur" hidden>
+    <div class="mb-5 flex items-center justify-between gap-4">
+      <button type="button" onclick="retourChoix()" class="inline-flex items-center gap-2 text-xs sm:text-sm font-bold text-slate-600 hover:text-slate-950 bg-transparent border-0 cursor-pointer p-0">
+        <i class="fas fa-arrow-left"></i> Retour aux profils
+      </button>
+      <span class="text-xs font-bold uppercase tracking-wider text-orange-600">Espace Directeur</span>
+    </div>
+
+    <!-- Sous-étape 1 : Formulaire École + Formule + Résumé dynamique -->
+    <div id="dirEtape1" class="grid lg:grid-cols-12 gap-6 items-start">
+      <div class="lg:col-span-7 bg-white border border-slate-200 rounded-2xl p-6 sm:p-7 shadow-sm">
+        <h2 class="text-xl sm:text-2xl font-extrabold text-slate-950 mb-1">Créer mon établissement</h2>
+        <p class="text-xs sm:text-sm text-slate-600 mb-5">Renseignez votre école, choisissez votre formule et créez votre accès Directeur.</p>
+
+        <!-- Bloc 1 : Infos École -->
+        <div class="mb-6">
+          <div class="text-xs font-extrabold uppercase tracking-wider text-slate-500 mb-3">1. Informations de l'école</div>
+          <div class="ligne-double">
+            <div>
+              <label>Nom de l'école *</label>
+              <input id="dirEcoleNom" placeholder="Ex: Complexe Scolaire Saint-Joseph">
+            </div>
+            <div>
+              <label>Ville / Quartier *</label>
+              <input id="dirEcoleLieu" placeholder="Ex: Lomé / Baguida">
+            </div>
+          </div>
+          <div class="ligne-double">
+            <div>
+              <label>Téléphone de l'école *</label>
+              <input id="dirEcoleTel" placeholder="Ex: 97293961">
+            </div>
+            <div>
+              <label>Inspection / IEPP (optionnel)</label>
+              <input id="dirEcoleIepp" placeholder="Ex: IEPP Lomé-Est">
+            </div>
+          </div>
+        </div>
+
+        <!-- Bloc 2 : Choix clair de la formule -->
+        <div class="mb-6 pt-5 border-t border-slate-100">
+          <div class="flex items-center justify-between mb-3">
+            <span class="text-xs font-extrabold uppercase tracking-wider text-slate-500">2. Votre formule d'abonnement</span>
+            <span class="text-xs font-semibold text-emerald-700">1er rang : Gratuit</span>
+          </div>
+
+          <div class="space-y-2.5" id="grillePlansDir">
+            <div class="plan-radio-card plan-gratuit selectionne" data-plan="gratuit" data-classes="999" onclick="selectionnerPlanDir('gratuit', 999)">
+              <div>
+                <div class="font-bold text-sm text-slate-950">Inscription Gratuite (Exploration)</div>
+                <div class="text-xs text-slate-600 mt-0.5">Classes illimitées · Découvrez tout l'espace avant de payer</div>
+              </div>
+              <div class="text-right shrink-0">
+                <div class="font-extrabold text-sm text-emerald-700">0 F CFA</div>
+                <div class="text-[11px] text-slate-500">Découverte</div>
+              </div>
+            </div>
+
+            <div class="plan-radio-card" data-plan="primaire_sans_bulletin" data-classes="6" onclick="selectionnerPlanDir('primaire_sans_bulletin', 6)">
+              <div>
+                <div class="font-bold text-sm text-slate-950">École Primaire (Sans bulletin)</div>
+                <div class="text-xs text-slate-600 mt-0.5">0 à 6 classes Primaire · Élèves, notes, relevés &amp; mérite</div>
+              </div>
+              <div class="text-right shrink-0">
+                <div class="font-extrabold text-sm text-slate-950">7 500 F</div>
+                <div class="text-[11px] text-slate-500">pour 9 mois</div>
+              </div>
+            </div>
+
+            <div class="plan-radio-card" data-plan="primaire_avec_bulletin" data-classes="12" onclick="selectionnerPlanDir('primaire_avec_bulletin', 12)">
+              <div>
+                <div class="font-bold text-sm text-slate-950">École Primaire (Avec bulletins)</div>
+                <div class="text-xs text-slate-600 mt-0.5">Limite 12 classes Primaire · Bulletins PDF officiels inclus</div>
+              </div>
+              <div class="text-right shrink-0">
+                <div class="font-extrabold text-sm text-orange-600">10 000 F</div>
+                <div class="text-[11px] text-slate-500">pour 9 mois</div>
+              </div>
+            </div>
+
+            <div class="plan-radio-card" data-plan="college_seul" data-classes="4" onclick="selectionnerPlanDir('college_seul', 4)">
+              <div>
+                <div class="font-bold text-sm text-slate-950">Collège Seul (4 classes)</div>
+                <div class="text-xs text-slate-600 mt-0.5">6e à 3e · Professeurs par matière + bulletins tous trimestres</div>
+              </div>
+              <div class="text-right shrink-0">
+                <div class="font-extrabold text-sm text-slate-950">10 000 F</div>
+                <div class="text-[11px] text-slate-500">pour 9 mois</div>
+              </div>
+            </div>
+
+            <div class="plan-radio-card" data-plan="vip" data-classes="999" onclick="selectionnerPlanDir('vip', 999)">
+              <div>
+                <div class="font-bold text-sm text-slate-950">VIP (Classes illimitées)</div>
+                <div class="text-xs text-slate-600 mt-0.5">Maternelle, Primaire &amp; Collège · Tous bulletins (9 mois)</div>
+              </div>
+              <div class="text-right shrink-0">
+                <div class="font-extrabold text-sm text-slate-950">20 000 F</div>
+                <div class="text-[11px] text-slate-500">pour 9 mois</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bloc 3 : Compte Directeur -->
+        <div class="pt-5 border-t border-slate-100">
+          <div class="text-xs font-extrabold uppercase tracking-wider text-slate-500 mb-3">3. Compte du Directeur</div>
+          <div class="ligne-double">
+            <div>
+              <label>Titre</label>
+              <select id="dirTitre"><option>M.</option><option>Mme</option></select>
+            </div>
+            <div>
+              <label>Nom et prénom(s) *</label>
+              <input id="dirNomComplet" placeholder="Ex: Paul Mensah">
+            </div>
+          </div>
+          <div class="ligne-double">
+            <div>
+              <label>Adresse Gmail / E-mail *</label>
+              <input type="email" id="dirIdentifiant" required placeholder="ex: nom@gmail.com">
+              <small style="color:var(--muted);font-size:11px;">Obligatoire : sert à vous connecter et à récupérer votre mot de passe par code en cas d'oubli.</small>
+            </div>
+            <div>
+              <label>Mot de passe *</label>
+              <input type="password" id="dirMotDePasse" placeholder="Au moins 6 caractères">
+            </div>
+          </div>
+        </div>
+
+        <div class="bloc-cgu-obligatoire">
+          <input type="checkbox" id="cguDirAccepte">
+          <label for="cguDirAccepte">
+            <strong>J'ai lu et j'accepte obligatoirement les <button type="button" onclick="ouvrirModalCguInscription('cguDirAccepte')" style="background:none;border:none;padding:0;color:#C2410C;font-weight:800;text-decoration:underline;cursor:pointer;font-size:inherit;">Conditions Générales d'Utilisation</button></strong> avant de créer mon établissement. *
+          </label>
+        </div>
+
+        <button class="btn btn-or" id="btnDirEtape1Suivant" style="width:100%;margin-top:16px;" onclick="passerAuPaiementDirecteur()">
+          Ouvrir mon compte gratuitement et explorer →
+        </button>
+        <div id="msgDirEtape1" class="msg"></div>
+      </div>
+
+      <!-- Colonne droite : Résumé clair de la formule & fonctionnalités -->
+      <aside class="lg:col-span-5 bg-white border border-slate-200 rounded-2xl p-6 shadow-sm lg:sticky lg:top-24">
+        <div class="text-xs font-extrabold uppercase tracking-wider text-slate-500 mb-2">Résumé de votre formule</div>
+        <div class="flex items-baseline justify-between gap-3 pb-4 border-b border-slate-100">
+          <h3 id="resumeDirTitre" class="text-lg font-extrabold text-slate-950">Inscription Gratuite</h3>
+          <span id="resumeDirPrix" class="text-xl font-extrabold text-emerald-700 whitespace-nowrap">0 F CFA</span>
+        </div>
+
+        <dl class="py-4 space-y-2.5 text-xs sm:text-sm border-b border-slate-100">
+          <div class="flex justify-between gap-2">
+            <dt class="text-slate-500">Cycles couverts</dt>
+            <dd id="resumeDirCycles" class="font-bold text-slate-900 text-right">Tous cycles</dd>
+          </div>
+          <div class="flex justify-between gap-2">
+            <dt class="text-slate-500">Nombre de classes</dt>
+            <dd id="resumeDirClasses" class="font-bold text-slate-900 text-right">Illimité (visite)</dd>
+          </div>
+          <div class="flex justify-between gap-2">
+            <dt class="text-slate-500">Bulletins PDF</dt>
+            <dd id="resumeDirBulletins" class="font-bold text-slate-900 text-right">Au démarrage payant</dd>
+          </div>
+        </dl>
+
+        <div class="pt-4">
+          <div class="text-xs font-extrabold uppercase tracking-wider text-slate-500 mb-2.5">Fonctionnalités disponibles</div>
+          <ul id="resumeDirFeatures" class="space-y-2 text-xs sm:text-sm text-slate-700"></ul>
+        </div>
+
+        <div class="mt-5 pt-4 border-t border-slate-100 text-xs text-slate-500 leading-relaxed">
+          Besoin d'aide ? WhatsApp / Appel : <b class="text-slate-800">+228 97 29 39 61</b> ou <b class="text-slate-800">+228 91 99 00 26</b>.
+        </div>
+      </aside>
+    </div>
+
+    <!-- Sous-étape 2 : Règlement de l'abonnement (uniquement si formule payante) -->
+    <div id="dirEtape2" style="display:none;" class="max-w-3xl mx-auto bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 shadow-sm">
+      <div class="mb-5">
+        <p class="text-xs font-extrabold uppercase tracking-wider text-orange-600 mb-1">Étape 2 sur 2 · Règlement &amp; Activation</p>
+        <h2 class="text-xl sm:text-2xl font-extrabold text-slate-950">Finaliser votre abonnement</h2>
+        <p class="text-xs sm:text-sm text-slate-600 mt-1">Effectuez votre paiement via l'un des moyens ci-dessous et indiquez votre référence pour activer l'école immédiatement.</p>
+      </div>
+
+      <div class="bg-orange-50/70 border border-orange-200 rounded-xl p-4 mb-5 flex flex-wrap justify-between items-center gap-3">
+        <div>
+          <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Établissement</div>
+          <div class="font-extrabold text-base text-slate-950" id="recapDirNomEcole">École</div>
+          <div class="text-xs text-slate-600" id="recapDirResponsable">Responsable : —</div>
+        </div>
+        <div class="text-right">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Total (9 mois)</div>
+          <div class="text-2xl font-extrabold text-orange-600" id="recapDirMontant">10 000 F CFA</div>
+          <div class="text-xs font-semibold text-slate-700" id="recapDirPlan">École Primaire (Avec bulletins)</div>
+        </div>
+      </div>
+
+      <label class="block text-sm font-bold text-slate-900 mb-2">Choisissez votre moyen de paiement :</label>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3" id="grilleMoyensDir">
+        <div class="carte-moyen-paiement actif" data-moyen="moov_money" onclick="selectionnerMoyenDir('moov_money')">
+          <div class="w-full aspect-[4/3] rounded-lg overflow-hidden bg-slate-50 border border-slate-200">
+            <img src="assets/images/moov_money_badge_1795788443064.jpg" alt="Moov Money" referrerPolicy="no-referrer" class="w-full h-full object-cover">
+          </div>
+          <b class="text-xs sm:text-sm text-slate-950 block">Moov Money</b>
+          <span class="text-[11px] text-slate-500">+228 97 29 39 61</span>
+        </div>
+
+        <div class="carte-moyen-paiement" data-moyen="mixx_money" onclick="selectionnerMoyenDir('mixx_money')">
+          <div class="w-full aspect-[4/3] rounded-lg overflow-hidden bg-slate-50 border border-slate-200">
+            <img src="assets/images/mixx_yas_badge_1795788442483.jpg" alt="Mixx Money" referrerPolicy="no-referrer" class="w-full h-full object-cover">
+          </div>
+          <b class="text-xs sm:text-sm text-slate-950 block">Mixx Money</b>
+          <span class="text-[11px] text-slate-500">+228 91 99 00 26</span>
+        </div>
+
+        <div class="carte-moyen-paiement" data-moyen="paypal" onclick="selectionnerMoyenDir('paypal')">
+          <div class="w-full aspect-[4/3] rounded-lg bg-slate-50 border border-slate-200 flex flex-col items-center justify-center p-2">
+            <i class="fab fa-paypal text-2xl text-blue-700 mb-1"></i>
+            <span class="text-xs font-extrabold text-slate-900">PayPal</span>
+          </div>
+          <b class="text-xs sm:text-sm text-slate-950 block">PayPal</b>
+          <span class="text-[11px] text-slate-500">Carte / Compte</span>
+        </div>
+      </div>
+
+      <div id="zoneInstructionsDir" class="boite-instructions-paiement"></div>
+
+      <button class="btn btn-or" id="btnCreerEcole" style="width:100%;margin-top:20px;" onclick="soumettreDirecteur()">
+        📤 Envoyer la preuve de paiement et ouvrir mon espace
+      </button>
+      <p style="font-size:11.5px;color:#64748B;text-align:center;margin:8px 0 0 0;">
+        Votre espace s'ouvre immédiatement en mode découverte ; l'abonnement est activé dès vérification de votre référence par l'administrateur.
+      </p>
+      <div id="msgDir" class="msg"></div>
+
+      <div class="flex justify-between items-center mt-4 text-xs sm:text-sm">
+        <a href="#" onclick="retourDirEtape1(); return false;" class="text-slate-600 hover:text-slate-950 font-semibold">← Modifier mes informations / formule</a>
+        <a href="#" onclick="retourChoix(); return false;" class="text-slate-500 hover:text-slate-950">Annuler</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- ════════════════════════════════════════════════════════════
+       ÉTAPE 2B : ENSEIGNANT SOLO (1 CLASSE UNIQUE)
+       ════════════════════════════════════════════════════════════ -->
+  <div id="vueSolo" hidden>
+    <div class="mb-5 flex items-center justify-between gap-4">
+      <button type="button" onclick="retourChoix()" class="inline-flex items-center gap-2 text-xs sm:text-sm font-bold text-slate-600 hover:text-slate-950 bg-transparent border-0 cursor-pointer p-0">
+        <i class="fas fa-arrow-left"></i> Retour aux profils
+      </button>
+      <span class="text-xs font-bold uppercase tracking-wider text-sky-700">Enseignant Solo</span>
+    </div>
+
+    <!-- Sous-étape 1 : Formulaire Enseignant Solo + Choix formule clair -->
+    <div id="soloEtape1" class="grid lg:grid-cols-12 gap-6 items-start">
+      <div class="lg:col-span-7 bg-white border border-slate-200 rounded-2xl p-6 sm:p-7 shadow-sm">
+        <h2 class="text-xl sm:text-2xl font-extrabold text-slate-950 mb-1">Gérer ma classe unique</h2>
+        <p class="text-xs sm:text-sm text-slate-600 mb-5">Pour un seul enseignant et une seule classe : élèves, notes, relevés et ordre de mérite (sans bulletin).</p>
+
+        <div class="ligne-double">
+          <div>
+            <label>Nom de votre école / établissement *</label>
+            <input id="soloEcoleNom" placeholder="Ex: EPP Baguida ou Répétiteur indépendant">
+          </div>
+          <div>
+            <label>Ville / Quartier *</label>
+            <input id="soloEcoleLieu" placeholder="Ex: Lomé / Baguida">
+          </div>
+        </div>
+        <p style="font-size:11.5px;color:var(--muted);margin:-6px 0 12px 0;">
+          💡 Si votre école est déjà inscrite sur SAH avec un Directeur, utilisez plutôt le profil <b>Personnel d'école</b> pour la rejoindre.
+        </p>
+
+        <div class="ligne-double">
+          <div>
+            <label>Titre</label>
+            <select id="soloTitre"><option>M.</option><option>Mme</option></select>
+          </div>
+          <div>
+            <label>Votre nom complet *</label>
+            <input id="soloNom" placeholder="Ex: Jean Agbodo">
+          </div>
+        </div>
+
+        <div class="ligne-double">
+          <div>
+            <label>Nom de votre classe *</label>
+            <input id="soloNomClasse" placeholder="Ex: CM2 A ou 3e A">
+          </div>
+          <div>
+            <label>Niveau *</label>
+            <select id="soloNiveau">
+              <option value="CM2">CM2 (Primaire)</option>
+              <option value="CM1">CM1 (Primaire)</option>
+              <option value="CE2">CE2 (Primaire)</option>
+              <option value="CE1">CE1 (Primaire)</option>
+              <option value="CP2">CP2 (Primaire)</option>
+              <option value="CP1">CP1 (Primaire)</option>
+              <option value="6 EME">6e (Collège)</option>
+              <option value="5 EME">5e (Collège)</option>
+              <option value="4 EME">4e (Collège)</option>
+              <option value="3 EME">3e (Collège)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="ligne-double">
+          <div>
+            <label>Téléphone (optionnel)</label>
+            <input id="soloTel" placeholder="Ex: 90000000">
+          </div>
+          <div>
+            <label>Année scolaire</label>
+            <input id="soloAnnee" value="2026-2027">
+          </div>
+        </div>
+
+        <!-- Formule Solo visible dès le début -->
+        <div class="mt-4 pt-4 border-t border-slate-100">
+          <label class="block text-xs font-extrabold uppercase tracking-wider text-slate-500 mb-2.5">Choisissez votre formule</label>
+          <div class="space-y-2.5" id="grillePlansSolo">
+            <div class="plan-radio-card plan-gratuit selectionne" data-plansolo="gratuit" onclick="selectionnerPlanSolo('gratuit')">
+              <div>
+                <div class="font-bold text-sm text-slate-950">Inscription Gratuite (Découverte)</div>
+                <div class="text-xs text-slate-600 mt-0.5">Ouvrez votre classe et explorez librement · Abonnement au démarrage</div>
+              </div>
+              <div class="text-right shrink-0">
+                <div class="font-extrabold text-sm text-emerald-700">0 F CFA</div>
+              </div>
+            </div>
+
+            <div class="plan-radio-card" data-plansolo="basique" onclick="selectionnerPlanSolo('basique')">
+              <div>
+                <div class="font-bold text-sm text-slate-950">Basique (Enseignant seul)</div>
+                <div class="text-xs text-slate-600 mt-0.5">1 enseignant · 1 classe · Élèves, notes, relevés (sans bulletin)</div>
+              </div>
+              <div class="text-right shrink-0">
+                <div class="font-extrabold text-sm text-orange-600">2 500 F</div>
+                <div class="text-[11px] text-slate-500">pour 9 mois</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="mt-5 pt-4 border-t border-slate-100">
+          <div class="ligne-double">
+            <div>
+              <label>Adresse Gmail / E-mail *</label>
+              <input type="email" id="soloIdentifiant" required placeholder="ex: nom@gmail.com">
+              <small style="color:var(--muted);font-size:11px;">Obligatoire pour la récupération par code en cas d'oubli.</small>
+            </div>
+            <div>
+              <label>Mot de passe *</label>
+              <input type="password" id="soloMotDePasse" placeholder="Au moins 6 caractères">
+            </div>
+          </div>
+        </div>
+
+        <div class="bloc-cgu-obligatoire">
+          <input type="checkbox" id="cguSoloAccepte">
+          <label for="cguSoloAccepte">
+            <strong>J'ai lu et j'accepte obligatoirement les <button type="button" onclick="ouvrirModalCguInscription('cguSoloAccepte')" style="background:none;border:none;padding:0;color:#C2410C;font-weight:800;text-decoration:underline;cursor:pointer;font-size:inherit;">Conditions Générales d'Utilisation</button></strong> avant de créer mon compte. *
+          </label>
+        </div>
+
+        <button class="btn btn-or" id="btnSoloEtape1Suivant" style="width:100%;margin-top:16px;" onclick="passerAuPaiementSolo()">
+          Ouvrir mon compte gratuitement et explorer →
+        </button>
+        <div id="msgSoloEtape1" class="msg"></div>
+      </div>
+
+      <!-- Résumé Solo -->
+      <aside class="lg:col-span-5 bg-white border border-slate-200 rounded-2xl p-6 shadow-sm lg:sticky lg:top-24">
+        <div class="text-xs font-extrabold uppercase tracking-wider text-slate-500 mb-2">Résumé Enseignant Solo</div>
+        <div class="flex items-baseline justify-between gap-3 pb-4 border-b border-slate-100">
+          <h3 id="resumeSoloTitre" class="text-lg font-extrabold text-slate-950">Inscription Gratuite</h3>
+          <span id="resumeSoloPrix" class="text-xl font-extrabold text-emerald-700 whitespace-nowrap">0 F CFA</span>
+        </div>
+        <ul id="resumeSoloFeatures" class="py-4 space-y-2 text-xs sm:text-sm text-slate-700"></ul>
+        <div class="pt-4 border-t border-slate-100 text-xs text-slate-500 leading-relaxed">
+          Note : La formule Enseignant seul n'inclut pas les bulletins PDF. Pour les bulletins officiels, créez une école avec la formule Primaire + Bulletins, Collège ou VIP.
+        </div>
+      </aside>
+    </div>
+
+    <!-- Sous-étape 2 : Paiement Basique (2 500 F) -->
+    <div id="soloEtape2" style="display:none;" class="max-w-3xl mx-auto bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 shadow-sm">
+      <div class="mb-5">
+        <p class="text-xs font-extrabold uppercase tracking-wider text-orange-600 mb-1">Étape 2 sur 2 · Activation Basique</p>
+        <h2 class="text-xl sm:text-2xl font-extrabold text-slate-950">Activer mon espace classe (2 500 F CFA / 9 mois)</h2>
+      </div>
+
+      <div class="bg-orange-50/70 border border-orange-200 rounded-xl p-4 mb-5 flex flex-wrap justify-between items-center gap-3">
+        <div>
+          <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Classe</div>
+          <div class="font-extrabold text-base text-slate-950" id="recapSoloClasse">Classe</div>
+          <div class="text-xs text-slate-600" id="recapSoloEnseignant">Enseignant : —</div>
+        </div>
+        <div class="text-right">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Tarif (9 mois)</div>
+          <div class="text-2xl font-extrabold text-orange-600" id="recapSoloMontant">2 500 F CFA / 9 mois</div>
+          <div class="text-xs font-semibold text-slate-700" id="recapSoloPlan">Basique (1 seul enseignant · 1 seule classe · Sans bulletin)</div>
+        </div>
+      </div>
+
+      <div id="zoneMoyensPaiementSolo">
+        <label class="block text-sm font-bold text-slate-900 mb-2">Moyen de règlement :</label>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3" id="grilleMoyensSolo">
+          <div class="carte-moyen-paiement actif" data-moyensolo="moov_money" onclick="selectionnerMoyenSolo('moov_money')">
+            <div class="w-full aspect-[4/3] rounded-lg overflow-hidden bg-slate-50 border border-slate-200">
+              <img src="assets/images/moov_money_badge_1795788443064.jpg" alt="Moov Money" referrerPolicy="no-referrer" class="w-full h-full object-cover">
+            </div>
+            <b class="text-xs sm:text-sm text-slate-950 block">Moov Money</b>
+            <span class="text-[11px] text-slate-500">+228 97 29 39 61</span>
+          </div>
+
+          <div class="carte-moyen-paiement" data-moyensolo="mixx_money" onclick="selectionnerMoyenSolo('mixx_money')">
+            <div class="w-full aspect-[4/3] rounded-lg overflow-hidden bg-slate-50 border border-slate-200">
+              <img src="assets/images/mixx_yas_badge_1795788442483.jpg" alt="Mixx Money" referrerPolicy="no-referrer" class="w-full h-full object-cover">
+            </div>
+            <b class="text-xs sm:text-sm text-slate-950 block">Mixx Money</b>
+            <span class="text-[11px] text-slate-500">+228 91 99 00 26</span>
+          </div>
+
+          <div class="carte-moyen-paiement" data-moyensolo="paypal" onclick="selectionnerMoyenSolo('paypal')">
+            <div class="w-full aspect-[4/3] rounded-lg bg-slate-50 border border-slate-200 flex flex-col items-center justify-center p-2">
+              <i class="fab fa-paypal text-2xl text-blue-700 mb-1"></i>
+              <span class="text-xs font-extrabold text-slate-900">PayPal</span>
+            </div>
+            <b class="text-xs sm:text-sm text-slate-950 block">PayPal</b>
+            <span class="text-[11px] text-slate-500">Carte / Compte</span>
+          </div>
+        </div>
+        <div id="zoneInstructionsSolo" class="boite-instructions-paiement"></div>
+      </div>
+
+      <button class="btn btn-or" id="btnCreerSolo" style="width:100%;margin-top:20px;" onclick="soumettreSolo()">
+        📤 Envoyer la preuve de paiement et ouvrir mon espace
+      </button>
+      <p style="font-size:11.5px;color:#64748B;text-align:center;margin:8px 0 0 0;">
+        Votre classe s'ouvre en mode découverte ; l'abonnement est activé dès vérification de votre référence par l'administrateur.
+      </p>
+      <div id="msgSolo" class="msg"></div>
+
+      <div class="flex justify-between items-center mt-4 text-xs sm:text-sm">
+        <a href="#" onclick="retourSoloEtape1(); return false;" class="text-slate-600 hover:text-slate-950 font-semibold">← Modifier mes informations</a>
+        <a href="#" onclick="retourChoix(); return false;" class="text-slate-500 hover:text-slate-950">Annuler</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- ════════════════════════════════════════════════════════════
+       ÉTAPE 2C : REJOINDRE UNE ÉCOLE EXISTANTE
+       ════════════════════════════════════════════════════════════ -->
+  <div id="vueRejoindre" hidden>
+    <div class="max-w-2xl mx-auto">
+      <div class="mb-5 flex items-center justify-between gap-4">
+        <button type="button" onclick="retourChoix()" class="inline-flex items-center gap-2 text-xs sm:text-sm font-bold text-slate-600 hover:text-slate-950 bg-transparent border-0 cursor-pointer p-0">
+          <i class="fas fa-arrow-left"></i> Retour aux profils
+        </button>
+        <span class="text-xs font-bold uppercase tracking-wider text-emerald-700">Personnel d'école</span>
+      </div>
+
+      <div class="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 shadow-sm">
+        <h2 class="text-xl sm:text-2xl font-extrabold text-slate-950 mb-1">Rejoindre une école existante</h2>
+        <p class="text-xs sm:text-sm text-slate-600 mb-5">Sélectionnez votre établissement pour rattacher votre compte enseignant ou secrétaire (aucun abonnement à payer de votre côté).</p>
+
+        <div class="ligne-double">
+          <div>
+            <label>Type de compte *</label>
+            <select id="rejRole" onchange="onRejRoleChange()">
+              <option value="enseignant">Enseignant(e)</option>
+              <option value="secretaire">Secrétaire</option>
+            </select>
+          </div>
+          <div>
+            <label>Titre</label>
+            <select id="rejTitre"><option>M.</option><option>Mme</option></select>
+          </div>
+        </div>
+
+        <label>Nom complet *</label>
+        <input id="rejNom" placeholder="Nom et prénom(s)">
+
+        <label>École *</label>
+        <select id="rejEcole" onchange="onRejEcoleChange()"><option value="">-- Choisir votre école --</option></select>
+
+        <div id="zoneRejClasse">
+          <label>Classe assignée</label>
+          <select id="rejClasse" disabled><option value="">-- Choisir d'abord l'école --</option></select>
+        </div>
+
+        <div id="zoneRejMatiere" style="display:none;">
+          <label>Matière enseignée (Collège)</label>
+          <select id="rejMatiere"></select>
+        </div>
+
+        <div class="ligne-double">
+          <div>
+            <label>Téléphone (recommandé)</label>
+            <input id="rejTel" placeholder="Ex: +228 90000000">
+          </div>
+          <div>
+            <label>Adresse Gmail / E-mail *</label>
+            <input type="email" id="rejIdentifiant" required placeholder="ex: nom@gmail.com">
+            <small style="color:var(--muted);font-size:11px;">Obligatoire pour recevoir votre code de récupération en cas d'oubli.</small>
+          </div>
+        </div>
+
+        <label>Mot de passe *</label>
+        <input type="password" id="rejMotDePasse" placeholder="Au moins 6 caractères">
+
+        <div class="bloc-cgu-obligatoire">
+          <input type="checkbox" id="cguRejAccepte">
+          <label for="cguRejAccepte">
+            <strong>J'ai lu et j'accepte obligatoirement les <button type="button" onclick="ouvrirModalCguInscription('cguRejAccepte')" style="background:none;border:none;padding:0;color:#C2410C;font-weight:800;text-decoration:underline;cursor:pointer;font-size:inherit;">Conditions Générales d'Utilisation</button></strong> avant d'envoyer ma demande. *
+          </label>
+        </div>
+
+        <button class="btn btn-or" id="btnRej" style="width:100%;margin-top:16px;" onclick="soumettreRejoindre()">
+          Envoyer ma demande de compte
+        </button>
+        <div id="msgRej" class="msg"></div>
+      </div>
+    </div>
+  </div>
+
+</main>
+
+<!-- Modale lecture des Conditions Générales d'Utilisation -->
+<div id="modalCguInscription" style="display:none;position:fixed;inset:0;z-index:200;background:rgba(15,23,42,0.72);backdrop-filter:blur(4px);align-items:center;justify-content:center;padding:16px;" onclick="if(event.target===this) fermerModalCguInscription();">
+  <div style="background:#FFFFFF;border-radius:18px;max-width:560px;width:100%;padding:24px;box-shadow:0 24px 60px rgba(10,25,47,0.28);border:1px solid #E2E8F0;max-height:90vh;overflow-y:auto;position:relative;">
+    <button type="button" onclick="fermerModalCguInscription()" style="position:absolute;top:14px;right:16px;background:none;border:none;font-size:24px;color:#64748B;cursor:pointer;line-height:1;">&times;</button>
+    <div style="margin-bottom:14px;">
+      <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.06em;color:#C2410C;">Cadre légal &amp; Engagement</div>
+      <h3 style="margin:4px 0 0 0;font-size:22px;font-weight:800;color:#0A192F;">Conditions Générales d'Utilisation</h3>
+    </div>
+    <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:12px;padding:16px;font-size:13.5px;line-height:1.65;color:#1E293B;">
+      <p style="margin:0 0 10px 0;"><strong style="color:#0A192F;">Propriété et confidentialité des données scolaires :</strong> Chaque établissement reste seul propriétaire des données saisies (élèves, notes et bulletins). Les données d'une école ne sont jamais visibles par un autre établissement.</p>
+      <p style="margin:0 0 10px 0;"><strong style="color:#0A192F;">1. Responsabilité de saisie :</strong> Les notes, moyennes et dossiers saisis par les enseignants et directeurs engagent leur responsabilité pédagogique et administrative.</p>
+      <p style="margin:0 0 10px 0;"><strong style="color:#0A192F;">2. Sauvegarde &amp; Disponibilité :</strong> La plateforme assure un stockage chiffré dans le cloud avec synchronisation continue pour garantir la pérennité de vos archives scolaires.</p>
+      <p style="margin:0 0 10px 0;"><strong style="color:#0A192F;">3. Respect du secret pédagogique :</strong> Les comptes utilisateurs sont personnels et ne doivent pas être partagés. Tout accès non autorisé est strictement interdit.</p>
+      <p style="margin:0;"><strong style="color:#0A192F;">4. Abonnements &amp; Évolution :</strong> Les abonnements d'établissement sont annuels et évolutifs uniquement vers une formule supérieure ou adaptée à vos besoins.</p>
+    </div>
+    <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:18px;flex-wrap:wrap;">
+      <button type="button" class="btn btn-fantome" onclick="fermerModalCguInscription()">Fermer</button>
+      <button type="button" class="btn btn-or" onclick="accepterCguInscriptionDepuisModal()">✓ J'ai lu et j'accepte</button>
+    </div>
+  </div>
+</div>
+
+<script src="js/supabaseClient.js?v=20261201"></script>
+<script src="js/auth.js?v=20261201"></script>
+<script src="js/constantes.js?v=20261201"></script>
+<script src="js/abonnements.js?v=20261201"></script>
+<script src="js/db.js?v=20261201"></script>
+<script>
+let ECOLES_LISTE = [];
+let PLAN_DIR_CHOISI = "gratuit";
+let CLASSES_MAX_DIR = 999;
+let MOYEN_DIR_CHOISI = "moov_money";
+
+let PLAN_SOLO_CHOISI = "gratuit";
+let MOYEN_SOLO_CHOISI = "moov_money";
+let CGU_CHECKBOX_CIBLE = "cguDirAccepte";
+
+function ouvrirModalCguInscription(checkboxId) {
+  if (checkboxId) CGU_CHECKBOX_CIBLE = checkboxId;
+  const m = document.getElementById("modalCguInscription");
+  if (m) m.style.display = "flex";
+}
+
+function fermerModalCguInscription() {
+  const m = document.getElementById("modalCguInscription");
+  if (m) m.style.display = "none";
+}
+
+function accepterCguInscriptionDepuisModal() {
+  const cb = document.getElementById(CGU_CHECKBOX_CIBLE);
+  if (cb) cb.checked = true;
+  try { localStorage.setItem("SAH_CONDITIONS_ACCEPTEES_V1", "true"); } catch (_) {}
+  fermerModalCguInscription();
+}
+
+function verifierCguAcceptee(checkboxId, msgEl) {
+  const cb = document.getElementById(checkboxId);
+  if (cb && cb.checked) return true;
+  if (msgEl) {
+    msgEl.className = "msg msg-error";
+    msgEl.textContent = "⚠️ Veuillez lire et accepter les Conditions Générales d'Utilisation avant de créer votre compte.";
+    msgEl.style.display = "block";
+  }
+  if (cb) cb.focus();
+  return false;
+}
+
+const DETAILS_PLANS_DIR = {
+  gratuit: {
+    titre: "Inscription Gratuite",
+    prix: "0 F CFA",
+    prixColor: "text-emerald-700",
+    cycles: "Tous cycles",
+    classes: "Illimitées (visite)",
+    bulletins: "Au démarrage payant",
+    features: [
+      "Ouverture immédiate sans payer",
+      "Création libre des classes pour découvrir l'espace",
+      "Visite complète des menus et outils de l'établissement",
+      "Abonnement demandé uniquement quand vous démarrez l'activité"
+    ]
+  },
+  primaire_sans_bulletin: {
+    titre: "École Primaire (Sans bulletin)",
+    prix: "7 500 F / 9 mois",
+    prixColor: "text-slate-950",
+    cycles: "Primaire (Maternelle – CM2)",
+    classes: "0 à 6 classes",
+    bulletins: "Non inclus",
+    features: [
+      "Jusqu'à 6 classes de Maternelle et Primaire",
+      "Inscription des élèves & comptes enseignants",
+      "Saisie des notes, relevés & ordre de mérite PDF",
+      "Rapports d'évaluation (sans bulletins individuels)"
+    ]
+  },
+  primaire_avec_bulletin: {
+    titre: "École Primaire (Avec bulletins)",
+    prix: "10 000 F / 9 mois",
+    prixColor: "text-orange-600",
+    cycles: "Primaire (Maternelle – CM2)",
+    classes: "Limite 12 classes",
+    bulletins: "Bulletins PDF inclus",
+    features: [
+      "Jusqu'à 12 classes de Maternelle et Primaire",
+      "Inscription des élèves & comptes enseignants",
+      "Relevés de notes, ordre de mérite & rapports PDF",
+      "Bulletins scolaires officiels PDF avec logo inclus"
+    ]
+  },
+  college_seul: {
+    titre: "Collège Seul",
+    prix: "10 000 F / 9 mois",
+    prixColor: "text-slate-950",
+    cycles: "Collège (6e à 3e)",
+    classes: "4 classes",
+    bulletins: "Tous trimestres inclus",
+    features: [
+      "4 classes de Collège (6e, 5e, 4e, 3e)",
+      "Gestion des professeurs par matière & coefficients",
+      "Calcul automatique des moyennes, rangs & mérite",
+      "Bulletins officiels PDF de tous les trimestres inclus"
+    ]
+  },
+  vip: {
+    titre: "VIP (Classes illimitées)",
+    prix: "20 000 F / 9 mois",
+    prixColor: "text-orange-600",
+    cycles: "Maternelle, Primaire & Collège",
+    classes: "Illimitées (9 mois)",
+    bulletins: "Tous bulletins PDF inclus",
+    features: [
+      "Nombre de classes et d'élèves illimité pendant 9 mois",
+      "Tous cycles : Maternelle, Primaire et Collège",
+      "Relevés, ordres de mérite et rapports PDF",
+      "Tous les bulletins officiels PDF de tous les trimestres"
+    ]
+  }
+};
+
+function mettreAJourResumeDir() {
+  const info = DETAILS_PLANS_DIR[PLAN_DIR_CHOISI] || DETAILS_PLANS_DIR.gratuit;
+  const elT = document.getElementById("resumeDirTitre");
+  const elP = document.getElementById("resumeDirPrix");
+  const elCy = document.getElementById("resumeDirCycles");
+  const elCl = document.getElementById("resumeDirClasses");
+  const elB = document.getElementById("resumeDirBulletins");
+  const elF = document.getElementById("resumeDirFeatures");
+  if (elT) elT.textContent = info.titre;
+  if (elP) {
+    elP.textContent = info.prix;
+    elP.className = "text-xl font-extrabold whitespace-nowrap " + info.prixColor;
+  }
+  if (elCy) elCy.textContent = info.cycles;
+  if (elCl) elCl.textContent = info.classes;
+  if (elB) elB.textContent = info.bulletins;
+  if (elF) {
+    elF.innerHTML = info.features.map(f =>
+      `<li class="flex items-start gap-2"><i class="fas fa-check text-emerald-600 mt-1 shrink-0"></i><span>${f}</span></li>`
+    ).join("");
+  }
+}
+
+function mettreAJourResumeSolo() {
+  const estBasique = PLAN_SOLO_CHOISI === "basique";
+  const elT = document.getElementById("resumeSoloTitre");
+  const elP = document.getElementById("resumeSoloPrix");
+  const elF = document.getElementById("resumeSoloFeatures");
+  const features = estBasique ? [
+    "1 seul enseignant · 1 seule classe pendant 9 mois",
+    "Inscription des élèves et gestion de la classe",
+    "Saisie des notes et calcul automatique des moyennes",
+    "Relevés de notes et ordre de mérite (sans bulletin)"
+  ] : [
+    "Ouverture gratuite immédiate sans payer",
+    "Visite de votre espace classe unique",
+    "Forfait Basique (2 500 F / 9 mois) demandé au démarrage",
+    "Sans bulletin PDF (réservé aux formules École / VIP)"
+  ];
+  if (elT) elT.textContent = estBasique ? "Basique (Enseignant seul)" : "Inscription Gratuite";
+  if (elP) {
+    elP.textContent = estBasique ? "2 500 F / 9 mois" : "0 F CFA";
+    elP.className = "text-xl font-extrabold whitespace-nowrap " + (estBasique ? "text-orange-600" : "text-emerald-700");
+  }
+  if (elF) {
+    elF.innerHTML = features.map(f =>
+      `<li class="flex items-start gap-2"><i class="fas fa-check text-emerald-600 mt-1 shrink-0"></i><span>${f}</span></li>`
+    ).join("");
+  }
+}
+
+function demarrerInscriptionPlan(role, planId, classesMax) {
+  choisirParcours(role);
+  if (role === "solo") {
+    selectionnerPlanSolo(planId);
+  } else {
+    selectionnerPlanDir(planId, classesMax);
+  }
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function choisirParcours(parcours) {
+  document.getElementById("vueChoix").hidden = true;
+  document.getElementById("vueDirecteur").hidden = (parcours !== "directeur");
+  document.getElementById("vueSolo").hidden = (parcours !== "solo");
+  document.getElementById("vueRejoindre").hidden = (parcours !== "rejoindre");
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function retourChoix() {
+  document.getElementById("vueChoix").hidden = false;
+  document.getElementById("vueDirecteur").hidden = true;
+  document.getElementById("vueSolo").hidden = true;
+  document.getElementById("vueRejoindre").hidden = true;
+  retourDirEtape1();
+  retourSoloEtape1();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function selectionnerPlanDir(plan, classesMax) {
+  const formule = typeof resoudreFormuleParId === "function" ? resoudreFormuleParId(plan) : null;
+  PLAN_DIR_CHOISI = formule ? formule.id : plan;
+  CLASSES_MAX_DIR = (PLAN_DIR_CHOISI === "gratuit") ? 999 : (classesMax || (formule ? formule.classesMax : 6));
+  document.querySelectorAll("#grillePlansDir .plan-radio-card").forEach(el => {
+    el.classList.toggle("selectionne", el.dataset.plan === PLAN_DIR_CHOISI);
+  });
+  const btn = document.getElementById("btnDirEtape1Suivant");
+  if (btn) {
+    btn.textContent = PLAN_DIR_CHOISI === "gratuit"
+      ? "Ouvrir mon compte gratuitement et explorer →"
+      : "Continuer vers le règlement & l'activation →";
+  }
+  mettreAJourResumeDir();
+}
+
+function getModulesDir() {
+  return ["notes_bulletins"];
+}
+
+function calculerMontantDir() {
+  const modules = getModulesDir();
+  return calculerTarifAbonnement(CLASSES_MAX_DIR, modules, PLAN_DIR_CHOISI);
+}
+
+// ─── ÉTAPE PAIEMENT DIRECTEUR ───
+function passerAuPaiementDirecteur() {
+  const nomEcole = document.getElementById("dirEcoleNom").value.trim();
+  const lieu = document.getElementById("dirEcoleLieu").value.trim();
+  const tel = document.getElementById("dirEcoleTel").value.trim();
+  const nomDir = document.getElementById("dirNomComplet").value.trim();
+  const identifiant = document.getElementById("dirIdentifiant").value.trim();
+  const mdp = document.getElementById("dirMotDePasse").value;
+  const msg = document.getElementById("msgDirEtape1");
+
+  msg.style.display = "none";
+  if (!nomEcole || !lieu || !tel || !nomDir || !identifiant || !mdp) {
+    msg.className = "msg msg-error";
+    msg.textContent = "Veuillez renseigner tous les champs obligatoires (*) avant de continuer.";
+    msg.style.display = "block";
+    return;
+  }
+  if (typeof estEmailReelValide === "function" ? !estEmailReelValide(identifiant) : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifiant)) {
+    msg.className = "msg msg-error";
+    msg.textContent = "Veuillez renseigner une véritable adresse Gmail ou e-mail (ex: nom@gmail.com) pour sécuriser la récupération du compte.";
+    msg.style.display = "block";
+    document.getElementById("dirIdentifiant")?.focus();
+    return;
+  }
+  if (mdp.length < 6) {
+    msg.className = "msg msg-error";
+    msg.textContent = "Le mot de passe doit comporter au moins 6 caractères.";
+    msg.style.display = "block";
+    return;
+  }
+  if (!verifierCguAcceptee("cguDirAccepte", msg)) return;
+
+  if (PLAN_DIR_CHOISI === "gratuit") {
+    soumettreDirecteur();
+    return;
+  }
+
+  const montant = calculerMontantDir();
+  const formuleDir = typeof resoudreFormuleParId === "function" ? resoudreFormuleParId(PLAN_DIR_CHOISI) : null;
+  const nomFormule = formuleDir ? `${formuleDir.nom} (${formuleDir.classesMax === 999 ? 'Classes illimitées' : formuleDir.classesMax + ' classes'})` : "École Primaire (Avec bulletins)";
+
+  document.getElementById("recapDirNomEcole").textContent = nomEcole + " (" + lieu + ")";
+  document.getElementById("recapDirResponsable").textContent = "Responsable : " + document.getElementById("dirTitre").value + " " + nomDir + " · Tél : " + tel;
+  document.getElementById("recapDirMontant").textContent = montant.toLocaleString("fr-FR") + " F CFA";
+  document.getElementById("recapDirPlan").textContent = nomFormule;
+
+  document.getElementById("dirEtape1").style.display = "none";
+  document.getElementById("dirEtape2").style.display = "block";
+  selectionnerMoyenDir(MOYEN_DIR_CHOISI);
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function retourDirEtape1() {
+  const e1 = document.getElementById("dirEtape1");
+  const e2 = document.getElementById("dirEtape2");
+  if (e1 && e2) {
+    e1.style.display = "grid";
+    e2.style.display = "none";
+  }
+}
+
+function selectionnerMoyenDir(moyenId) {
+  MOYEN_DIR_CHOISI = moyenId;
+  document.querySelectorAll("#grilleMoyensDir .carte-moyen-paiement").forEach(el => {
+    el.classList.toggle("actif", el.dataset.moyen === moyenId);
+  });
+  rendreInstructionsDir();
+}
+
+function copierCodeUssd(code, btn) {
+  navigator.clipboard.writeText(code);
+  if (btn) {
+    const orig = btn.innerHTML;
+    btn.innerHTML = "Copié !";
+    setTimeout(() => { btn.innerHTML = orig; }, 2000);
+  }
+}
+
+function rendreInstructionsDir() {
+  const zone = document.getElementById("zoneInstructionsDir");
+  const montant = calculerMontantDir();
+  const telEcole = document.getElementById("dirEcoleTel").value.trim();
+
+  if (MOYEN_DIR_CHOISI === "moov_money" || MOYEN_DIR_CHOISI === "mixx_money") {
+    const u = typeof genererCodeDirectUssd === "function"
+      ? genererCodeDirectUssd(MOYEN_DIR_CHOISI, montant)
+      : {
+          code: MOYEN_DIR_CHOISI === "moov_money" ? `*155*1*1*97293961*${montant}#` : `*145*1*${montant}*91990026#`,
+          telHref: MOYEN_DIR_CHOISI === "moov_money" ? `tel:*155*1*1*97293961*${montant}%23` : `tel:*145*1*${montant}*91990026%23`,
+          numeroOfficiel: MOYEN_DIR_CHOISI === "moov_money" ? "+228 97 29 39 61" : "+228 91 99 00 26",
+          codePiSpi: MOYEN_DIR_CHOISI === "moov_money" ? "ce21f29c-d96a-4d7c-bbad-2c72c4cf4a3a" : "2842c3d2-ded1-4191-a63e-8c7c09be8c9a"
+        };
+    const estMoov = MOYEN_DIR_CHOISI === "moov_money";
+    const nomReseau = estMoov ? "Moov Money (Flooz)" : "Mixx Money (Yas)";
+    zone.innerHTML = `
+      <div style="font-weight:700;color:var(--navy);font-size:14px;margin-bottom:6px;">
+        Règlement par ${nomReseau} — ${montant.toLocaleString('fr-FR')} F CFA
+      </div>
+      <div style="background:#ECFDF5;border:1px solid #6EE7B7;border-radius:8px;padding:10px 12px;margin-bottom:10px;">
+        <div style="font-size:12px;font-weight:800;color:#065F46;margin-bottom:4px;">
+          1. Méthode simple (Code direct · Confirmez juste par votre code secret) :
+        </div>
+        <div class="code-ussd-bloc" style="gap:8px;margin:6px 0;">
+          <span style="font-family:monospace;font-size:13.5px;font-weight:800;">${escapeHtml(u.code)}</span>
+          <button type="button" class="btn-copier-ussd" style="flex-shrink:0;" onclick="copierCodeUssd('${escapeJsStr(u.code)}', this)">Copier code</button>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:6px;">
+          <a href="${escapeHtml(u.telHref)}" style="display:inline-flex;align-items:center;gap:6px;background:#059669;color:#fff;font-size:12.5px;font-weight:800;padding:8px 14px;border-radius:8px;text-decoration:none;">
+            📞 Composer directement
+          </a>
+          <span style="font-size:12px;color:#047857;">N° bénéficiaire : <b>${escapeHtml(u.numeroOfficiel)}</b></span>
+        </div>
+      </div>
+
+      <details style="font-size:12px;color:var(--muted);background:#fff;border:1px solid var(--border);border-radius:8px;padding:8px 10px;margin-bottom:10px;">
+        <summary style="cursor:pointer;font-weight:700;color:var(--navy);">2. Ou payer via le code PI-SPI (si vous utilisez l'app PI-SPI)</summary>
+        <div class="code-ussd-bloc" style="gap:8px;margin-top:8px;">
+          <span style="word-break:break-all;font-family:monospace;font-size:12px;">${escapeHtml(u.codePiSpi)}</span>
+          <button type="button" class="btn-copier-ussd" style="flex-shrink:0;" onclick="copierCodeUssd('${escapeJsStr(u.codePiSpi)}', this)">Copier PI-SPI</button>
+        </div>
+      </details>
+
+      <div class="ligne-double" style="margin-top:10px;">
+        <div>
+          <label>${estMoov ? "Votre numéro Moov payeur *" : "Votre numéro Mixx Money *"}</label>
+          <input id="dirPayeurTel" value="${escapeHtml(telEcole)}" placeholder="${estMoov ? "Ex: 97293961" : "Ex: 91990026"}">
+        </div>
+        <div>
+          <label>Réf. / ID transaction SMS reçu *</label>
+          <input id="dirPayeurRef" placeholder="${estMoov ? "Ex: MOOV-45012" : "Ex: TXN-892401"}">
+        </div>
+      </div>
+    `;
+  } else {
+    zone.innerHTML = `
+      <div style="font-weight:700;color:var(--navy);font-size:14px;margin-bottom:6px;">
+        Règlement par PayPal ou Carte Bancaire
+      </div>
+      <p style="font-size:13px;color:var(--muted);margin:0 0 10px 0;">
+        Versement de <b>${montant.toLocaleString('fr-FR')} F CFA</b> vers le compte PayPal :
+      </p>
+      <div class="code-ussd-bloc" style="background:#003087;color:#fff;">
+        <span>honoresossou71@gmail.com</span>
+        <a href="https://www.paypal.com" target="_blank" rel="noopener noreferrer" class="btn-copier-ussd" style="color:#fff;text-decoration:none;">Ouvrir PayPal ↗</a>
+      </div>
+      <div class="ligne-double" style="margin-top:10px;">
+        <div>
+          <label>Votre Email ou Téléphone PayPal *</label>
+          <input id="dirPayeurTel" value="${escapeHtml(telEcole)}" placeholder="Ex: votre-email@domaine.com">
+        </div>
+        <div>
+          <label>ID transaction reçu PayPal *</label>
+          <input id="dirPayeurRef" placeholder="Ex: 8JH942189...">
+        </div>
+      </div>
+    `;
+  }
+}
+
+// ─── ÉTAPE PAIEMENT SOLO ───
+function passerAuPaiementSolo() {
+  const ecoleNom = (document.getElementById("soloEcoleNom")?.value || "").trim();
+  const ecoleLieu = (document.getElementById("soloEcoleLieu")?.value || "").trim();
+  const nom = document.getElementById("soloNom").value.trim();
+  const nomClasse = document.getElementById("soloNomClasse").value.trim();
+  const identifiant = document.getElementById("soloIdentifiant").value.trim();
+  const mdp = document.getElementById("soloMotDePasse").value;
+  const msg = document.getElementById("msgSoloEtape1");
+
+  msg.style.display = "none";
+  if (!ecoleNom || !ecoleLieu || !nom || !nomClasse || !identifiant || !mdp) {
+    msg.className = "msg msg-error";
+    msg.textContent = "Veuillez remplir le nom de votre école, la ville, votre nom, la classe, votre adresse Gmail et le mot de passe.";
+    msg.style.display = "block";
+    return;
+  }
+  if (typeof estEmailReelValide === "function" ? !estEmailReelValide(identifiant) : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifiant)) {
+    msg.className = "msg msg-error";
+    msg.textContent = "Veuillez renseigner une véritable adresse Gmail ou e-mail (ex: nom@gmail.com) pour faciliter la récupération du compte.";
+    msg.style.display = "block";
+    document.getElementById("soloIdentifiant")?.focus();
+    return;
+  }
+  if (mdp.length < 6) {
+    msg.className = "msg msg-error";
+    msg.textContent = "Le mot de passe doit comporter au moins 6 caractères.";
+    msg.style.display = "block";
+    return;
+  }
+  if (!verifierCguAcceptee("cguSoloAccepte", msg)) return;
+
+  if (PLAN_SOLO_CHOISI === "gratuit") {
+    soumettreSolo();
+    return;
+  }
+
+  document.getElementById("recapSoloClasse").textContent = ecoleNom.toUpperCase() + " · " + nomClasse + " (" + document.getElementById("soloNiveau").value + ")";
+  document.getElementById("recapSoloEnseignant").textContent = "Enseignant : " + document.getElementById("soloTitre").value + " " + nom + " · " + ecoleLieu;
+
+  document.getElementById("soloEtape1").style.display = "none";
+  document.getElementById("soloEtape2").style.display = "block";
+  selectionnerMoyenSolo(MOYEN_SOLO_CHOISI);
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function retourSoloEtape1() {
+  const e1 = document.getElementById("soloEtape1");
+  const e2 = document.getElementById("soloEtape2");
+  if (e1 && e2) {
+    e1.style.display = "grid";
+    e2.style.display = "none";
+  }
+}
+
+function selectionnerPlanSolo(planId) {
+  PLAN_SOLO_CHOISI = (planId === "basique") ? "basique" : "gratuit";
+  document.querySelectorAll("#grillePlansSolo .plan-radio-card").forEach(el => {
+    el.classList.toggle("selectionne", el.dataset.plansolo === PLAN_SOLO_CHOISI);
+  });
+
+  const btnEtape1 = document.getElementById("btnSoloEtape1Suivant");
+  if (btnEtape1) {
+    btnEtape1.textContent = PLAN_SOLO_CHOISI === "basique"
+      ? "Continuer vers le règlement (2 500 F) →"
+      : "Ouvrir mon compte gratuitement et explorer →";
+  }
+
+  const zonePaiement = document.getElementById("zoneMoyensPaiementSolo");
+  const elMontant = document.getElementById("recapSoloMontant");
+  const elPlan = document.getElementById("recapSoloPlan");
+  const btnSolo = document.getElementById("btnCreerSolo");
+
+  if (PLAN_SOLO_CHOISI === "basique") {
+    if (elMontant) elMontant.textContent = "2 500 F CFA / 9 mois";
+    if (elPlan) elPlan.textContent = "Basique (1 seul enseignant · 1 seule classe · Sans bulletin)";
+    if (zonePaiement) zonePaiement.style.display = "block";
+    if (btnSolo) btnSolo.textContent = "📤 Envoyer la preuve de paiement et ouvrir mon espace";
+    selectionnerMoyenSolo(MOYEN_SOLO_CHOISI);
+  } else {
+    if (elMontant) elMontant.textContent = "0 F CFA (Gratuit)";
+    if (elPlan) elPlan.textContent = "Inscription Gratuite — Ouverture & exploration libre";
+    if (zonePaiement) zonePaiement.style.display = "none";
+    if (btnSolo) btnSolo.textContent = "Ouvrir mon compte gratuitement et explorer";
+  }
+  mettreAJourResumeSolo();
+}
+
+function selectionnerMoyenSolo(moyenId) {
+  MOYEN_SOLO_CHOISI = moyenId;
+  document.querySelectorAll("#grilleMoyensSolo .carte-moyen-paiement").forEach(el => {
+    el.classList.toggle("actif", el.dataset.moyensolo === moyenId);
+  });
+  rendreInstructionsSolo();
+}
+
+function rendreInstructionsSolo() {
+  const zone = document.getElementById("zoneInstructionsSolo");
+  if (!zone) return;
+  const montant = 2500;
+  const tel = document.getElementById("soloTel").value.trim();
+
+  if (MOYEN_SOLO_CHOISI === "moov_money" || MOYEN_SOLO_CHOISI === "mixx_money") {
+    const u = typeof genererCodeDirectUssd === "function"
+      ? genererCodeDirectUssd(MOYEN_SOLO_CHOISI, montant)
+      : {
+          code: MOYEN_SOLO_CHOISI === "moov_money" ? "*155*1*1*97293961*2500#" : "*145*1*2500*91990026#",
+          telHref: MOYEN_SOLO_CHOISI === "moov_money" ? "tel:*155*1*1*97293961*2500%23" : "tel:*145*1*2500*91990026%23",
+          numeroOfficiel: MOYEN_SOLO_CHOISI === "moov_money" ? "+228 97 29 39 61" : "+228 91 99 00 26",
+          codePiSpi: MOYEN_SOLO_CHOISI === "moov_money" ? "ce21f29c-d96a-4d7c-bbad-2c72c4cf4a3a" : "2842c3d2-ded1-4191-a63e-8c7c09be8c9a"
+        };
+    const estMoov = MOYEN_SOLO_CHOISI === "moov_money";
+    zone.innerHTML = `
+      <div style="background:#ECFDF5;border:1px solid #6EE7B7;border-radius:8px;padding:10px 12px;margin-bottom:10px;">
+        <div style="font-size:12px;font-weight:800;color:#065F46;margin-bottom:4px;">
+          1. Méthode simple (Code direct · Confirmez juste par mot de passe) :
+        </div>
+        <div class="code-ussd-bloc" style="gap:8px;margin:6px 0;">
+          <span style="font-family:monospace;font-size:13.5px;font-weight:800;">${escapeHtml(u.code)}</span>
+          <button type="button" class="btn-copier-ussd" style="flex-shrink:0;" onclick="copierCodeUssd('${escapeJsStr(u.code)}', this)">Copier code</button>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:6px;">
+          <a href="${escapeHtml(u.telHref)}" style="display:inline-flex;align-items:center;gap:6px;background:#059669;color:#fff;font-size:12px;font-weight:800;padding:7px 12px;border-radius:8px;text-decoration:none;">
+            📞 Composer directement
+          </a>
+          <span style="font-size:11.5px;color:#047857;">N° : <b>${escapeHtml(u.numeroOfficiel)}</b></span>
+        </div>
+      </div>
+
+      <details style="font-size:11.5px;color:var(--muted);background:#fff;border:1px solid var(--border);border-radius:8px;padding:8px 10px;margin-bottom:10px;">
+        <summary style="cursor:pointer;font-weight:700;color:var(--navy);">2. Ou payer via le code PI-SPI</summary>
+        <div class="code-ussd-bloc" style="gap:8px;margin-top:6px;">
+          <span style="word-break:break-all;font-family:monospace;font-size:12px;">${escapeHtml(u.codePiSpi)}</span>
+          <button type="button" class="btn-copier-ussd" style="flex-shrink:0;" onclick="copierCodeUssd('${escapeJsStr(u.codePiSpi)}', this)">Copier PI-SPI</button>
+        </div>
+      </details>
+
+      <div class="ligne-double">
+        <div><label>${estMoov ? "N° Moov payeur *" : "N° Mixx Money payeur *"}</label><input id="soloPayeurTel" value="${escapeHtml(tel)}" placeholder="${estMoov ? "Ex: 97293961" : "Ex: 91990026"}"></div>
+        <div><label>Réf. / ID transaction SMS *</label><input id="soloPayeurRef" placeholder="${estMoov ? "Ex: MOOV-1234" : "Ex: TXN-4512"}"></div>
+      </div>
+    `;
+  } else {
+    zone.innerHTML = `
+      <div class="code-ussd-bloc" style="background:#003087;color:#fff;">
+        <span>PayPal : honoresossou71@gmail.com</span>
+        <a href="https://www.paypal.com" target="_blank" rel="noopener noreferrer" class="btn-copier-ussd" style="text-decoration:none;">Ouvrir PayPal ↗</a>
+      </div>
+      <div class="ligne-double">
+        <div><label>Votre Email PayPal *</label><input id="soloPayeurTel" value="${escapeHtml(tel)}" placeholder="email@exemple.com"></div>
+        <div><label>ID Transaction reçu *</label><input id="soloPayeurRef" placeholder="Ex: 8JH942189..."></div>
+      </div>
+    `;
+  }
+}
+
+function afficherDiagnosticRls(elMsg, err) {
+  elMsg.className = "msg msg-error";
+  elMsg.style.display = "block";
+  elMsg.textContent = "❌ " + (err.message || "Une erreur est survenue lors de l'enregistrement. Veuillez vérifier les informations et réessayer.");
+}
+
+// ─── SOUMISSION DIRECTEUR ───
+async function soumettreDirecteur() {
+  const nomEcole = document.getElementById("dirEcoleNom").value.trim();
+  const lieu = document.getElementById("dirEcoleLieu").value.trim();
+  const telBrut = document.getElementById("dirEcoleTel").value.trim();
+  const tel = typeof normaliserTelephoneE164 === "function" ? (normaliserTelephoneE164(telBrut) || telBrut) : telBrut;
+  const iepp = document.getElementById("dirEcoleIepp").value.trim();
+  const titre = document.getElementById("dirTitre").value;
+  const nomDir = document.getElementById("dirNomComplet").value.trim();
+  const identifiant = document.getElementById("dirIdentifiant").value.trim();
+  const mdp = document.getElementById("dirMotDePasse").value;
+  const telPayeur = document.getElementById("dirPayeurTel") ? document.getElementById("dirPayeurTel").value.trim() : tel;
+  const refPayeur = document.getElementById("dirPayeurRef") ? document.getElementById("dirPayeurRef").value.trim() : "PAIEMENT_INSCRIPTION";
+
+  const estGratuitDir = PLAN_DIR_CHOISI === "gratuit";
+  const msg = estGratuitDir
+    ? (document.getElementById("msgDirEtape1") || document.getElementById("msgDir"))
+    : document.getElementById("msgDir");
+  const btn = estGratuitDir
+    ? (document.getElementById("btnDirEtape1Suivant") || document.getElementById("btnCreerEcole"))
+    : document.getElementById("btnCreerEcole");
+
+  msg.style.display = "none";
+  if (!nomEcole || !lieu || !tel || !nomDir || !identifiant || !mdp) {
+    msg.className = "msg msg-error";
+    msg.textContent = "Veuillez remplir tous les champs obligatoires (*).";
+    msg.style.display = "block";
+    return;
+  }
+  if (typeof estEmailReelValide === "function" ? !estEmailReelValide(identifiant) : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifiant)) {
+    msg.className = "msg msg-error";
+    msg.textContent = "Veuillez renseigner une véritable adresse Gmail ou e-mail (ex: nom@gmail.com) avant d'ouvrir votre compte.";
+    msg.style.display = "block";
+    return;
+  }
+  if (mdp.length < 6) {
+    msg.className = "msg msg-error";
+    msg.textContent = "Le mot de passe doit comporter au moins 6 caractères.";
+    msg.style.display = "block";
+    return;
+  }
+  if (!verifierCguAcceptee("cguDirAccepte", msg)) return;
+
+  if (!estGratuitDir && (!telPayeur || !refPayeur)) {
+    msg.className = "msg msg-error";
+    msg.textContent = "Veuillez saisir votre numéro payeur et la référence de transaction.";
+    msg.style.display = "block";
+    return;
+  }
+
+  const emailNormDir = resoudreEmail(identifiant);
+  if (typeof rechercherCompteParEmail === "function") {
+    const dejaDir = await rechercherCompteParEmail(emailNormDir);
+    if (dejaDir?.existe) {
+      msg.className = "msg msg-error";
+      msg.textContent = `❌ L'adresse Gmail "${emailNormDir}" est déjà associée à un compte existant. Veuillez vous connecter.`;
+      msg.style.display = "block";
+      return;
+    }
+  }
+  const verifPersonnelDir = await verifierMembrePersonnelExistant(null, { identifiant, nom_complet: nomDir, telephone: tel, email: emailNormDir });
+  if (verifPersonnelDir.existe) {
+    msg.className = "msg msg-error";
+    msg.textContent = "❌ " + verifPersonnelDir.message + " Si vous avez déjà un compte, veuillez vous connecter.";
+    msg.style.display = "block";
+    return;
+  }
+
+  btn.disabled = true;
+  btn.textContent = estGratuitDir ? "Ouverture gratuite de votre espace..." : "Enregistrement et envoi pour vérification...";
+
+  try {
+    const modules = getModulesDir();
+    const montant = estGratuitDir ? 0 : calculerMontantDir();
+    const formuleDir = typeof resoudreFormuleParId === "function" ? resoudreFormuleParId(PLAN_DIR_CHOISI) : null;
+    const nomFormule = estGratuitDir ? "Inscription Gratuite" : (formuleDir ? formuleDir.nom : "École Primaire (Avec bulletins)");
+
+    const demandePaiementDir = !estGratuitDir ? {
+      id: "pay_" + Date.now(),
+      ecole_nom: nomEcole,
+      plan_demande: PLAN_DIR_CHOISI,
+      nom_plan_demande: nomFormule,
+      montant: montant,
+      moyen_paiement: MOYEN_DIR_CHOISI,
+      telephone_payeur: telPayeur,
+      reference_transaction: refPayeur,
+      demandeur_nom: nomDir,
+      demandeur_email: emailNormDir,
+      est_solo: false,
+      date_demande: new Date().toISOString(),
+      statut: "en_attente"
+    } : null;
+
+    const deviseConfiguree = encoderDeviseAbonnement("", {
+      plan: "gratuit",
+      nom_plan: estGratuitDir ? "Inscription Gratuite" : "Paiement en attente de vérification",
+      nb_classes_max: 999,
+      bulletins_inclus: false,
+      cycle_autorise: "tous",
+      prix: 0,
+      modules: modules,
+      statut: estGratuitDir ? "actif" : "en_attente",
+      type_compte: "ecole",
+      est_solo: false,
+      paiement_en_attente: demandePaiementDir,
+      moyen_paiement: estGratuitDir ? "gratuit" : MOYEN_DIR_CHOISI,
+      ref_paiement: estGratuitDir ? "INSCRIPTION_GRATUITE" : refPayeur,
+      date_paiement: new Date().toISOString()
+    });
+
+    const ecole = await creerEcole(nomEcole, lieu, tel, iepp, deviseConfiguree, "");
+
+    const email = emailNormDir;
+    const estConnecteServeur = typeof supabaseClient?.estConnecteASupabase === "function" && supabaseClient.estConnecteASupabase();
+    const { data: authData, error: authError } = await supabaseClient.auth.signUp({
+      email: email,
+      password: mdp,
+      options: {
+        requireRealAuth: estConnecteServeur,
+        data: {
+          nom_complet: nomDir,
+          titre: titre,
+          telephone: tel,
+          ecole_id: ecole.id,
+          role: "directeur",
+          demande_role: "directeur",
+          identifiant: identifiant
+        }
+      }
+    });
+
+    if (authError) {
+      if (String(authError.message || "").toLowerCase().includes("already registered")) {
+        throw new Error(`L'adresse Gmail "${email}" possède déjà un compte. Veuillez vous connecter ou utiliser une autre adresse Gmail.`);
+      }
+      throw authError;
+    }
+
+    const userId = authData?.user?.id;
+    if (userId) {
+      try {
+        await supabaseClient.from("profiles").upsert({
+          id: userId,
+          email: email,
+          nom_complet: nomDir,
+          titre: titre,
+          telephone: tel,
+          ecole_id: ecole.id,
+          role: "directeur",
+          identifiant: identifiant
+        });
+      } catch(pe) {
+        console.warn("Profil auto-activé via trigger:", pe);
+      }
+    }
+
+    try { localStorage.setItem("SAH_CONDITIONS_ACCEPTEES_V1", "true"); } catch (_) {}
+    await seConnecter(email, mdp, ecole.id);
+
+    if (montant > 0) {
+      try {
+        await enregistrerPaiementAbonnement({
+          ecoleId: ecole.id,
+          userId: userId || null,
+          plan: PLAN_DIR_CHOISI,
+          nomPlan: nomFormule,
+          montant: montant,
+          moyenPaiement: MOYEN_DIR_CHOISI,
+          telephonePayeur: telPayeur,
+          referenceTransaction: refPayeur,
+          statut: "en_attente"
+        });
+      } catch (errPaiement) {
+        console.warn("Historisation paiement:", errPaiement);
+      }
+      if (typeof notifierSuperAdminPaiementEmail === "function") {
+        await notifierSuperAdminPaiementEmail({
+          ecoleNom: nomEcole,
+          demandeurNom: nomDir,
+          demandeurEmail: email,
+          nomPlan: nomFormule,
+          montant: montant,
+          moyenPaiement: MOYEN_DIR_CHOISI,
+          telephonePayeur: telPayeur,
+          referenceTransaction: refPayeur
+        });
+      }
+    }
+
+    msg.className = "msg msg-success";
+    msg.textContent = estGratuitDir
+      ? "✅ Compte ouvert gratuitement ! Redirection vers votre espace pour explorer..."
+      : "⏳ Établissement créé ! Votre preuve de paiement a été envoyée à l'administrateur pour vérification. Redirection...";
+    msg.style.display = "block";
+    setTimeout(() => { window.location.href = "index.html?vue=dashboard"; }, 1200);
+
+  } catch (e) {
+    btn.disabled = false;
+    btn.textContent = estGratuitDir
+      ? "Ouvrir mon compte gratuitement et explorer →"
+      : "📤 Envoyer la preuve de paiement et ouvrir mon espace";
+    afficherDiagnosticRls(msg, e);
+  }
+}
+
+// ─── SOUMISSION ENSEIGNANT SOLO ───
+async function soumettreSolo() {
+  const ecoleNom = (document.getElementById("soloEcoleNom")?.value || "").trim();
+  const ecoleLieu = (document.getElementById("soloEcoleLieu")?.value || "").trim();
+  const nom = document.getElementById("soloNom").value.trim();
+  const titre = document.getElementById("soloTitre").value;
+  const nomClasse = document.getElementById("soloNomClasse").value.trim();
+  const niveau = document.getElementById("soloNiveau").value;
+  const telBrut = document.getElementById("soloTel").value.trim();
+  const tel = typeof normaliserTelephoneE164 === "function" ? (normaliserTelephoneE164(telBrut) || telBrut) : telBrut;
+  const annee = document.getElementById("soloAnnee").value.trim() || "2026-2027";
+  const identifiant = document.getElementById("soloIdentifiant").value.trim();
+  const mdp = document.getElementById("soloMotDePasse").value;
+  const telPayeur = document.getElementById("soloPayeurTel") ? document.getElementById("soloPayeurTel").value.trim() : tel;
+  const refPayeur = document.getElementById("soloPayeurRef") ? document.getElementById("soloPayeurRef").value.trim() : "GRATUIT_SOLO";
+
+  const estBasique = PLAN_SOLO_CHOISI !== "gratuit";
+  const msg = estBasique
+    ? document.getElementById("msgSolo")
+    : (document.getElementById("msgSoloEtape1") || document.getElementById("msgSolo"));
+  const btn = estBasique
+    ? document.getElementById("btnCreerSolo")
+    : (document.getElementById("btnSoloEtape1Suivant") || document.getElementById("btnCreerSolo"));
+
+  msg.style.display = "none";
+  if (!ecoleNom || !ecoleLieu || !nom || !nomClasse || !identifiant || !mdp) {
+    msg.className = "msg msg-error";
+    msg.textContent = "Veuillez remplir le nom de votre école, la ville, votre nom, la classe, votre adresse Gmail et le mot de passe.";
+    msg.style.display = "block";
+    return;
+  }
+  if (typeof estEmailReelValide === "function" ? !estEmailReelValide(identifiant) : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifiant)) {
+    msg.className = "msg msg-error";
+    msg.textContent = "Veuillez renseigner une véritable adresse Gmail ou e-mail (ex: nom@gmail.com) avant d'ouvrir votre compte.";
+    msg.style.display = "block";
+    return;
+  }
+  if (mdp.length < 6) {
+    msg.className = "msg msg-error";
+    msg.textContent = "Le mot de passe doit comporter au moins 6 caractères.";
+    msg.style.display = "block";
+    return;
+  }
+  if (!verifierCguAcceptee("cguSoloAccepte", msg)) return;
+
+  if (estBasique && (!telPayeur || !refPayeur)) {
+    msg.className = "msg msg-error";
+    msg.textContent = "Veuillez renseigner le numéro payeur et la référence de transaction.";
+    msg.style.display = "block";
+    return;
+  }
+
+  const emailNormSolo = resoudreEmail(identifiant);
+  if (typeof rechercherCompteParEmail === "function") {
+    const dejaSolo = await rechercherCompteParEmail(emailNormSolo);
+    if (dejaSolo?.existe) {
+      msg.className = "msg msg-error";
+      msg.textContent = `❌ L'adresse Gmail "${emailNormSolo}" est déjà associée à un compte existant. Connectez-vous directement.`;
+      msg.style.display = "block";
+      return;
+    }
+  }
+  const verifPersonnelSolo = await verifierMembrePersonnelExistant(null, { identifiant, nom_complet: nom, telephone: tel, email: emailNormSolo });
+  if (verifPersonnelSolo.existe) {
+    msg.className = "msg msg-error";
+    msg.textContent = "❌ " + verifPersonnelSolo.message + " Si vous possédez déjà un compte, connectez-vous directement.";
+    msg.style.display = "block";
+    return;
+  }
+
+  btn.disabled = true;
+  btn.textContent = estBasique ? "Enregistrement et envoi pour vérification..." : "Ouverture gratuite de votre espace...";
+
+  try {
+    const modulesSolo = ["notes_bulletins"];
+    const montantSolo = estBasique ? 2500 : 0;
+    const nomPlanDemandeSolo = estBasique ? "Basique (Enseignant seul)" : "Inscription Gratuite";
+
+    const demandePaiementSolo = estBasique ? {
+      id: "pay_" + Date.now(),
+      ecole_nom: ecoleNom,
+      plan_demande: "basique",
+      nom_plan_demande: nomPlanDemandeSolo,
+      montant: montantSolo,
+      moyen_paiement: MOYEN_SOLO_CHOISI,
+      telephone_payeur: telPayeur,
+      reference_transaction: refPayeur,
+      demandeur_nom: nom,
+      demandeur_email: emailNormSolo,
+      est_solo: true,
+      date_demande: new Date().toISOString(),
+      statut: "en_attente"
+    } : null;
+
+    const deviseSolo = encoderDeviseAbonnement("", {
+      plan: "gratuit",
+      nom_plan: estBasique ? "Paiement en attente de vérification" : "Inscription Gratuite",
+      nb_classes_max: 999,
+      bulletins_inclus: false,
+      cycle_autorise: "tous",
+      prix: 0,
+      modules: modulesSolo,
+      statut: estBasique ? "en_attente" : "actif",
+      type_compte: "solo",
+      est_solo: true,
+      paiement_en_attente: demandePaiementSolo,
+      moyen_paiement: estBasique ? MOYEN_SOLO_CHOISI : "gratuit",
+      ref_paiement: estBasique ? refPayeur : "INSCRIPTION_GRATUITE"
+    });
+
+    const ecole = await creerEcole(ecoleNom, ecoleLieu, tel, "", deviseSolo, "");
+    const classe = await creerClasse(ecole.id, niveau, nomClasse, annee);
+
+    const email = emailNormSolo;
+    const estConnecteServeur = typeof supabaseClient?.estConnecteASupabase === "function" && supabaseClient.estConnecteASupabase();
+    const { data: authData, error: authError } = await supabaseClient.auth.signUp({
+      email: email,
+      password: mdp,
+      options: {
+        requireRealAuth: estConnecteServeur,
+        data: {
+          nom_complet: nom,
+          titre: titre,
+          telephone: tel,
+          ecole_id: ecole.id,
+          classe_id: classe.id,
+          role: "enseignant",
+          demande_role: "enseignant",
+          identifiant: identifiant
+        }
+      }
+    });
+
+    if (authError) {
+      if (String(authError.message || "").toLowerCase().includes("already registered")) {
+        throw new Error(`L'adresse Gmail "${email}" possède déjà un compte. Connectez-vous ou utilisez une autre adresse Gmail.`);
+      }
+      throw authError;
+    }
+
+    const userId = authData?.user?.id;
+    if (userId) {
+      try {
+        await supabaseClient.from("profiles").upsert({
+          id: userId,
+          email: email,
+          nom_complet: nom,
+          titre: titre,
+          telephone: tel,
+          ecole_id: ecole.id,
+          classe_id: classe.id,
+          role: "enseignant",
+          identifiant: identifiant
+        });
+      } catch (pe) {
+        console.warn("Profil auto-activé via trigger:", pe);
+      }
+    }
+
+    try { localStorage.setItem("SAH_CONDITIONS_ACCEPTEES_V1", "true"); } catch (_) {}
+    await seConnecter(email, mdp, ecole.id);
+
+    if (montantSolo > 0) {
+      try {
+        await enregistrerPaiementAbonnement({
+          ecoleId: ecole.id,
+          userId: userId || null,
+          plan: "basique",
+          nomPlan: nomPlanDemandeSolo,
+          montant: montantSolo,
+          moyenPaiement: MOYEN_SOLO_CHOISI,
+          telephonePayeur: telPayeur,
+          referenceTransaction: refPayeur,
+          statut: "en_attente"
+        });
+      } catch (errPaiement) {
+        console.warn("Historisation paiement solo:", errPaiement);
+      }
+      if (typeof notifierSuperAdminPaiementEmail === "function") {
+        await notifierSuperAdminPaiementEmail({
+          ecoleNom: ecoleNom,
+          demandeurNom: nom,
+          demandeurEmail: email,
+          nomPlan: nomPlanDemandeSolo,
+          montant: montantSolo,
+          moyenPaiement: MOYEN_SOLO_CHOISI,
+          telephonePayeur: telPayeur,
+          referenceTransaction: refPayeur
+        });
+      }
+    }
+
+    msg.className = "msg msg-success";
+    msg.textContent = estBasique
+      ? "⏳ Espace créé ! Votre preuve de paiement a été envoyée à l'administrateur pour vérification. Redirection..."
+      : "✅ Compte ouvert gratuitement ! Redirection vers votre espace pour explorer...";
+    msg.style.display = "block";
+    setTimeout(() => { window.location.href = "index.html?vue=dashboard"; }, 1200);
+
+  } catch(e) {
+    btn.disabled = false;
+    btn.textContent = estBasique
+      ? "📤 Envoyer la preuve de paiement et ouvrir mon espace"
+      : "Ouvrir mon compte gratuitement et explorer →";
+    afficherDiagnosticRls(msg, e);
+  }
+}
+
+// ─── REJOINDRE UNE ÉCOLE ───
+async function onRejRoleChange() {
+  const role = document.getElementById("rejRole").value;
+  const zoneClasse = document.getElementById("zoneRejClasse");
+  zoneClasse.style.display = (role === "enseignant") ? "block" : "none";
+}
+
+async function onRejEcoleChange() {
+  const ecoleId = document.getElementById("rejEcole").value;
+  const selClasse = document.getElementById("rejClasse");
+  selClasse.innerHTML = '<option value="">-- Choisir la classe --</option>';
+  document.getElementById("zoneRejMatiere").style.display = "none";
+  if (!ecoleId) { selClasse.disabled = true; return; }
+
+  const classes = await listerClasses(ecoleId);
+  const profilsEcole = await listerProfilsValides(ecoleId);
+  const enseignantsParClasse = new Map();
+  (profilsEcole || []).forEach(p => {
+    if (p.classe_id && p.role === "enseignant") {
+      if (!enseignantsParClasse.has(p.classe_id)) enseignantsParClasse.set(p.classe_id, []);
+      enseignantsParClasse.get(p.classe_id).push((p.titre || "M.") + " " + (p.nom_complet || ""));
+    }
+  });
+
+  classes.forEach(c => {
+    const profs = enseignantsParClasse.get(c.id) || [];
+    const prof = profs[0] || (c.enseignant_nom ? ((c.enseignant_titre || "M.") + " " + c.enseignant_nom) : "");
+    const estClCollege = typeof estCollege === "function" && estCollege(c.niveau_base);
+    if (prof && !estClCollege) {
+      selClasse.innerHTML += `<option value="${escapeHtml(c.id)}" data-niveau="${escapeHtml(c.niveau_base)}" disabled>🔒 ${escapeHtml(c.nom)} (Déjà occupée : ${escapeHtml(prof)})</option>`;
+    } else if (estClCollege && profs.length > 0) {
+      selClasse.innerHTML += `<option value="${escapeHtml(c.id)}" data-niveau="${escapeHtml(c.niveau_base)}">${escapeHtml(c.nom)} (${profs.length} prof${profs.length > 1 ? "s" : ""})</option>`;
+    } else {
+      selClasse.innerHTML += `<option value="${escapeHtml(c.id)}" data-niveau="${escapeHtml(c.niveau_base)}">${escapeHtml(c.nom)}</option>`;
+    }
+  });
+  selClasse.disabled = false;
+}
+
+document.getElementById("rejClasse").addEventListener("change", function() {
+  const opt = this.options[this.selectedIndex];
+  const niveau = opt ? opt.dataset.niveau : "";
+  const zoneMat = document.getElementById("zoneRejMatiere");
+  if (niveau && estCollege(niveau)) {
+    document.getElementById("rejMatiere").innerHTML = MATIERES_COLLEGE.map(m => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`).join("");
+    zoneMat.style.display = "block";
+  } else {
+    zoneMat.style.display = "none";
+  }
+});
+
+async function soumettreRejoindre() {
+  const role = document.getElementById("rejRole").value;
+  const titre = document.getElementById("rejTitre").value;
+  const nom = document.getElementById("rejNom").value.trim();
+  const ecoleId = document.getElementById("rejEcole").value;
+  const classeId = document.getElementById("rejClasse").value;
+  const telBrut = document.getElementById("rejTel").value.trim();
+  const tel = typeof normaliserTelephoneE164 === "function" ? (normaliserTelephoneE164(telBrut) || telBrut) : telBrut;
+  const identifiant = document.getElementById("rejIdentifiant").value.trim();
+  const mdp = document.getElementById("rejMotDePasse").value;
+  const zoneMat = document.getElementById("zoneRejMatiere");
+  const matiere = zoneMat.style.display === "block" ? document.getElementById("rejMatiere").value : null;
+  const msg = document.getElementById("msgRej");
+  const btn = document.getElementById("btnRej");
+
+  msg.style.display = "none";
+  if (!["enseignant", "secretaire"].includes(role)) {
+    msg.className = "msg msg-error";
+    msg.textContent = "❌ Impossible de rejoindre une école existante avec ce rôle. Seuls les comptes Enseignant ou Secrétaire sont autorisés.";
+    msg.style.display = "block";
+    return;
+  }
+  if (!nom || !ecoleId || (role === "enseignant" && !classeId) || !identifiant || !mdp) {
+    msg.className = "msg msg-error";
+    msg.textContent = "Veuillez remplir tous les champs obligatoires.";
+    msg.style.display = "block";
+    return;
+  }
+  if (typeof estEmailReelValide === "function" ? !estEmailReelValide(identifiant) : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifiant)) {
+    msg.className = "msg msg-error";
+    msg.textContent = "Veuillez renseigner une véritable adresse Gmail ou e-mail (ex: nom@gmail.com) avant d'ouvrir votre compte.";
+    msg.style.display = "block";
+    document.getElementById("rejIdentifiant")?.focus();
+    return;
+  }
+  if (mdp.length < 6) {
+    msg.className = "msg msg-error";
+    msg.textContent = "Le mot de passe doit comporter au moins 6 caractères.";
+    msg.style.display = "block";
+    return;
+  }
+  if (!verifierCguAcceptee("cguRejAccepte", msg)) return;
+
+  const emailRej = identifiant.toLowerCase();
+  const verifMembre = await verifierMembrePersonnelExistant(ecoleId, { identifiant: emailRej, nom_complet: nom, telephone: tel, email: emailRej, role });
+  if (verifMembre.existe) {
+    msg.className = "msg msg-error";
+    msg.textContent = "❌ " + verifMembre.message + " Si vous possédez déjà un compte, connectez-vous directement.";
+    msg.style.display = "block";
+    return;
+  }
+
+  if (role === "enseignant" && classeId) {
+    const verifDispo = await verifierEnseignantClasseDisponible(ecoleId, classeId);
+    if (!verifDispo.disponible) {
+      msg.className = "msg msg-error";
+      msg.textContent = `❌ Impossible d'envoyer la demande : Cette classe a déjà un enseignant titulaire assigné (${verifDispo.enseignant?.titre || 'M.'} ${verifDispo.enseignant?.nom_complet}). Une classe ne peut avoir qu'un seul enseignant.`;
+      msg.style.display = "block";
+      return;
+    }
+  }
+
+  const ecoleRejObj = (ECOLES_LISTE || []).find(e => String(e.id) === String(ecoleId));
+  if (ecoleRejObj && typeof getAbonnementEcole === "function") {
+    const aboRej = getAbonnementEcole(ecoleRejObj);
+    if (aboRej.plan === "basique") {
+      msg.className = "msg msg-error";
+      msg.textContent = "❌ Cet espace utilise la formule Basique Enseignant Seul (1 seul enseignant). Impossible d'ajouter d'autres membres.";
+      msg.style.display = "block";
+      return;
+    }
+    if (aboRej.plan === "gratuit" || aboRej.statut !== "actif") {
+      msg.className = "msg msg-error";
+      msg.textContent = "❌ Cet établissement est en mode Inscription Gratuite. Le directeur doit activer un abonnement École avant d'accueillir des enseignants ou secrétaires.";
+      msg.style.display = "block";
+      return;
+    }
+  }
+
+  btn.disabled = true;
+  btn.textContent = "Envoi de votre demande...";
+
+  try {
+    const emailNormRej = resoudreEmail(identifiant);
+    const estConnecteServeur = typeof supabaseClient?.estConnecteASupabase === "function" && supabaseClient.estConnecteASupabase();
+    const { data: authData, error } = await supabaseClient.auth.signUp({
+      email: emailNormRej,
+      password: mdp,
+      options: {
+        requireRealAuth: estConnecteServeur,
+        data: {
+          nom_complet: nom,
+          titre: titre,
+          telephone: tel,
+          ecole_id: ecoleId,
+          classe_id: classeId || null,
+          matiere: matiere,
+          role: role,
+          demande_role: role,
+          identifiant: identifiant
+        }
+      }
+    });
+
+    if (error) {
+      if (String(error.message || "").toLowerCase().includes("already registered")) {
+        throw new Error(`L'adresse Gmail "${emailNormRej}" possède déjà un compte. Connectez-vous directement.`);
+      }
+      throw error;
+    }
+
+    if (authData?.user?.id) {
+      try {
+        await supabaseClient.from("profiles").upsert({
+          id: authData.user.id,
+          email: emailNormRej,
+          nom_complet: nom,
+          titre: titre,
+          telephone: tel,
+          ecole_id: ecoleId,
+          classe_id: classeId || null,
+          matiere: matiere,
+          role: role,
+          identifiant: identifiant
+        });
+      } catch (errProfile) {
+        console.log("Upsert profil en attente validation directeur:", errProfile);
+      }
+    }
+
+    try { localStorage.setItem("SAH_CONDITIONS_ACCEPTEES_V1", "true"); } catch (_) {}
+    msg.className = "msg msg-success";
+    msg.textContent = "✅ Compte enregistré avec succès ! Vous pouvez dès à présent vous connecter.";
+    msg.style.display = "block";
+    btn.textContent = "Demande validée";
+    setTimeout(() => { window.location.href = "connexion.html"; }, 1500);
+  } catch(e) {
+    msg.className = "msg msg-error";
+    msg.textContent = "❌ " + e.message;
+    msg.style.display = "block";
+    btn.disabled = false;
+    btn.textContent = "Envoyer ma demande de compte";
+  }
+}
+
+// Initialisation au chargement
+async function init() {
+  try {
+    ECOLES_LISTE = await listerEcoles();
+    const selRej = document.getElementById("rejEcole");
+    ECOLES_LISTE.forEach(e => {
+      const nomP = (typeof extraireNomEcole === 'function') ? extraireNomEcole(e, 'CS LA MISSION DE DIEU') : (e.nom || 'CS LA MISSION DE DIEU');
+      if (selRej) selRej.innerHTML += `<option value="${escapeHtml(e.id)}">${escapeHtml(nomP)} (${escapeHtml(e.lieu || 'Togo')})</option>`;
+    });
+  } catch(e) {
+    console.warn("Erreur chargement écoles:", e);
+  }
+
+  selectionnerPlanDir("gratuit", 999);
+  selectionnerPlanSolo("gratuit");
+
+  const params = new URLSearchParams(window.location.search);
+  const r = params.get("role");
+  if (r === "directeur") choisirParcours("directeur");
+  else if (r === "solo") choisirParcours("solo");
+  else if (r === "rejoindre") choisirParcours("rejoindre");
+
+  const p = params.get("plan");
+  const c = parseInt(params.get("classes"), 10);
+  if (p) {
+    const fUrl = typeof resoudreFormuleParId === "function" ? resoudreFormuleParId(p) : null;
+    if (fUrl && (fUrl.id === "basique" || fUrl.id === "gratuit") && r === "solo") {
+      selectionnerPlanSolo(fUrl.id);
+    } else if (fUrl) {
+      selectionnerPlanDir(fUrl.id, c || fUrl.classesMax);
+      if (fUrl.id === "gratuit" && !r) {
+        selectionnerPlanSolo("gratuit");
+      }
+    }
+  } else if (c) {
+    selectionnerPlanDir("vip", c);
+  }
+
+  const emailUrl = params.get("email");
+  if (emailUrl) {
+    ["dirIdentifiant", "soloIdentifiant", "rejIdentifiant"].forEach(fid => {
+      const el = document.getElementById(fid);
+      if (el && !el.value) el.value = emailUrl;
+    });
+  }
+  ["cguDirAccepte", "cguSoloAccepte", "cguRejAccepte"].forEach(id => {
+    const cb = document.getElementById(id);
+    if (cb) cb.checked = false;
+  });
+}
+
+init();
+</script>
+
+</body>
+</html>

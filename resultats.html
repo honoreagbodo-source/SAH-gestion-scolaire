@@ -1,0 +1,1121 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>SAH — Résultats scolaires</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<link rel="stylesheet" href="css/style.css?v=2.2">
+<style>
+  .onglets-resultats {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 18px;
+    border-bottom: 2px solid var(--border);
+    padding-bottom: 2px;
+    flex-wrap: wrap;
+  }
+  .onglet-btn {
+    padding: 10px 18px;
+    border-radius: 8px 8px 0 0;
+    background: #f8f6f0;
+    border: 1px solid var(--border);
+    border-bottom: none;
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 14px;
+    color: var(--muted);
+    transition: all 0.2s;
+  }
+  .onglet-btn:hover { background: #efece3; color: var(--navy); }
+  .onglet-btn.actif {
+    background: var(--navy);
+    color: #fff;
+    border-color: var(--navy);
+  }
+  .stats-cartes-grille {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 14px;
+    margin-bottom: 20px;
+  }
+  .stat-carte {
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.03);
+  }
+  .stat-carte span {
+    font-size: 12px;
+    color: var(--muted);
+    text-transform: uppercase;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    display: block;
+  }
+  .stat-carte strong {
+    font-size: 22px;
+    color: var(--navy);
+    display: block;
+    margin-top: 4px;
+  }
+  .stat-carte small {
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .tableau-releve-wrap {
+    overflow-x: auto;
+    margin-top: 12px;
+  }
+  .tableau-releve th, .tableau-releve td {
+    white-space: nowrap;
+    text-align: center;
+    padding: 7px 9px;
+  }
+  .tableau-releve th.col-nom, .tableau-releve td.col-nom {
+    text-align: left;
+    white-space: normal;
+    min-width: 180px;
+    position: sticky;
+    left: 0;
+    background: #fff;
+    z-index: 1;
+  }
+  .tableau-releve th.col-nom { background: #F3F0E8; z-index: 2; }
+  .tableau-releve tr:hover td { background-color: #fdfbf7; }
+  .tableau-releve tr:hover td.col-nom { background-color: #fdfbf7; }
+  .ligne-totaux {
+    background: #faf7ef !important;
+    font-weight: bold;
+    border-top: 2px solid var(--navy);
+  }
+  .ligne-totaux td { font-weight: bold; }
+  .badge-rang {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    font-weight: 700;
+    font-size: 12px;
+  }
+  .rang-or { background: #fef08a; color: #854d0e; border: 1px solid #facc15; }
+  .rang-argent { background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; }
+  .rang-bronze { background: #ffedd5; color: #9a3412; border: 1px solid #fdba74; }
+  .rang-normal { color: var(--navy); }
+  .recherche-bar {
+    max-width: 280px;
+    margin-bottom: 12px;
+  }
+  .signatures-cadre {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 30px;
+    margin-top: 36px;
+    padding-top: 20px;
+  }
+  .signature-box {
+    border-top: 1px dashed var(--border);
+    padding-top: 10px;
+    text-align: center;
+    font-weight: 600;
+    color: var(--navy);
+    min-height: 80px;
+  }
+  .banniere-selection {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 14px 18px;
+    margin-bottom: 16px;
+    background: #fff;
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--gold);
+    border-radius: var(--radius);
+  }
+  .banniere-selection-texte span {
+    font-size: 11px;
+    text-transform: uppercase;
+    color: var(--muted);
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    display: block;
+  }
+  .banniere-selection-texte b {
+    font-size: 16px;
+    color: var(--navy);
+  }
+  .alerte-print {
+    background: #fef3c7;
+    border: 1px solid #f59e0b;
+    border-radius: var(--radius);
+    padding: 12px 18px;
+    margin-bottom: 14px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+</style>
+</head>
+<body>
+<script src="js/supabaseClient.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/constantes.js"></script>
+<script src="js/db.js"></script>
+<script src="js/abonnements.js"></script>
+<script src="js/layout.js"></script>
+<script src="js/jspdf.umd.min.js"></script>
+<script src="js/jspdf.plugin.autotable.min.js"></script>
+<script src="js/pdfExport.js"></script>
+<script>
+let MON_PROFIL = null;
+let CLASSE_ACTUELLE = null;
+let ECOLE_ACTUELLE = null;
+let PERIODE_ACTUELLE = "";
+let DONNEES_CLASSE = null;
+let DONNEES_RAPPORT = null;
+let ONGLET_ACTIF = "releve"; // "releve" | "merite" | "rapport"
+let TOUS_LES_ELEVES = [];
+let NOTES_BRUTES = [];
+let FILTRE_TEXTE = "";
+let EST_MAITRE_COLLEGE = false;
+let MATIERES_MAITRE_COLLEGE = [];
+let MATIERE_RESULTAT_ACTIVE = "";
+
+function actualiserTitreSectionResultats(onglet) {
+  if (EST_MAITRE_COLLEGE) {
+    const matTxt = MATIERE_RESULTAT_ACTIVE || "Ma matière";
+    const titresMaitre = {
+      releve:  [`Relevé de notes — ${matTxt}`, `Notes d'interrogation, devoir et composition (${matTxt})`],
+      merite:  [`Ordre de mérite — ${matTxt}`, `Classement des élèves uniquement en ${matTxt}`],
+      rapport: [`Rapport — ${matTxt}`, `Statistiques de performance uniquement en ${matTxt}`]
+    };
+    const [t, st] = titresMaitre[onglet] || titresMaitre.releve;
+    definirEnTete(t, st);
+    return;
+  }
+  const titres = {
+    releve:  ["Relevé de notes", "Tableau complet des notes et totaux par élève"],
+    merite:  ["Ordre de mérite", "Classement général et mentions des élèves"],
+    rapport: ["Rapport d'évaluation", "Statistiques par sexe, moyennes et taux de réussite"]
+  };
+  const [titre, sousTitre] = titres[onglet] || titres.releve;
+  definirEnTete(titre, sousTitre);
+}
+
+async function init() {
+  const session = await getSessionActuelle();
+  if (!session) { window.location.href = "index.html"; return; }
+  MON_PROFIL = await getMonProfil();
+
+  const urlParams = new URLSearchParams(window.location.search);
+  const hashVal = window.location.hash ? window.location.hash.replace("#", "") : "";
+  const ongletParam = urlParams.get("onglet") || urlParams.get("tab") || hashVal || "releve";
+  ONGLET_ACTIF = ["releve", "merite", "rapport"].includes(ongletParam) ? ongletParam : "releve";
+
+  montageLayout(MON_PROFIL, "resultats");
+  actualiserTitreSectionResultats(ONGLET_ACTIF);
+
+  if (!MON_PROFIL || !["super_admin", "directeur", "secretaire", "enseignant"].includes(MON_PROFIL.role)) {
+    document.getElementById("contenuPage").innerHTML = '<div class="carte">⛔ Accès réservé au personnel autorisé de l\'établissement.</div>';
+    return;
+  }
+
+  const isSuperAdmin = MON_PROFIL.role === "super_admin";
+  // Vérifier si une période / classe a déjà été choisie (URL ou mémorisée dans la session)
+  const periodeUrl = urlParams.get("periode");
+  const classeUrl = urlParams.get("classe");
+  const ecoleUrl = isSuperAdmin ? urlParams.get("ecole") : null;
+  if (periodeUrl) sessionStorage.setItem("sah_eval_periode", periodeUrl);
+  if (classeUrl && MON_PROFIL.role !== "enseignant") sessionStorage.setItem("sah_eval_classe", classeUrl);
+  if (ecoleUrl && isSuperAdmin) sessionStorage.setItem("sah_eval_ecole", ecoleUrl);
+
+  const periodeMemorisee = periodeUrl || sessionStorage.getItem("sah_eval_periode");
+  const classeMemorisee = classeUrl || sessionStorage.getItem("sah_eval_classe");
+  const ecoleMemorisee = isSuperAdmin ? (ecoleUrl || sessionStorage.getItem("sah_eval_ecole")) : MON_PROFIL.ecole_id;
+
+  if (MON_PROFIL.role === "enseignant") {
+    CLASSE_ACTUELLE = MON_PROFIL.classe_id;
+    ECOLE_ACTUELLE = MON_PROFIL.ecole_id;
+    if (periodeMemorisee) {
+      PERIODE_ACTUELLE = periodeMemorisee;
+    }
+  } else {
+    ECOLE_ACTUELLE = isSuperAdmin ? (ecoleMemorisee || MON_PROFIL.ecole_id) : MON_PROFIL.ecole_id;
+    if (classeMemorisee && periodeMemorisee) {
+      CLASSE_ACTUELLE = classeMemorisee;
+      PERIODE_ACTUELLE = periodeMemorisee;
+    }
+  }
+
+  await afficherSelecteurs();
+
+  // Si déjà choisie, charger directement et masquer automatiquement les sélecteurs
+  if (CLASSE_ACTUELLE && PERIODE_ACTUELLE) {
+    await chargerResultats();
+  }
+}
+
+async function afficherSelecteurs() {
+  const main = document.getElementById("contenuPage");
+  let html = `
+    <!-- Zone d'alerte ou raccourci d'impression -->
+    <div id="zoneAlerteImpression"></div>
+
+    <!-- Bannière compacte de la sélection active (affichée dès qu'une évaluation est choisie) -->
+    <div id="banniereSelection" class="banniere-selection no-print" style="display:none;"></div>
+
+    <!-- Boîte de choix de la classe et de l'évaluation -->
+    <div class="carte no-print" id="boiteSelecteurs">
+      <h3 style="margin-top:0; color:var(--navy); font-size:15px;">Choisir l'évaluation et la classe</h3>
+  `;
+
+  if (MON_PROFIL.role === "enseignant") {
+    CLASSE_ACTUELLE = MON_PROFIL.classe_id;
+    ECOLE_ACTUELLE = MON_PROFIL.ecole_id;
+    let nomClasseEns = MON_PROFIL.classes?.nom || "";
+    if (!nomClasseEns && CLASSE_ACTUELLE && ECOLE_ACTUELLE && typeof listerClasses === "function") {
+      try {
+        const clsList = await listerClasses(ECOLE_ACTUELLE);
+        const clObj = clsList.find(c => c.id === CLASSE_ACTUELLE);
+        if (clObj) nomClasseEns = clObj.nom || "";
+      } catch (_) {}
+    }
+    const matsProf = typeof parserMatieresProfil === "function" ? parserMatieresProfil(MON_PROFIL.matiere) : [];
+    html += `
+      <p style="margin:0 0 10px; font-size:13.5px; color:var(--muted);">
+        Classe associée : <b>${escapeHtml(nomClasseEns || "Non assignée")}</b>
+        ${matsProf.length ? ` · Matière(s) : <b>${escapeHtml(matsProf.join(", "))}</b>` : ""}
+      </p>
+      <div style="max-width:340px;">
+        <label>Période / Type d'évaluation</label>
+        <select id="selPeriode" onchange="onChangePeriode()">
+          <option value="" disabled ${!PERIODE_ACTUELLE ? 'selected' : ''}>-- Choisir l'évaluation --</option>
+          ${PERIODES_EVALUATION.map(p => `<option value="${escapeHtml(p)}" ${p === PERIODE_ACTUELLE ? 'selected' : ''}>${escapeHtml(p)}</option>`).join("")}
+        </select>
+      </div>`;
+  } else {
+    const isSuperAdmin = MON_PROFIL.role === "super_admin";
+    const ecoles = isSuperAdmin ? await listerEcoles()
+      : [normaliserEcole(MON_PROFIL.ecoles || { id: MON_PROFIL.ecole_id }, MON_PROFIL.ecole_id)];
+    const ecoleDefautId = isSuperAdmin
+      ? (ECOLE_ACTUELLE || MON_PROFIL.ecole_id || (ecoles[0]?.id || ""))
+      : (MON_PROFIL.ecole_id || ECOLE_ACTUELLE || "");
+    const nomEcoleDefaut = (typeof extraireNomEcole === 'function' ? extraireNomEcole(MON_PROFIL.ecoles, 'CS LA MISSION DE DIEU') : (MON_PROFIL.ecoles?.nom || 'CS LA MISSION DE DIEU'));
+    ECOLE_ACTUELLE = ecoleDefautId;
+
+    html += `
+      <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:14px; align-items:end;">
+        <div>
+          <label style="font-weight:700;font-size:12px;color:var(--navy);display:block;margin-bottom:4px;">🏫 Établissement Scolaire :</label>
+          ${isSuperAdmin && ecoles.length > 1 ? `
+            <select id="selEcole" onchange="onChangeEcole()" style="font-weight:700;font-size:13.5px;padding:8px 12px;border-radius:8px;border:1px solid #CBD5E1;width:100%;">
+              ${ecoles.map(e => `<option value="${escapeHtml(e.id)}" ${e.id === ecoleDefautId ? 'selected' : ''}>${escapeHtml(typeof extraireNomEcole === 'function' ? extraireNomEcole(e, 'CS LA MISSION DE DIEU') : (e.nom || 'CS LA MISSION DE DIEU'))} (${escapeHtml(e.lieu || 'Lomé')})</option>`).join("")}
+            </select>
+          ` : `
+            <div style="font-size:14.5px;font-weight:800;color:var(--navy);background:#F1F5F9;padding:8px 12px;border-radius:8px;border:1px solid #CBD5E1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+              🏫 ${escapeHtml(nomEcoleDefaut)}
+            </div>
+            <input type="hidden" id="selEcole" value="${escapeHtml(ecoleDefautId)}">
+          `}
+        </div>
+        <div>
+          <label style="font-weight:700;font-size:12px;color:var(--navy);display:block;margin-bottom:4px;">📚 Classe * :</label>
+          <select id="selClasse" onchange="onChangeClasse()" style="font-weight:700;font-size:13.5px;padding:8px 12px;border:1.5px solid #3B82F6;border-radius:8px;width:100%;background:#F8FAFC;">
+            <option value="">-- Choisir la classe --</option>
+          </select>
+        </div>
+        <div>
+          <label style="font-weight:700;font-size:12px;color:var(--navy);display:block;margin-bottom:4px;">📅 Période / Type d'évaluation * :</label>
+          <select id="selPeriode" onchange="onChangePeriode()" style="font-weight:700;font-size:13.5px;padding:8px 12px;border-radius:8px;width:100%;">
+            <option value="" disabled ${!PERIODE_ACTUELLE ? 'selected' : ''}>-- Choisir l'évaluation --</option>
+            ${PERIODES_EVALUATION.map(p => `<option value="${escapeHtml(p)}" ${p === PERIODE_ACTUELLE ? 'selected' : ''}>${escapeHtml(p)}</option>`).join("")}
+          </select>
+        </div>
+      </div>`;
+  }
+
+  html += `</div>
+    <div id="zoneResultats">
+      <div class="carte empty">Veuillez sélectionner une évaluation pour afficher les résultats.</div>
+    </div>`;
+
+  main.innerHTML = html;
+
+  if (MON_PROFIL.role !== "enseignant") {
+    if (ECOLE_ACTUELLE || (MON_PROFIL.ecole_id && MON_PROFIL.role !== "super_admin")) {
+      const ecId = MON_PROFIL.role === "super_admin" ? (ECOLE_ACTUELLE || MON_PROFIL.ecole_id) : MON_PROFIL.ecole_id;
+      document.getElementById("selEcole").value = ecId;
+      await onChangeEcole();
+      if (CLASSE_ACTUELLE) {
+        document.getElementById("selClasse").value = CLASSE_ACTUELLE;
+      }
+    }
+  }
+}
+
+async function onChangeEcole() {
+  const estSuperAdmin = MON_PROFIL && MON_PROFIL.role === "super_admin";
+  ECOLE_ACTUELLE = estSuperAdmin
+    ? (document.getElementById("selEcole").value || "")
+    : (MON_PROFIL?.ecole_id || "");
+  const selClasse = document.getElementById("selClasse");
+  selClasse.innerHTML = '<option value="">-- Choisir la classe --</option>';
+  if (!ECOLE_ACTUELLE) { selClasse.disabled = true; return; }
+  const classes = await listerClasses(ECOLE_ACTUELLE);
+  classes.forEach(c => {
+    selClasse.innerHTML += `<option value="${escapeHtml(c.id)}" data-niveau="${escapeHtml(c.niveau_base)}" ${c.id === CLASSE_ACTUELLE ? 'selected' : ''}>${escapeHtml(c.nom)}</option>`;
+  });
+  selClasse.disabled = false;
+}
+
+function onChangeClasse() {
+  const sel = document.getElementById("selClasse");
+  CLASSE_ACTUELLE = sel.value;
+  if (PERIODE_ACTUELLE && CLASSE_ACTUELLE) chargerResultats();
+}
+
+async function onChangePeriode() {
+  PERIODE_ACTUELLE = document.getElementById("selPeriode").value;
+  if (!CLASSE_ACTUELLE) {
+    const zone = document.getElementById("zoneResultats");
+    if (zone) zone.innerHTML = '<div class="carte msg-error">⚠️ Veuillez d\'abord choisir une classe.</div>';
+    return;
+  }
+  await chargerResultats();
+}
+
+function basculerSelecteurs(ouvrir) {
+  const boite = document.getElementById("boiteSelecteurs");
+  const banniere = document.getElementById("banniereSelection");
+  if (boite) boite.style.display = ouvrir ? "block" : "none";
+  if (banniere) banniere.style.display = ouvrir ? "none" : "flex";
+}
+
+async function chargerResultats() {
+  if (!CLASSE_ACTUELLE || !PERIODE_ACTUELLE) return;
+  if (MON_PROFIL.role === "enseignant") {
+    CLASSE_ACTUELLE = MON_PROFIL.classe_id;
+    ECOLE_ACTUELLE = MON_PROFIL.ecole_id;
+  } else if (MON_PROFIL.role !== "super_admin") {
+    ECOLE_ACTUELLE = MON_PROFIL.ecole_id;
+  }
+
+  // 1. Sauvegarder dans la session pour ne plus redemander sur les autres pages
+  sessionStorage.setItem("sah_eval_periode", PERIODE_ACTUELLE);
+  sessionStorage.setItem("sah_eval_classe", CLASSE_ACTUELLE);
+  if (ECOLE_ACTUELLE) sessionStorage.setItem("sah_eval_ecole", ECOLE_ACTUELLE);
+
+  const zone = document.getElementById("zoneResultats");
+  zone.innerHTML = '<div class="carte empty">Chargement et calcul des résultats...</div>';
+
+  let niveauBase, classeNom, ecoleNom = "";
+  if (MON_PROFIL.role === "enseignant") {
+    niveauBase = MON_PROFIL.classes?.niveau_base;
+    classeNom = MON_PROFIL.classes?.nom;
+    ecoleNom = MON_PROFIL.ecoles?.nom || "";
+  } else {
+    const opt = document.querySelector("#selClasse option:checked");
+    niveauBase = opt?.dataset?.niveau;
+    classeNom = opt?.textContent || "";
+    const optEc = document.querySelector("#selEcole option:checked");
+    ecoleNom = optEc?.textContent || "";
+  }
+
+  const { data: classeData } = await supabaseClient.from("classes")
+    .select("*, ecoles(*)").eq("id", CLASSE_ACTUELLE).single();
+  if (classeData && MON_PROFIL.role !== "super_admin" && classeData.ecole_id !== MON_PROFIL.ecole_id) {
+    zone.innerHTML = '<div class="carte msg-error">⛔ Accès refusé : cette classe appartient à un autre établissement.</div>';
+    return;
+  }
+  DONNEES_CLASSE = classeData || { nom: classeNom, niveau_base: niveauBase, ecoles: { nom: ecoleNom } };
+  if ((!DONNEES_CLASSE.niveau_base || !DONNEES_CLASSE.nom) && ECOLE_ACTUELLE && typeof listerClasses === "function") {
+    try {
+      const clsFallback = await listerClasses(ECOLE_ACTUELLE);
+      const clFound = clsFallback.find(c => c.id === CLASSE_ACTUELLE);
+      if (clFound) {
+        DONNEES_CLASSE = { ...clFound, ...DONNEES_CLASSE, niveau_base: DONNEES_CLASSE.niveau_base || clFound.niveau_base, nom: DONNEES_CLASSE.nom || clFound.nom };
+      }
+    } catch (_) {}
+  }
+  if (DONNEES_CLASSE) {
+    if (!DONNEES_CLASSE.ecoles) DONNEES_CLASSE.ecoles = {};
+    if (typeof enrichirEcoleAvecLogo === "function") {
+      enrichirEcoleAvecLogo(DONNEES_CLASSE.ecoles, DONNEES_CLASSE.ecole_id || ECOLE_ACTUELLE);
+    }
+  }
+  if (DONNEES_CLASSE && DONNEES_CLASSE.ecole_id && (!DONNEES_CLASSE.ecoles || !DONNEES_CLASSE.ecoles.logo_url)) {
+    const ecComplete = typeof getEcoleById === "function" ? await getEcoleById(DONNEES_CLASSE.ecole_id) : null;
+    if (ecComplete) {
+      DONNEES_CLASSE.ecoles = { ...(DONNEES_CLASSE.ecoles || {}), ...ecComplete };
+    }
+  }
+  if (DONNEES_CLASSE && DONNEES_CLASSE.ecoles && typeof enrichirEcoleAvecLogo === "function") {
+    enrichirEcoleAvecLogo(DONNEES_CLASSE.ecoles, DONNEES_CLASSE.ecole_id || ECOLE_ACTUELLE);
+  }
+
+  const ecoleObjRes = (DONNEES_CLASSE?.ecoles && typeof DONNEES_CLASSE.ecoles === "object") ? DONNEES_CLASSE.ecoles : (ECOLE_ACTUELLE ? { id: ECOLE_ACTUELLE } : MON_PROFIL?.ecoles);
+  const estSoloCollege = typeof estCompteEnseignantSolo === "function" && estCompteEnseignantSolo(ecoleObjRes, MON_PROFIL);
+  EST_MAITRE_COLLEGE = !!(!estSoloCollege && MON_PROFIL.role === "enseignant" && estCollege(DONNEES_CLASSE?.niveau_base));
+  MATIERES_MAITRE_COLLEGE = EST_MAITRE_COLLEGE
+    ? (typeof parserMatieresProfil === "function" ? parserMatieresProfil(MON_PROFIL.matiere) : (MON_PROFIL.matiere ? [MON_PROFIL.matiere] : []))
+    : [];
+  if (EST_MAITRE_COLLEGE) {
+    if (!MATIERES_MAITRE_COLLEGE.includes(MATIERE_RESULTAT_ACTIVE)) {
+      MATIERE_RESULTAT_ACTIVE = MATIERES_MAITRE_COLLEGE[0] || "";
+    }
+  } else {
+    MATIERE_RESULTAT_ACTIVE = "";
+  }
+  actualiserTitreSectionResultats(ONGLET_ACTIF);
+
+  // 2. MASQUER la boîte de choix d'évaluation
+  const boite = document.getElementById("boiteSelecteurs");
+  if (boite) boite.style.display = "none";
+
+  // 3. AFFICHER la bannière compacte avec bouton pour changer
+  const banniere = document.getElementById("banniereSelection");
+  if (banniere) {
+    banniere.style.display = "flex";
+    banniere.innerHTML = `
+      <div class="banniere-selection-texte">
+        <span>Évaluation active</span>
+        <b>${escapeHtml(PERIODE_ACTUELLE)}</b>
+        <span style="color:var(--muted); font-size:13px; font-weight:normal; margin-top:2px;">
+          Classe : <strong style="color:var(--navy);">${escapeHtml(DONNEES_CLASSE.nom)}</strong>
+          ${EST_MAITRE_COLLEGE && MATIERE_RESULTAT_ACTIVE ? ` · Matière : <strong style="color:var(--navy);">${escapeHtml(MATIERE_RESULTAT_ACTIVE)}</strong>` : ""}
+          ${DONNEES_CLASSE.ecoles?.nom ? ' · ' + escapeHtml(DONNEES_CLASSE.ecoles.nom) : ''}
+        </span>
+      </div>
+      <button class="btn btn-sm btn-fantome" onclick="basculerSelecteurs(true)" style="margin:0;">
+        ✏️ Modifier le choix
+      </button>
+    `;
+  }
+
+  if (EST_MAITRE_COLLEGE && MATIERES_MAITRE_COLLEGE.length === 0) {
+    TOUS_LES_ELEVES = [];
+    NOTES_BRUTES = [];
+    DONNEES_RAPPORT = null;
+    zone.innerHTML = '<div class="carte empty">⚠️ Aucune matière associée à votre compte pour cette classe de collège. Contactez votre directeur.</div>';
+    return;
+  }
+
+  TOUS_LES_ELEVES = await listerEleves(CLASSE_ACTUELLE);
+  let notesQuery = supabaseClient.from("notes")
+    .select("eleve_id, matiere, type_note, valeur")
+    .eq("classe_id", CLASSE_ACTUELLE).eq("periode", PERIODE_ACTUELLE);
+  if (EST_MAITRE_COLLEGE) {
+    notesQuery = notesQuery.in("matiere", MATIERES_MAITRE_COLLEGE);
+  }
+  const { data: notesRows, error } = await notesQuery;
+
+  if (error) {
+    zone.innerHTML = `<div class="carte msg-error">❌ Erreur de chargement des notes : ${escapeHtml(error.message || "Erreur")}</div>`;
+    return;
+  }
+
+  NOTES_BRUTES = EST_MAITRE_COLLEGE
+    ? (notesRows || []).filter(n => MATIERES_MAITRE_COLLEGE.includes(n.matiere))
+    : (notesRows || []);
+
+  recalculerRapportActif();
+  afficherVueComplete();
+}
+
+function recalculerRapportActif() {
+  if (EST_MAITRE_COLLEGE) {
+    const notesMatiere = NOTES_BRUTES.filter(n => n.matiere === MATIERE_RESULTAT_ACTIVE);
+    DONNEES_RAPPORT = calculerRapportClasse(TOUS_LES_ELEVES, notesMatiere, DONNEES_CLASSE.niveau_base, DONNEES_CLASSE.ecoles);
+    DONNEES_RAPPORT.matieresComposees = [MATIERE_RESULTAT_ACTIVE];
+  } else {
+    DONNEES_RAPPORT = calculerRapportClasse(TOUS_LES_ELEVES, NOTES_BRUTES, DONNEES_CLASSE.niveau_base, DONNEES_CLASSE.ecoles);
+  }
+}
+
+function changerMatiereResultatCollege(nouvelleMatiere) {
+  if (!EST_MAITRE_COLLEGE || !MATIERES_MAITRE_COLLEGE.includes(nouvelleMatiere)) return;
+  MATIERE_RESULTAT_ACTIVE = nouvelleMatiere;
+  actualiserTitreSectionResultats(ONGLET_ACTIF);
+  const banniere = document.getElementById("banniereSelection");
+  if (banniere) {
+    const strongList = banniere.querySelectorAll(".banniere-selection-texte strong");
+    if (strongList[1]) strongList[1].textContent = MATIERE_RESULTAT_ACTIVE;
+  }
+  recalculerRapportActif();
+  afficherVueComplete();
+}
+
+function changerOnglet(nouvelOnglet) {
+  ONGLET_ACTIF = ["releve", "merite", "rapport"].includes(nouvelOnglet) ? nouvelOnglet : "releve";
+  document.querySelectorAll("#sidebarSousMenuResultats [data-res-onglet]").forEach(lien => {
+    lien.classList.toggle("actif", lien.dataset.resOnglet === ONGLET_ACTIF);
+  });
+  actualiserTitreSectionResultats(ONGLET_ACTIF);
+  try {
+    const url = new URL(window.location.href);
+    url.searchParams.set("onglet", ONGLET_ACTIF);
+    window.history.replaceState(null, "", url.pathname + url.search);
+  } catch (_) {}
+  if (DONNEES_RAPPORT) {
+    afficherVueComplete();
+  }
+}
+
+async function lancerTelechargementPdf(typeDoc, eleveId = null) {
+  if (!DONNEES_CLASSE || !PERIODE_ACTUELLE || !DONNEES_RAPPORT) return;
+  if (!DONNEES_CLASSE.ecoles) DONNEES_CLASSE.ecoles = {};
+  if (typeof enrichirEcoleAvecLogo === "function") {
+    enrichirEcoleAvecLogo(DONNEES_CLASSE.ecoles, DONNEES_CLASSE.ecole_id || ECOLE_ACTUELLE);
+  }
+  const nbDocs = typeDoc === "releve" ? (TOUS_LES_ELEVES?.length || 1) : 1;
+  if (MON_PROFIL?.role !== "super_admin" && typeof verifierDroitTelechargement === "function") {
+    const droit = verifierDroitTelechargement(DONNEES_CLASSE.ecoles, nbDocs, typeDoc || "releve");
+    if (!droit.autorise) {
+      if (typeof ouvrirModalPaiementExpress === "function") {
+        ouvrirModalPaiementExpress({
+          motif: droit.motif,
+          message: droit.message,
+          ecole: DONNEES_CLASSE.ecoles,
+          nbDemandes: nbDocs,
+          besoinBulletins: Boolean(droit.besoinBulletins),
+          onSucces: () => lancerTelechargementPdf(typeDoc, eleveId)
+        });
+      } else {
+        const zoneAl = document.getElementById("zoneAlerteImpression");
+        if (zoneAl) {
+          zoneAl.innerHTML = `<div class="carte msg-error" style="margin-bottom:14px;">⛔ ${escapeHtml(droit.message)}</div>`;
+        }
+      }
+      return;
+    }
+  }
+  const matiereScope = EST_MAITRE_COLLEGE ? MATIERE_RESULTAT_ACTIVE : null;
+
+  if (typeDoc === "releve") {
+    await telechargerPdfReleve({
+      classe: DONNEES_CLASSE,
+      periode: PERIODE_ACTUELLE,
+      eleves: TOUS_LES_ELEVES,
+      rapport: DONNEES_RAPPORT,
+      matiereUniquement: matiereScope
+    });
+  } else if (typeDoc === "merite") {
+    await telechargerPdfMerite({
+      classe: DONNEES_CLASSE,
+      periode: PERIODE_ACTUELLE,
+      rapport: DONNEES_RAPPORT,
+      matiereUniquement: matiereScope
+    });
+  } else if (typeDoc === "rapport") {
+    await telechargerPdfRapport({
+      classe: DONNEES_CLASSE,
+      periode: PERIODE_ACTUELLE,
+      rapport: DONNEES_RAPPORT,
+      matiereUniquement: matiereScope
+    });
+  }
+}
+
+function lancerImpression(typeDoc) {
+  lancerTelechargementPdf(typeDoc);
+}
+
+function afficherVueComplete() {
+  const zone = document.getElementById("zoneResultats");
+  if (EST_MAITRE_COLLEGE && !MATIERE_RESULTAT_ACTIVE) {
+    zone.innerHTML = '<div class="carte empty">⚠️ Aucune matière associée à votre compte pour cette classe de collège. Contactez votre directeur.</div>';
+    return;
+  }
+
+  let html = "";
+  if (EST_MAITRE_COLLEGE) {
+    html += `
+      <div class="carte no-print" style="padding:12px 18px;margin-bottom:14px;background:#F8FAFC;border-left:4px solid var(--navy);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+        <div style="font-size:13.5px;color:var(--navy);font-weight:700;">
+          📚 Vue limitée à votre matière : <span style="color:var(--gold);font-weight:800;">${escapeHtml(MATIERE_RESULTAT_ACTIVE)}</span>
+        </div>
+        ${MATIERES_MAITRE_COLLEGE.length > 1 ? `
+          <div style="display:flex;align-items:center;gap:8px;">
+            <label for="selMatiereMaitre" style="margin:0;font-size:12.5px;color:var(--muted);font-weight:700;">Changer de matière :</label>
+            <select id="selMatiereMaitre" onchange="changerMatiereResultatCollege(this.value)" style="width:auto;min-width:190px;margin:0;padding:6px 10px;font-weight:700;">
+              ${MATIERES_MAITRE_COLLEGE.map(m => `<option value="${escapeHtml(m)}" ${m === MATIERE_RESULTAT_ACTIVE ? "selected" : ""}>${escapeHtml(m)}</option>`).join("")}
+            </select>
+          </div>
+        ` : ""}
+      </div>
+    `;
+  }
+
+  if (ONGLET_ACTIF === "releve") {
+    html += genererVueReleve();
+  } else if (ONGLET_ACTIF === "merite") {
+    html += genererVueMerite();
+  } else if (ONGLET_ACTIF === "rapport") {
+    html += genererVueRapportEvaluation();
+  }
+
+  zone.innerHTML = html;
+}
+
+// ============================================================
+// 1. VUE RELEVÉ DE NOTES
+// ============================================================
+function genererVueReleve() {
+  const college = estCollege(DONNEES_CLASSE.niveau_base);
+
+  if (!TOUS_LES_ELEVES.length) {
+    return `<div class="carte empty">Aucun élève inscrit dans cette classe.</div>`;
+  }
+
+  const elevesAffiches = TOUS_LES_ELEVES.filter(e => 
+    !FILTRE_TEXTE || e.nom.toLowerCase().includes(FILTRE_TEXTE.toLowerCase())
+  ).sort((a,b) => a.nom.localeCompare(b.nom));
+
+  // Vue dédiée au maître de collège : uniquement sa matière (Interro, Devoir, Comp, Moyenne, Rang)
+  if (EST_MAITRE_COLLEGE) {
+    const m = MATIERE_RESULTAT_ACTIVE;
+    const sommes = { INTERROGATION: 0, DEVOIR: 0, COMPOSITION: 0, MOY: 0 };
+    const counts = { INTERROGATION: 0, DEVOIR: 0, COMPOSITION: 0, MOY: 0 };
+
+    let htmlMaitre = `
+      <div class="carte">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;" class="no-print">
+          <div>
+            <h3 style="margin:0; color:var(--navy);">📋 Relevé de notes — ${escapeHtml(m)} (${escapeHtml(DONNEES_CLASSE.nom)})</h3>
+            <p style="margin:4px 0 0; color:var(--muted); font-size:13px;">${escapeHtml(PERIODE_ACTUELLE)} (${TOUS_LES_ELEVES.length} élèves)</p>
+          </div>
+          <div style="display:flex; gap:8px; align-items:center;">
+            <input type="text" class="recherche-bar" placeholder="🔍 Rechercher un élève..." value="${escapeHtml(FILTRE_TEXTE)}" oninput="FILTRE_TEXTE=this.value; afficherVueComplete();" style="margin:0;">
+            <button class="btn btn-or" onclick="lancerTelechargementPdf('releve')" style="margin:0;">
+              📥 Télécharger le relevé (PDF)
+            </button>
+          </div>
+        </div>
+
+        <div class="tableau-releve-wrap">
+          <table class="tableau-releve">
+            <thead>
+              <tr>
+                <th style="width:35px;">N°</th>
+                <th class="col-nom">Nom & Prénoms</th>
+                <th style="width:45px;">Sexe</th>
+                <th>Interrogation<br><small style="font-weight:normal;">/20</small></th>
+                <th>Devoir<br><small style="font-weight:normal;">/20</small></th>
+                <th>Composition<br><small style="font-weight:normal;">/20</small></th>
+                <th style="background:#e2ebf7; color:var(--navy);">Moyenne (${escapeHtml(m)})<br><small style="font-weight:normal;">/20</small></th>
+                <th style="background:#e2ebf7; color:var(--navy); width:60px;">Rang</th>
+              </tr>
+            </thead>
+            <tbody>`;
+
+    elevesAffiches.forEach((eleve, index) => {
+      const res = DONNEES_RAPPORT.resultats.find(r => r.id === eleve.id);
+      const inter = res?.notes?.[m + "_INTERROGATION"];
+      const dev = res?.notes?.[m + "_DEVOIR"];
+      const comp = res?.notes?.[m + "_COMPOSITION"];
+      const affInter = (inter !== undefined && inter !== null) ? inter : "-";
+      const affDev = (dev !== undefined && dev !== null) ? dev : "-";
+      const affComp = (comp !== undefined && comp !== null) ? comp : "-";
+      if (affInter !== "-") { sommes.INTERROGATION += Number(affInter); counts.INTERROGATION++; }
+      if (affDev !== "-") { sommes.DEVOIR += Number(affDev); counts.DEVOIR++; }
+      if (affComp !== "-") { sommes.COMPOSITION += Number(affComp); counts.COMPOSITION++; }
+      if (res) { sommes.MOY += res.moyenneGenerale; counts.MOY++; }
+
+      htmlMaitre += `
+        <tr>
+          <td>${index + 1}</td>
+          <td class="col-nom"><b>${escapeHtml(eleve.nom)}</b></td>
+          <td>${escapeHtml(eleve.sexe || "-")}</td>
+          <td>${escapeHtml(affInter)}</td>
+          <td>${escapeHtml(affDev)}</td>
+          <td>${escapeHtml(affComp)}</td>
+          <td style="font-weight:bold; background:#f9fafb;">${res ? res.moyenneGenerale.toFixed(2) : "-"}</td>
+          <td style="font-weight:bold; background:#f9fafb;">${res ? escapeHtml(formatRangFr(res.rang)) : "-"}</td>
+        </tr>`;
+    });
+
+    htmlMaitre += `
+        <tr class="ligne-totaux">
+          <td colspan="3" style="text-align:right;">Moyenne de la classe (${escapeHtml(m)}) :</td>
+          <td>${counts.INTERROGATION > 0 ? (sommes.INTERROGATION / counts.INTERROGATION).toFixed(2) : "-"}</td>
+          <td>${counts.DEVOIR > 0 ? (sommes.DEVOIR / counts.DEVOIR).toFixed(2) : "-"}</td>
+          <td>${counts.COMPOSITION > 0 ? (sommes.COMPOSITION / counts.COMPOSITION).toFixed(2) : "-"}</td>
+          <td>${counts.MOY > 0 ? (sommes.MOY / counts.MOY).toFixed(2) : "-"}</td>
+          <td>—</td>
+        </tr>
+      </tbody>
+    </table>
+    </div>
+    </div>`;
+
+    return htmlMaitre;
+  }
+
+  const matieres = DONNEES_RAPPORT.matieresComposees.length > 0 
+    ? DONNEES_RAPPORT.matieresComposees 
+    : getMatieresNiveau(DONNEES_CLASSE.niveau_base);
+
+  let html = `
+    <div class="carte">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;" class="no-print">
+        <div>
+          <h3 style="margin:0; color:var(--navy);">📋 Relevé complet des notes — ${escapeHtml(DONNEES_CLASSE.nom)}</h3>
+          <p style="margin:4px 0 0; color:var(--muted); font-size:13px;">${escapeHtml(PERIODE_ACTUELLE)} (${TOUS_LES_ELEVES.length} élèves)</p>
+        </div>
+        <div style="display:flex; gap:8px; align-items:center;">
+          <input type="text" class="recherche-bar" placeholder="🔍 Rechercher un élève..." value="${escapeHtml(FILTRE_TEXTE)}" oninput="FILTRE_TEXTE=this.value; afficherVueComplete();" style="margin:0;">
+          <button class="btn btn-or" onclick="lancerTelechargementPdf('releve')" style="margin:0;">
+            📥 Télécharger le relevé (PDF)
+          </button>
+        </div>
+      </div>
+
+      <div class="tableau-releve-wrap">
+        <table class="tableau-releve">
+          <thead>
+            <tr>
+              <th style="width:35px;">N°</th>
+              <th class="col-nom">Nom & Prénoms</th>
+              <th style="width:40px;">Sexe</th>
+              ${matieres.map(m => {
+                const max = getMaxNoteDefaut(DONNEES_CLASSE.niveau_base, m);
+                const coeff = getCoefficient(DONNEES_CLASSE.niveau_base, m);
+                return `<th>${escapeHtml(m)}<br><small style="font-weight:normal; opacity:.85;">${college ? 'Coeff. ' + escapeHtml(coeff) : '/' + escapeHtml(max)}</small></th>`;
+              }).join("")}
+              <th style="background:#e2ebf7; color:var(--navy);">${college ? 'Total' : 'Total<br><small style="font-weight:normal;">/ ' + escapeHtml(DONNEES_RAPPORT.stats.totalMaxPoints) + '</small>'}</th>
+              <th style="background:#e2ebf7; color:var(--navy);">Moyenne</th>
+              <th style="background:#e2ebf7; color:var(--navy); width:45px;">Rang</th>
+            </tr>
+          </thead>
+          <tbody>`;
+
+  const sommesParMatiere = {};
+  const nbNotesParMatiere = {};
+  matieres.forEach(m => { sommesParMatiere[m] = 0; nbNotesParMatiere[m] = 0; });
+
+  elevesAffiches.forEach((eleve, index) => {
+    const res = DONNEES_RAPPORT.resultats.find(r => r.id === eleve.id);
+
+    html += `
+      <tr>
+        <td>${index + 1}</td>
+        <td class="col-nom"><b>${escapeHtml(eleve.nom)}</b></td>
+        <td>${escapeHtml(eleve.sexe || "-")}</td>
+        ${matieres.map(m => {
+          let noteAffichee = "-";
+          if (res) {
+            if (college) {
+              const comp = res.notes[m + "_COMPOSITION"];
+              const dev = res.notes[m + "_DEVOIR"];
+              const inter = res.notes[m + "_INTERROGATION"];
+              if (comp !== undefined || dev !== undefined || inter !== undefined) {
+                noteAffichee = comp ?? dev ?? inter;
+              }
+            } else {
+              const val = res.notes[m];
+              if (val !== undefined && val !== null) noteAffichee = val;
+            }
+          }
+          if (noteAffichee !== "-") {
+            sommesParMatiere[m] += Number(noteAffichee);
+            nbNotesParMatiere[m]++;
+          }
+          return `<td>${noteAffichee}</td>`;
+        }).join("")}
+        <td style="font-weight:bold; background:#f9fafb;">${res ? res.total : "-"}</td>
+        <td style="font-weight:bold; background:#f9fafb;">${res ? res.moyenneGenerale.toFixed(2) : "-"}</td>
+        <td style="font-weight:bold; background:#f9fafb;">${res ? formatRangFr(res.rang) : "-"}</td>
+      </tr>`;
+  });
+
+  html += `
+      <tr class="ligne-totaux">
+        <td colspan="3" style="text-align:right;">Moyenne de la classe :</td>
+        ${matieres.map(m => {
+          const nb = nbNotesParMatiere[m];
+          const moy = nb > 0 ? (sommesParMatiere[m] / nb).toFixed(2) : "-";
+          return `<td>${moy}</td>`;
+        }).join("")}
+        <td>—</td>
+        <td>${DONNEES_RAPPORT.stats.moyenneClasse}</td>
+        <td>—</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+  </div>`;
+
+  return html;
+}
+
+// ============================================================
+// 2. VUE ORDRE DE MÉRITE
+// ============================================================
+function genererVueMerite() {
+  const resultats = DONNEES_RAPPORT.resultats;
+  const stats = DONNEES_RAPPORT.stats;
+
+  if (!resultats.length) {
+    return `<div class="carte empty">Aucune note enregistrée ${EST_MAITRE_COLLEGE ? `en <b>${escapeHtml(MATIERE_RESULTAT_ACTIVE)}</b> ` : ""}pour <b>${escapeHtml(PERIODE_ACTUELLE)}</b>.</div>`;
+  }
+
+  let html = `
+    <div class="stats-cartes-grille no-print">
+      <div class="stat-carte">
+        <span>🥇 ${EST_MAITRE_COLLEGE ? `1er(ère) en ${escapeHtml(MATIERE_RESULTAT_ACTIVE)}` : "1er(ère) de la classe"}</span>
+        <strong style="font-size:17px; margin-top:6px;">${escapeHtml(stats.eleveMax)}</strong>
+        <small>Moyenne : ${escapeHtml(stats.moyenneMax)} / 20</small>
+      </div>
+      <div class="stat-carte">
+        <span>📊 ${EST_MAITRE_COLLEGE ? `Moyenne (${escapeHtml(MATIERE_RESULTAT_ACTIVE)})` : "Moyenne de la classe"}</span>
+        <strong>${escapeHtml(stats.moyenneClasse)} <span>/ 20</span></strong>
+        <small>Écart : ${escapeHtml(stats.moyenneMin)} à ${escapeHtml(stats.moyenneMax)}</small>
+      </div>
+      <div class="stat-carte">
+        <span>✅ Taux de réussite</span>
+        <strong style="color:var(--green);">${escapeHtml(stats.pourcentage)} %</strong>
+        <small>${escapeHtml(stats.admis)} admis / ${escapeHtml(stats.composants)} participants</small>
+      </div>
+      <div class="stat-carte">
+        <span>👥 Effectif évalué</span>
+        <strong>${escapeHtml(stats.composants)} <span>/ ${escapeHtml(stats.totalInscrits)}</span></strong>
+        <small>${escapeHtml(stats.ajournes)} ajourné(s)</small>
+      </div>
+    </div>
+
+    <div class="carte">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+        <div>
+          <h3 style="margin:0; color:var(--navy);">🏆 ${EST_MAITRE_COLLEGE ? `Ordre de mérite — ${escapeHtml(MATIERE_RESULTAT_ACTIVE)}` : "Tableau officiel d'ordre de mérite"}</h3>
+          <p style="margin:3px 0 0; color:var(--muted); font-size:13px;">${EST_MAITRE_COLLEGE ? `Classement des élèves uniquement en ${escapeHtml(MATIERE_RESULTAT_ACTIVE)}` : "Classement général par ordre décroissant des moyennes"}</p>
+        </div>
+        <button class="btn btn-or no-print" onclick="lancerTelechargementPdf('merite')">
+          📥 Télécharger l'ordre de mérite (PDF)
+        </button>
+      </div>
+
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:60px; text-align:center;">Rang</th>
+              <th>Nom & Prénoms</th>
+              <th style="width:50px; text-align:center;">Sexe</th>
+              ${EST_MAITRE_COLLEGE ? "" : `<th style="text-align:center;">Total Points</th>`}
+              <th style="text-align:center;">Moyenne / 20</th>
+              <th style="text-align:center;">Décision</th>
+              <th style="text-align:center;">Mention</th>
+            </tr>
+          </thead>
+          <tbody>`;
+
+  resultats.forEach(r => {
+    let classeRang = "rang-normal";
+    if (r.rang === 1) classeRang = "rang-or";
+    else if (r.rang === 2) classeRang = "rang-argent";
+    else if (r.rang === 3) classeRang = "rang-bronze";
+
+    html += `
+      <tr>
+        <td style="text-align:center;">
+          <span class="badge-rang ${classeRang}">${r.rang}</span>
+        </td>
+        <td><b>${escapeHtml(r.nom)}</b></td>
+        <td style="text-align:center;">${escapeHtml(r.sexe || "-")}</td>
+        ${EST_MAITRE_COLLEGE ? "" : `<td style="text-align:center;">${escapeHtml(r.total)}</td>`}
+        <td style="text-align:center; font-weight:700; font-size:14.5px;">${r.moyenneGenerale.toFixed(2)}</td>
+        <td style="text-align:center;">
+          <span class="badge ${r.admis ? 'badge-or' : 'badge-rose'}">
+            ${r.admis ? "Admis(e)" : "Ajourné(e)"}
+          </span>
+        </td>
+        <td style="text-align:center;">${escapeHtml(r.mention)}</td>
+      </tr>`;
+  });
+
+  html += `
+          </tbody>
+        </table>
+      </div>
+
+      <div class="signatures-cadre">
+        <div class="signature-box">${EST_MAITRE_COLLEGE ? `L'Enseignant(e) (${escapeHtml(MATIERE_RESULTAT_ACTIVE)})` : "L'Enseignant(e) Titulaire"}</div>
+        <div class="signature-box">Le / La Directeur(trice)</div>
+      </div>
+    </div>`;
+
+  return html;
+}
+
+// ============================================================
+// 3. VUE RAPPORT DE L'ÉVALUATION
+// ============================================================
+function genererVueRapportEvaluation() {
+  const stats = DONNEES_RAPPORT.stats;
+  const matieresStats = DONNEES_RAPPORT.statsMatieres || [];
+
+  return `
+    <div class="carte">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+        <div>
+          <h3 style="margin:0; color:var(--navy);">📈 ${EST_MAITRE_COLLEGE ? `Rapport statistique (${escapeHtml(MATIERE_RESULTAT_ACTIVE)})` : "Rapport statistique de l'évaluation"} — ${escapeHtml(PERIODE_ACTUELLE)}</h3>
+          <p style="margin:3px 0 0; color:var(--muted); font-size:13px;">${EST_MAITRE_COLLEGE ? `Bilan analytique des résultats de votre matière (${escapeHtml(MATIERE_RESULTAT_ACTIVE)})` : "Bilan analytique complet des résultats de la classe"}</p>
+        </div>
+        <button class="btn btn-or no-print" onclick="lancerTelechargementPdf('rapport')">
+          📥 Télécharger le rapport (PDF)
+        </button>
+      </div>
+
+      <h4 style="margin:16px 0 8px; color:var(--navy); border-bottom:1px solid var(--border); padding-bottom:4px;">
+        1. Synthèse des effectifs et des résultats par sexe
+      </h4>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th style="text-align:left;">Désignation / Indicateur</th>
+              <th style="text-align:center; width:120px;">Garçons (M)</th>
+              <th style="text-align:center; width:120px;">Filles (F)</th>
+              <th style="text-align:center; width:140px; background:#e2ebf7;">Total Général</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><b>Effectif inscrit</b></td>
+              <td style="text-align:center;">${stats.garcons}</td>
+              <td style="text-align:center;">${stats.filles}</td>
+              <td style="text-align:center; font-weight:bold; background:#f9fafb;">${stats.totalInscrits}</td>
+            </tr>
+            <tr>
+              <td><b>Effectif ayant composé</b></td>
+              <td style="text-align:center;">${stats.garconsComposants}</td>
+              <td style="text-align:center;">${stats.fillesComposantes}</td>
+              <td style="text-align:center; font-weight:bold; background:#f9fafb;">${stats.composants}</td>
+            </tr>
+            <tr>
+              <td><b>Absents / Non-composants</b></td>
+              <td style="text-align:center;">${stats.garcons - stats.garconsComposants}</td>
+              <td style="text-align:center;">${stats.filles - stats.fillesComposantes}</td>
+              <td style="text-align:center; font-weight:bold; background:#f9fafb;">${stats.totalInscrits - stats.composants}</td>
+            </tr>
+            <tr>
+              <td style="color:var(--green); font-weight:600;">Admis (Moyenne >= 10 ou seuil)</td>
+              <td style="text-align:center;">${stats.garconsAdmis}</td>
+              <td style="text-align:center;">${stats.fillesAdmis}</td>
+              <td style="text-align:center; font-weight:bold; background:#f9fafb; color:var(--green);">${stats.admis}</td>
+            </tr>
+            <tr>
+              <td style="color:var(--red); font-weight:600;">Ajournés (Moyenne < 10 ou seuil)</td>
+              <td style="text-align:center;">${stats.garconsAjournes}</td>
+              <td style="text-align:center;">${stats.fillesAjournees}</td>
+              <td style="text-align:center; font-weight:bold; background:#f9fafb; color:var(--red);">${stats.ajournes}</td>
+            </tr>
+            <tr style="background:#faf7ef; font-weight:bold;">
+              <td>Taux de réussite (%)</td>
+              <td style="text-align:center;">${stats.pourcentageGarcons} %</td>
+              <td style="text-align:center;">${stats.pourcentageFilles} %</td>
+              <td style="text-align:center; font-size:15px; color:var(--navy); background:#f3ecdc;">${stats.pourcentage} %</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h4 style="margin:26px 0 8px; color:var(--navy); border-bottom:1px solid var(--border); padding-bottom:4px;">
+        2. ${EST_MAITRE_COLLEGE ? `Indicateurs d'excellence — ${escapeHtml(MATIERE_RESULTAT_ACTIVE)}` : "Indicateurs d'excellence et moyennes de la classe"}
+      </h4>
+      <div class="stats-cartes-grille">
+        ${EST_MAITRE_COLLEGE ? "" : `
+        <div class="stat-carte">
+          <span>Plus fort point</span>
+          <strong style="color:var(--green);">${escapeHtml(stats.pointMax !== undefined ? stats.pointMax : (DONNEES_RAPPORT.resultats?.[0]?.total ?? '-'))} ${stats.totalMaxPoints > 0 ? '/ ' + escapeHtml(stats.totalMaxPoints) : ''}</strong>
+          <small>${escapeHtml(stats.elevePointMax || stats.eleveMax || '—')}</small>
+        </div>
+        <div class="stat-carte">
+          <span>Plus faible point</span>
+          <strong style="color:var(--red);">${escapeHtml(stats.pointMin !== undefined ? stats.pointMin : (DONNEES_RAPPORT.resultats?.[DONNEES_RAPPORT.resultats.length-1]?.total ?? '-'))} ${stats.totalMaxPoints > 0 ? '/ ' + escapeHtml(stats.totalMaxPoints) : ''}</strong>
+          <small>${escapeHtml(stats.elevePointMin || stats.eleveMin || '—')}</small>
+        </div>`}
+        <div class="stat-carte">
+          <span>Plus forte moyenne</span>
+          <strong style="color:var(--green);">${escapeHtml(stats.moyenneMax)} / 20</strong>
+          <small>${escapeHtml(stats.eleveMax)}</small>
+        </div>
+        <div class="stat-carte">
+          <span>Plus faible moyenne</span>
+          <strong style="color:var(--red);">${escapeHtml(stats.moyenneMin)} / 20</strong>
+          <small>${escapeHtml(stats.eleveMin)}</small>
+        </div>
+        <div class="stat-carte">
+          <span>${EST_MAITRE_COLLEGE ? "Moyenne de la matière" : "Moyenne générale"}</span>
+          <strong>${escapeHtml(stats.moyenneClasse)} / 20</strong>
+          <small>${EST_MAITRE_COLLEGE ? escapeHtml(MATIERE_RESULTAT_ACTIVE) : "Moyenne de la classe"}</small>
+        </div>
+        <div class="stat-carte">
+          <span>Taux de participation</span>
+          <strong>${stats.totalInscrits > 0 ? ((stats.composants / stats.totalInscrits) * 100).toFixed(1) : 0} %</strong>
+          <small>${escapeHtml(stats.composants)} / ${escapeHtml(stats.totalInscrits)} élèves</small>
+        </div>
+      </div>
+
+      <h4 style="margin:26px 0 8px; color:var(--navy); border-bottom:1px solid var(--border); padding-bottom:4px;">
+        3. ${EST_MAITRE_COLLEGE ? `Statistiques de performance — ${escapeHtml(MATIERE_RESULTAT_ACTIVE)}` : "Statistiques de performance par discipline / matière"}
+      </h4>
+      ${matieresStats.length > 0 ? `
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Matière</th>
+              <th style="text-align:center;">Barème / Coeff</th>
+              <th style="text-align:center;">Plus forte note</th>
+              <th style="text-align:center;">Plus faible note</th>
+              <th style="text-align:center;">Moyenne matière</th>
+              <th style="text-align:center;">Admis (>= seuil)</th>
+              <th style="text-align:center;">Taux de réussite</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${matieresStats.map(ms => `
+              <tr>
+                <td><b>${escapeHtml(ms.matiere)}</b></td>
+                <td style="text-align:center;">${estCollege(DONNEES_CLASSE.niveau_base) ? 'Coeff. ' + escapeHtml(ms.coeff) : '/' + escapeHtml(ms.maxNote)}</td>
+                <td style="text-align:center; font-weight:600; color:var(--green);">${escapeHtml(ms.noteForte)}</td>
+                <td style="text-align:center; font-weight:600; color:var(--red);">${escapeHtml(ms.noteFaible)}</td>
+                <td style="text-align:center; font-weight:bold;">${escapeHtml(ms.moyenne)}</td>
+                <td style="text-align:center;">${escapeHtml(ms.nbAdmis)} / ${escapeHtml(ms.nbNotes)}</td>
+                <td style="text-align:center;">
+                  <span class="badge ${Number(ms.pourcentage) >= 50 ? 'badge-or' : 'badge-rose'}">
+                    ${escapeHtml(ms.pourcentage)} %
+                  </span>
+                </td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      </div>` : '<div class="empty">Aucune note par matière calculée.</div>'}
+
+      <div class="signatures-cadre">
+        <div class="signature-box">
+          ${EST_MAITRE_COLLEGE ? `Observations de l'Enseignant(e) (${escapeHtml(MATIERE_RESULTAT_ACTIVE)})` : "Observations du Maître / Professeur Principal"}
+          <p style="margin-top:30px; font-weight:normal; font-size:12px; color:var(--muted);">(Date et Signature)</p>
+        </div>
+        <div class="signature-box">
+          Visa de la Direction de l'Établissement
+          <p style="margin-top:30px; font-weight:normal; font-size:12px; color:var(--muted);">(Date, Signature et Cachet)</p>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+init();
+</script>
+</body>
+</html>
