@@ -1,0 +1,10 @@
+User-agent: *
+Allow: /
+Allow: /connexion.html
+Allow: /inscription.html
+Disallow: /admin.html
+Disallow: /bulletin.html
+Disallow: /bulletins.html
+Disallow: /imprimer.html
+Disallow: /rapport.html
+Disallow: /renseignements-ecole.html
