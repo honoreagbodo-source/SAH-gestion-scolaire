@@ -1860,6 +1860,13 @@ async function chargerClassesEtEvalsDynamiques(ecoleId, nomEcole) {
 }
 
 (async function(){
+  const nettoyerLoaderVitrine = () => {
+    try {
+      document.documentElement.classList.remove('mode-dashboard-direct');
+      document.getElementById('loaderDashboardDirect')?.remove();
+    } catch (_) {}
+  };
+
   try {
     const urlParams = new URLSearchParams(window.location.search);
     const hash = window.location.hash || '';
@@ -1877,26 +1884,33 @@ async function chargerClassesEtEvalsDynamiques(ecoleId, nomEcole) {
                               hash.includes('apropos') || 
                               hash.includes('contact');
 
+    const getSessionAvecTimeout = () => Promise.race([
+      getSessionActuelle(),
+      new Promise(resolve => setTimeout(() => resolve(null), 8000))
+    ]);
+
     // On ne monte le tableau de bord interne (afficherAccueil) que si expressément demandé
     // ET qu'on ne cible pas une section vitrine/aperçu/fonctionnalités
     if (vueDashboardDemandee && !estAncrageVitrine) {
-      const s = await getSessionActuelle();
-      if (s) {
-        await afficherAccueil();
+      const s = await getSessionAvecTimeout();
+      if (s && s.profil) {
+        await afficherAccueil(s.profil);
         return;
       } else {
+        nettoyerLoaderVitrine();
         window.location.href = 'connexion.html';
         return;
       }
     }
 
     // SUR LE SITE PUBLIC (index.html sans ?vue=dashboard) :
-    const s = await getSessionActuelle();
+    const s = await getSessionAvecTimeout();
     if (s && s.profil) {
       if (!estAncrageVitrine) {
-        await afficherAccueil();
+        await afficherAccueil(s.profil);
         return;
       }
+      nettoyerLoaderVitrine();
       // Si sur un ancrage vitrine spécifique (#tarifs, etc.), afficher les boutons connectés dans la nav
       const zoneD = document.getElementById('zoneAuthNavDesktop');
       if (zoneD) {
@@ -1907,8 +1921,11 @@ async function chargerClassesEtEvalsDynamiques(ecoleId, nomEcole) {
           </a>
         `;
       }
+    } else {
+      nettoyerLoaderVitrine();
     }
   } catch (err) {
+    nettoyerLoaderVitrine();
     console.error("Erreur de session ou affichage :", err);
   }
 })();
