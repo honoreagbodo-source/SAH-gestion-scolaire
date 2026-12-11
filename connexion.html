@@ -708,31 +708,17 @@
         }
 
         function actualiserEtatCreateurConnexion() {
-            const val = document.getElementById('email')?.value || '';
             const aide = document.getElementById('aideSelectionEcole');
-            const selectEcole = document.getElementById('selectEcole');
             const btnMdpOublie = document.getElementById('btnMdpOublieMain');
-            if (estIdentifiantCreateur(val)) {
-                if (selectEcole) {
-                    selectEcole.classList.remove('border-red-500', 'ring-2', 'ring-red-400');
-                }
-                if (btnMdpOublie) {
-                    btnMdpOublie.classList.add('hidden');
-                }
-                if (aide) {
-                    aide.innerHTML = '<span class="text-emerald-700 font-bold">👑 Accès Créateur reconnu : aucune école requise (accès direct à la vue globale sur tout).</span>';
-                }
-            } else {
-                if (btnMdpOublie) {
-                    btnMdpOublie.classList.remove('hidden');
-                }
-                if (aide) {
-                    aide.textContent = "Sélectionnez librement l'établissement auquel vous êtes rattaché (ou utilisez votre e-mail / Gmail ci-dessous).";
-                }
+            if (btnMdpOublie) {
+                btnMdpOublie.classList.remove('hidden');
+            }
+            if (aide) {
+                aide.textContent = "Sélectionnez librement l'établissement auquel vous êtes rattaché (ou utilisez votre e-mail / Gmail ci-dessous).";
             }
         }
 
-        const MSG_BLOCAGE_RESET_CREATEUR = "Sécurité maximale : le mot de passe du compte Créateur ne peut jamais être modifié ou réinitialisé depuis le site public. Gérez votre accès uniquement depuis votre console Supabase.";
+        const MSG_BLOCAGE_RESET_CREATEUR = "La réinitialisation en ligne n'est pas disponible pour ce compte.";
 
         let OTP_CIBLE = '';
         let OTP_COMPTE_IDENTIFIE = null;
@@ -1560,34 +1546,22 @@
                     GMAIL_PROFIL_TROUVE = recherche.profil;
                     document.getElementById('gmailStep1').classList.add('hidden');
                     document.getElementById('gmailStepExistant').classList.remove('hidden');
-                    document.getElementById('gmailExistantNom').textContent = recherche.profil.nom_complet || email;
-                    document.getElementById('gmailExistantInfo').textContent = `${email} · Rôle : ${recherche.profil.role || 'directeur'}`;
-
                     const estCreateurModal = (email === 'honoreagbodo@gmail.com');
+                    document.getElementById('gmailExistantNom').textContent = estCreateurModal ? email : (recherche.profil.nom_complet || email);
+                    document.getElementById('gmailExistantInfo').textContent = estCreateurModal
+                        ? email
+                        : `${email} · Rôle : ${recherche.profil.role || 'directeur'}`;
+
                     const selExistant = document.getElementById('gmailExistantEcole');
-                    if (estCreateurModal) {
-                        remplirSelectEcolesModal(selExistant, '');
-                        if (selExistant && selExistant.options.length > 0) {
-                            selExistant.options[0].textContent = '🌐 Vue Globale Créateur (Aucune école requise)';
-                            selExistant.value = '';
-                        }
-                    } else {
-                        const ecDef = document.getElementById('selectEcole')?.value || recherche.profil.ecole_id || '';
-                        remplirSelectEcolesModal(selExistant, ecDef);
-                    }
+                    const ecDef = estCreateurModal ? '' : (document.getElementById('selectEcole')?.value || recherche.profil.ecole_id || '');
+                    remplirSelectEcolesModal(selExistant, ecDef);
 
                     const blocMdp = document.getElementById('gmailExistantBlocMdp');
                     const inputMdpExistant = document.getElementById('gmailExistantMdp');
                     const btnOublieGmail = document.getElementById('btnMdpOublieGmailModal');
                     if (inputMdpExistant) inputMdpExistant.value = '';
-                    if (btnOublieGmail) btnOublieGmail.classList.toggle('hidden', estCreateurModal);
+                    if (btnOublieGmail) btnOublieGmail.classList.remove('hidden');
                     blocMdp.classList.remove('hidden');
-                    if (estCreateurModal) {
-                        afficherMsgModalGmail(
-                            'Accès Créateur Global : saisissez votre mot de passe Fondateur (la réinitialisation publique est désactivée par sécurité).',
-                            'succes'
-                        );
-                    }
                 } else {
                     ouvrirCreationCompteEmail(email, '', document.getElementById('selectEcole')?.value || '');
                 }
