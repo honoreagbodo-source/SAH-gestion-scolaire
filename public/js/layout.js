@@ -147,7 +147,12 @@ function montageLayout(profil, pageActive) {
   const estSoloNonActifSidebar = estSoloSidebar && abo && (abo.plan === "gratuit" || abo.statut !== "actif");
   const estExpireSidebar = Boolean(abo && abo.statut === "expire");
   const estDirecteurAboSidebar = profil?.role === "directeur" && abo && (abo.statut === "expire" || abo.plan === "gratuit");
-  const liensAutorises = LIENS_NAV.filter(l => profil?.role && l.roles.includes(profil.role));
+  const liensAutorises = LIENS_NAV.filter(l => {
+    if (!profil?.role) return false;
+    if (l.roles.includes(profil.role)) return true;
+    if (l.cle === "renseignementsEcole" && estSoloSidebar) return true;
+    return false;
+  });
 
   document.body.insertAdjacentHTML("afterbegin", `
     <div class="overlay-mobile" id="overlayMobile" onclick="toggleMenuMobile()"></div>
@@ -219,16 +224,24 @@ function montageLayout(profil, pageActive) {
             }
 
             if (l.cle === "renseignementsEcole") {
+              const ongletDefautRens = estSoloSidebar ? "bareme" : "info";
               const urlParams = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
               const hashVal = typeof window !== "undefined" && window.location.hash ? window.location.hash.replace("#", "") : "";
-              const rawOnglet = urlParams?.get("onglet") || urlParams?.get("tab") || hashVal || "info";
+              const rawOnglet = urlParams?.get("onglet") || urlParams?.get("tab") || hashVal || ongletDefautRens;
               const ongletRensActuel = pageActive === "renseignementsEcole"
-                ? (["info", "bareme", "logo"].includes(rawOnglet) ? rawOnglet : "info")
+                ? (["info", "bareme", "logo"].includes(rawOnglet) ? rawOnglet : ongletDefautRens)
                 : "";
               const menuRensFerme = typeof localStorage !== "undefined" ? localStorage.getItem("SAH_RENS_MENU_FERME") === "true" : false;
-              const menuRensVisible = pageActive === "renseignementsEcole" ? true : !menuRensFerme;
+              const menuRensVisible = pageActive === "renseignementsEcole" ? true : (estSoloSidebar ? true : !menuRensFerme);
+              const sousRubriquesOrd = estSoloSidebar
+                ? [
+                    SOUS_RUBRIQUES_RENSEIGNEMENTS.find(s => s.onglet === "bareme"),
+                    SOUS_RUBRIQUES_RENSEIGNEMENTS.find(s => s.onglet === "info"),
+                    SOUS_RUBRIQUES_RENSEIGNEMENTS.find(s => s.onglet === "logo")
+                  ].filter(Boolean)
+                : SOUS_RUBRIQUES_RENSEIGNEMENTS;
 
-              const sousLiensRensHtml = SOUS_RUBRIQUES_RENSEIGNEMENTS.map(sr => {
+              const sousLiensRensHtml = sousRubriquesOrd.map(sr => {
                 const estSousActif = pageActive === "renseignementsEcole" && ongletRensActuel === sr.onglet;
                 const onclickSub = pageActive === "renseignementsEcole"
                   ? `onclick="window.changerOngletRenseignementsNav('${sr.onglet}', event)"`
@@ -249,16 +262,17 @@ function montageLayout(profil, pageActive) {
               }).join("");
 
               const estActifMain = pageActive === "renseignementsEcole";
+              const labelMainRens = estSoloSidebar ? "Matières, Coeffs & École" : l.label;
               const onclickMain = pageActive === "renseignementsEcole"
-                ? `onclick="window.changerOngletRenseignementsNav('info', event)"`
+                ? `onclick="window.changerOngletRenseignementsNav('${ongletDefautRens}', event)"`
                 : "";
 
               return `
                 <div class="sidebar-bloc-rens" style="margin-bottom:2px;">
                   <div style="display:flex;align-items:center;position:relative;">
-                    <a href="renseignements-ecole.html?onglet=info" data-nav-cle="renseignementsEcole" data-module="" class="${estActifMain ? 'actif' : ''}" style="display:flex;align-items:center;flex:1;padding-right:32px;" ${onclickMain}>
-                      <span>${l.icone}</span>
-                      <span style="margin-left:8px;">${l.label}</span>
+                    <a href="renseignements-ecole.html?onglet=${ongletDefautRens}" data-nav-cle="renseignementsEcole" data-module="" class="${estActifMain ? 'actif' : ''}" style="display:flex;align-items:center;flex:1;padding-right:32px;" ${onclickMain}>
+                      <span>${estSoloSidebar ? '⚖️' : l.icone}</span>
+                      <span style="margin-left:8px;">${labelMainRens}</span>
                     </a>
                     <button type="button" class="btn-toggle-rens-sub" onclick="window.toggleSousMenuRenseignementsNav(event)" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.15);color:#CBD5E1;cursor:pointer;padding:2px 6px;font-size:10px;border-radius:4px;transition:all 0.15s ease;" title="Afficher/masquer les sous-rubriques">
                       ${menuRensVisible ? '▼' : '▶'}
@@ -361,6 +375,9 @@ function montageLayout(profil, pageActive) {
             ℹ️ <span style="margin-left:8px;">Guide & Informations</span>
             <span style="font-size:9.5px;color:rgba(255,255,255,0.7);background:rgba(255,255,255,0.12);padding:1px 6px;border-radius:4px;margin-left:auto;font-weight:600;">Aide</span>
           </a>
+          <a href="javascript:void(0)" data-pwa-install-btn data-pwa-display="flex" onclick="if(typeof installerApplicationSah==='function'){installerApplicationSah();}" id="lienSidebarInstallerApp" style="display:flex;align-items:center;cursor:pointer;color:#FDBA74;">
+            📲 <span style="margin-left:8px;">Installer l'application</span>
+          </a>
         </nav>
         <div class="bas">
           <div class="qui">
@@ -408,15 +425,36 @@ function montageLayout(profil, pageActive) {
   // Assurer la présence des modales dans le DOM
   assurerModalesGlobales(profil, ecoleCible);
 
+  // S'assurer que le module PWA est initialisé et masquer le bouton si mode standalone actif
+  if (typeof window !== "undefined") {
+    if (window.SAH_PWA && typeof window.SAH_PWA.rafraichirBoutons === "function") {
+      window.SAH_PWA.rafraichirBoutons();
+    } else if (!window.__SAH_PWA_INITIALIZED && typeof document !== "undefined") {
+      const existingPwaScript = document.querySelector('script[src*="js/pwa.js"]');
+      if (!existingPwaScript) {
+        const s = document.createElement("script");
+        s.src = "js/pwa.js";
+        s.async = true;
+        document.head.appendChild(s);
+      }
+    }
+  }
+
   // Asynchrone : toujours rafraîchir les données de l'école et le badge d'abonnement en arrière-plan
   if (ecoleId && typeof supabaseClient !== "undefined") {
     supabaseClient.from("ecoles").select("*").eq("id", ecoleId).single().then(({ data: ecDb }) => {
       if (ecDb && typeof getAbonnementEcole === "function") {
-        const aboFrais = getAbonnementEcole(ecDb);
+        const ecDbNorm = typeof normaliserEcole === "function" ? normaliserEcole(ecDb, ecoleId) : ecDb;
+        const aboFrais = getAbonnementEcole(ecDbNorm);
         try {
-          window.ECOLE_ACTIVE_CONFIG = ecDb;
-          localStorage.setItem("SAH_ECOLE_" + ecoleId, JSON.stringify(ecDb));
+          window.ECOLE_ACTIVE_CONFIG = ecDbNorm;
+          localStorage.setItem("SAH_ECOLE_" + ecoleId, JSON.stringify(ecDbNorm));
           localStorage.setItem("SAH_ABONNEMENT_" + ecoleId, JSON.stringify(aboFrais));
+          if (ecDbNorm.bareme_config) {
+            const bStr = typeof ecDbNorm.bareme_config === "string" ? ecDbNorm.bareme_config : JSON.stringify(ecDbNorm.bareme_config);
+            localStorage.setItem("SAH_BAREME_CONFIG", bStr);
+            localStorage.setItem("SAH_BAREME_CONFIG_" + ecoleId, bStr);
+          }
         } catch (_) {}
         if (typeof rafraichirBadgeAbonnementSidebar === "function") {
           rafraichirBadgeAbonnementSidebar(ecDb);
@@ -472,7 +510,8 @@ function montageLayout(profil, pageActive) {
             const optsEcoles = ecoles.length
               ? ecoles.map(e => {
                   const nom = (typeof extraireNomEcole === "function") ? extraireNomEcole(e, 'ÉTABLISSEMENT SCOLAIRE') : (e.nom || 'ÉTABLISSEMENT SCOLAIRE');
-                  return `<option value="${_escLayout(e.id)}" ${e.id === ecoleId ? 'selected' : ''}>${_escLayout(nom)} (${_escLayout(e.lieu || 'Lomé')})</option>`;
+                  const lieuOpt = (e.lieu || "").trim();
+                  return `<option value="${_escLayout(e.id)}" ${e.id === ecoleId ? 'selected' : ''}>${_escLayout(nom)}${lieuOpt ? ' (' + _escLayout(lieuOpt) + ')' : ''}</option>`;
                 }).join('')
               : '';
             sel.innerHTML = optGlobal + optsEcoles;

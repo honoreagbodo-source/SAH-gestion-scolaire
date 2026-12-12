@@ -2,6 +2,13 @@
 <html lang="fr">
 <head>
 <meta charset="UTF-8"><title>SAH — Inscrire un élève</title><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#0A192F">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="SAH École">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" type="image/svg+xml" href="/icon.svg">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><link rel="stylesheet" href="css/style.css?v=2.2">
 <style>.form-eleve{display:grid;grid-template-columns:repeat(2,1fr);gap:0 16px}.form-eleve .plein{grid-column:1/-1}.form-eleve button{grid-column:1/-1;width:max-content;margin:18px auto 0}.age-info{color:var(--muted);font-size:12px;margin-top:5px}@media(max-width:650px){.form-eleve{grid-template-columns:1fr}}</style>
 </head>
@@ -112,7 +119,11 @@ function afficherFormulaire(){
     <div style="margin-bottom:16px;background:#F8FAFC;border:1px solid #CBD5E1;border-radius:8px;padding:10px 14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
       <span style="font-weight:700;color:var(--navy);font-size:13px;">🏫 Établissement de l'élève :</span>
       <select id="selEcoleInscription" onchange="changerEcoleInscription(this.value)" style="flex:1;min-width:220px;font-weight:600;padding:6px 10px;border-radius:6px;border:1px solid #94A3B8;">
-        ${ECOLES_LIST.map(e => `<option value="${echapperHtml(e.id)}" ${e.id === ECOLE_CHOISIE_ID ? 'selected' : ''}>${echapperHtml(typeof extraireNomEcole === 'function' ? extraireNomEcole(e, 'CS LA MISSION DE DIEU') : (e.nom || 'CS LA MISSION DE DIEU'))} (${echapperHtml(e.lieu || 'Lomé')})</option>`).join("")}
+        ${ECOLES_LIST.map(e => {
+          const nomEc = typeof extraireNomEcole === 'function' ? extraireNomEcole(e, 'ÉTABLISSEMENT SCOLAIRE') : (e.nom || 'ÉTABLISSEMENT SCOLAIRE');
+          const lieuEc = (e.lieu || '').trim();
+          return `<option value="${echapperHtml(e.id)}" ${e.id === ECOLE_CHOISIE_ID ? 'selected' : ''}>${echapperHtml(nomEc)}${lieuEc ? ' (' + echapperHtml(lieuEc) + ')' : ''}</option>`;
+        }).join("")}
       </select>
     </div>
   ` : '';

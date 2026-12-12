@@ -4,6 +4,13 @@
 <meta charset="UTF-8">
 <title>SAH — Saisie des notes</title>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#0A192F">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="SAH École">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" type="image/svg+xml" href="/icon.svg">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <link rel="stylesheet" href="css/style.css?v=2.2">
 <style>
@@ -429,6 +436,9 @@ async function init() {
   if (ECOLE_ID) {
     try { ECOLE_ACTUELLE = await getEcoleById(ECOLE_ID); } catch (_) {}
   }
+  if (ECOLE_ACTUELLE && typeof window !== "undefined") {
+    window.ECOLE_ACTIVE_CONFIG = ECOLE_ACTUELLE;
+  }
   const classes = await listerClasses(ECOLE_ID);
   CLASSE = classes.find(c => c.id === MON_PROFIL.classe_id);
   if (!CLASSE) {
@@ -436,13 +446,16 @@ async function init() {
     document.getElementById("contenuPage").innerHTML = '<div class="carte empty">⚠️ Votre classe n\'est pas encore configurée. Contactez votre directeur.</div>';
     return;
   }
+  const estSolo = typeof estCompteEnseignantSolo === "function" && estCompteEnseignantSolo(ECOLE_ACTUELLE || MON_PROFIL.ecoles, MON_PROFIL);
   MATIERES_ENSEIGNANT_COLLEGE = estCollege(CLASSE.niveau_base)
-    ? (typeof parserMatieresProfil === "function" ? parserMatieresProfil(MON_PROFIL.matiere) : (MON_PROFIL.matiere ? [MON_PROFIL.matiere] : []))
+    ? (estSolo
+      ? getMatieresNiveau(CLASSE.niveau_base, ECOLE_ACTUELLE)
+      : (typeof parserMatieresProfil === "function" ? parserMatieresProfil(MON_PROFIL.matiere) : (MON_PROFIL.matiere ? [MON_PROFIL.matiere] : [])))
     : [];
-  MATIERE_COLLEGE = MATIERES_ENSEIGNANT_COLLEGE.length === 1 ? MATIERES_ENSEIGNANT_COLLEGE[0] : null;
+  MATIERE_COLLEGE = (!estSolo && MATIERES_ENSEIGNANT_COLLEGE.length === 1) ? MATIERES_ENSEIGNANT_COLLEGE[0] : null;
   const suffixeEntete = MATIERE_COLLEGE
     ? " — " + MATIERE_COLLEGE
-    : (MATIERES_ENSEIGNANT_COLLEGE.length > 1 ? ` (${MATIERES_ENSEIGNANT_COLLEGE.length} matières)` : "");
+    : (!estSolo && MATIERES_ENSEIGNANT_COLLEGE.length > 1 ? ` (${MATIERES_ENSEIGNANT_COLLEGE.length} matières)` : "");
   definirEnTete(
     "Saisie des notes — " + CLASSE.nom + suffixeEntete,
     "Choisissez une période d'évaluation pour commencer la saisie"
@@ -501,7 +514,11 @@ async function afficherSelecteurDirection() {
             <div style="font-size:11px;color:var(--muted);font-weight:700;text-transform:uppercase;">Établissement Scolaire</div>
             ${isSuperAdmin && ecoles.length > 1 ? `
               <select id="selEcole" onchange="onChangeEcoleDirection()" style="font-weight:700;font-size:13.5px;padding:6px 10px;border-radius:8px;border:1px solid #CBD5E1;margin-top:2px;">
-                ${ecoles.map(e => `<option value="${escapeHtml(e.id)}" ${e.id === ECOLE_ID ? "selected" : ""}>${escapeHtml(typeof extraireNomEcole === "function" ? extraireNomEcole(e, "ÉTABLISSEMENT") : e.nom)} (${escapeHtml(e.lieu || "Lomé")})</option>`).join("")}
+                ${ecoles.map(e => {
+                  const nomEc = typeof extraireNomEcole === "function" ? extraireNomEcole(e, "ÉTABLISSEMENT") : e.nom;
+                  const lieuEc = (e.lieu || "").trim();
+                  return `<option value="${escapeHtml(e.id)}" ${e.id === ECOLE_ID ? "selected" : ""}>${escapeHtml(nomEc)}${lieuEc ? " (" + escapeHtml(lieuEc) + ")" : ""}</option>`;
+                }).join("")}
               </select>
             ` : `
               <div style="font-size:15.5px;font-weight:800;color:var(--navy);margin-top:2px;">${escapeHtml(nomEcoleDefaut)}</div>
@@ -556,6 +573,9 @@ async function onChangeEcoleDirection(estInitialisation = false) {
   if (ECOLE_ID) {
     sessionStorage.setItem("sah_eval_ecole", ECOLE_ID);
     try { ECOLE_ACTUELLE = await getEcoleById(ECOLE_ID); } catch (_) {}
+    if (ECOLE_ACTUELLE && typeof window !== "undefined") {
+      window.ECOLE_ACTIVE_CONFIG = ECOLE_ACTUELLE;
+    }
   }
   const elBan = document.getElementById("banniereExplorationNotes");
   if (elBan) elBan.innerHTML = getBanniereExplorationNotesHtml();
@@ -597,7 +617,16 @@ async function onChangeClasseDirection() {
 
   const blocMatiere = document.getElementById("blocMatiereCollege");
   if (blocMatiere) {
-    blocMatiere.style.display = (CLASSE && estCollege(CLASSE.niveau_base)) ? "block" : "none";
+    const estCol = Boolean(CLASSE && estCollege(CLASSE.niveau_base));
+    blocMatiere.style.display = estCol ? "block" : "none";
+    const selMat = document.getElementById("selMatiere");
+    if (selMat && estCol) {
+      const matsCol = getMatieresNiveau(CLASSE.niveau_base, ECOLE_ACTUELLE);
+      const valPrec = selMat.value;
+      selMat.innerHTML = '<option value="">-- Choisir la matière --</option>' +
+        matsCol.map(m => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`).join("");
+      if (valPrec && matsCol.includes(valPrec)) selMat.value = valPrec;
+    }
   }
 
   if (CLASSE) {
@@ -645,7 +674,8 @@ async function onChangeMatiereDirection() {
   const selMatiere = document.getElementById("selMatiere");
   const candidate = selMatiere ? (selMatiere.value || null) : null;
   const estDirection = MON_PROFIL && ["secretaire", "directeur", "super_admin"].includes(MON_PROFIL.role);
-  if (!estDirection && candidate && MATIERES_ENSEIGNANT_COLLEGE.length > 0 && !MATIERES_ENSEIGNANT_COLLEGE.includes(candidate)) {
+  const estSolo = typeof estCompteEnseignantSolo === "function" && estCompteEnseignantSolo(ECOLE_ACTUELLE || MON_PROFIL?.ecoles, MON_PROFIL);
+  if (!estDirection && !estSolo && candidate && MATIERES_ENSEIGNANT_COLLEGE.length > 0 && !MATIERES_ENSEIGNANT_COLLEGE.includes(candidate)) {
     afficherAlerteValidation("Accès restreint aux matières qui vous sont attribuées.");
     return;
   }
@@ -723,7 +753,7 @@ async function chargerSaisieDirection() {
     await afficherSaisieCollege();
   } else {
     INDEX_ELEVE = 0;
-    const matieres = getMatieresNiveau(CLASSE.niveau_base);
+    const matieres = getMatieresNiveau(CLASSE.niveau_base, ECOLE_ACTUELLE);
     if (!MATIERE_PRIMAIRE_ACTIVE || !matieres.includes(MATIERE_PRIMAIRE_ACTIVE)) {
       MATIERE_PRIMAIRE_ACTIVE = matieres[0] || "";
     }
@@ -804,7 +834,7 @@ async function onChangePeriodeEnseignant() {
     await afficherSaisieCollege();
   } else {
     INDEX_ELEVE = 0;
-    const matieres = getMatieresNiveau(CLASSE.niveau_base);
+    const matieres = getMatieresNiveau(CLASSE.niveau_base, ECOLE_ACTUELLE);
     if (!MATIERE_PRIMAIRE_ACTIVE || !matieres.includes(MATIERE_PRIMAIRE_ACTIVE)) {
       MATIERE_PRIMAIRE_ACTIVE = matieres[0] || "";
     }
@@ -822,7 +852,9 @@ function actualiserBarreContexteSaisie() {
     return;
   }
   const estDirection = MON_PROFIL && (["secretaire", "directeur", "super_admin"].includes(MON_PROFIL.role) || !MON_PROFIL.classe_id);
-  const peutChangerMatiereCollege = estCollege(CLASSE.niveau_base) && MATIERE_COLLEGE && (estDirection || MATIERES_ENSEIGNANT_COLLEGE.length > 1);
+  const estSolo = typeof estCompteEnseignantSolo === "function" && estCompteEnseignantSolo(ECOLE_ACTUELLE || MON_PROFIL?.ecoles, MON_PROFIL);
+  const peutGererMatieres = estDirection || estSolo;
+  const peutChangerMatiereCollege = estCollege(CLASSE.niveau_base) && MATIERE_COLLEGE && (estDirection || estSolo || MATIERES_ENSEIGNANT_COLLEGE.length > 1);
   const actionModifier = estDirection ? "reafficherSelecteursDirection()" : "reafficherSelecteurEnseignant()";
   const libelleBouton = estDirection ? "Changer de classe / période" : "Changer de période";
 
@@ -835,6 +867,7 @@ function actualiserBarreContexteSaisie() {
         ${estCollege(CLASSE.niveau_base) && MATIERE_COLLEGE ? `<span>·</span><span>Matière : <b>${escapeHtml(MATIERE_COLLEGE)}</b></span>` : ""}
       </div>
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        ${peutGererMatieres ? `<a href="renseignements-ecole.html?onglet=bareme" class="btn btn-sm btn-fantome" style="text-decoration:none;">⚖️ Matières &amp; Coeffs</a>` : ""}
         ${peutChangerMatiereCollege ? `<button type="button" class="btn btn-sm btn-fantome" onclick="changerMatiereCollege()">Changer de matière</button>` : ""}
         <button type="button" class="btn btn-sm btn-fantome" onclick="${actionModifier}">${libelleBouton}</button>
       </div>
@@ -893,7 +926,7 @@ function compterMatieresSaisiesEleve(eleveId, matieres) {
 async function afficherSaisiePrimaireParEleve() {
   const cont = document.getElementById("conteneurModePrimaire");
   if (!cont) return;
-  const matieres = getMatieresNiveau(CLASSE.niveau_base);
+  const matieres = getMatieresNiveau(CLASSE.niveau_base, ECOLE_ACTUELLE);
   if (INDEX_ELEVE >= ELEVES.length) INDEX_ELEVE = 0;
   const eleve = ELEVES[INDEX_ELEVE];
   if (!eleve) return;
@@ -996,7 +1029,7 @@ async function afficherSaisiePrimaireParEleve() {
 async function afficherSaisiePrimaireParMatiere() {
   const cont = document.getElementById("conteneurModePrimaire");
   if (!cont) return;
-  const matieres = getMatieresNiveau(CLASSE.niveau_base);
+  const matieres = getMatieresNiveau(CLASSE.niveau_base, ECOLE_ACTUELLE);
   if (!MATIERE_PRIMAIRE_ACTIVE || !matieres.includes(MATIERE_PRIMAIRE_ACTIVE)) {
     MATIERE_PRIMAIRE_ACTIVE = matieres[0] || "";
   }
@@ -1442,7 +1475,8 @@ async function onEnregistrerPrimaireMatiere() {
 // ════════════════════════════════════════════════════════════════════════
 function choisirMatiereCollegeRapide(matiere) {
   const estDirection = MON_PROFIL && ["secretaire", "directeur", "super_admin"].includes(MON_PROFIL.role);
-  if (!estDirection && MATIERES_ENSEIGNANT_COLLEGE.length > 0 && !MATIERES_ENSEIGNANT_COLLEGE.includes(matiere)) {
+  const estSolo = typeof estCompteEnseignantSolo === "function" && estCompteEnseignantSolo(ECOLE_ACTUELLE || MON_PROFIL?.ecoles, MON_PROFIL);
+  if (!estDirection && !estSolo && MATIERES_ENSEIGNANT_COLLEGE.length > 0 && !MATIERES_ENSEIGNANT_COLLEGE.includes(matiere)) {
     afficherAlerteValidation("Accès restreint aux matières qui vous sont attribuées.");
     return;
   }
@@ -1465,24 +1499,33 @@ function compterNotesCollegeEleve(eleveId, matiere) {
 async function afficherSaisieCollege() {
   const zone = document.getElementById("zoneSaisie");
   if (!MATIERE_COLLEGE) {
-    const estProfClasseFixe = MON_PROFIL && MON_PROFIL.role === "enseignant" && MON_PROFIL.classe_id;
-    const matieresDisponibles = estProfClasseFixe ? MATIERES_ENSEIGNANT_COLLEGE : MATIERES_COLLEGE;
-    if (estProfClasseFixe && matieresDisponibles.length === 0) {
+    const estSolo = typeof estCompteEnseignantSolo === "function" && estCompteEnseignantSolo(ECOLE_ACTUELLE || MON_PROFIL?.ecoles, MON_PROFIL);
+    const estProfClasseRestreint = MON_PROFIL && MON_PROFIL.role === "enseignant" && MON_PROFIL.classe_id && !estSolo;
+    const matieresDisponibles = estProfClasseRestreint
+      ? MATIERES_ENSEIGNANT_COLLEGE
+      : getMatieresNiveau(CLASSE.niveau_base, ECOLE_ACTUELLE);
+    if (estProfClasseRestreint && matieresDisponibles.length === 0) {
       zone.innerHTML = '<div class="carte empty">⚠️ Aucune matière associée à votre compte pour cette classe de collège. Contactez votre directeur.</div>';
       return;
     }
     zone.innerHTML = `
       <div class="carte">
-        <h3 style="margin-top:0;color:var(--navy);">📖 Choisissez une matière à saisir pour ${escapeHtml(CLASSE.nom)}</h3>
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+          <h3 style="margin:0;color:var(--navy);">📖 Choisissez une matière à saisir pour ${escapeHtml(CLASSE.nom)}</h3>
+          ${(estSolo || ["secretaire", "directeur", "super_admin"].includes(MON_PROFIL?.role)) ? `
+            <a href="renseignements-ecole.html?onglet=bareme" class="btn btn-sm btn-fantome" style="margin:0;text-decoration:none;">⚖️ Modifier matières &amp; coefficients</a>
+          ` : ""}
+        </div>
         <div class="grille-matieres-rapide">
           ${matieresDisponibles.map(m => {
             const nbSaisis = ELEVES.filter(e => {
               const nm = NOTES_CLASSE_MAP[e.id]?.[m];
               return nm && Object.values(nm).some(v => v !== null && v !== undefined && String(v).trim() !== "");
             }).length;
+            const coeffM = typeof getCoefficient === "function" ? getCoefficient(CLASSE.niveau_base, m, ECOLE_ACTUELLE) : 1;
             return `<button type="button" class="btn-matiere-college" onclick="choisirMatiereCollegeRapide('${escapeJsStr(m)}')">
               <div>${escapeHtml(m)}</div>
-              <small style="color:var(--muted);font-weight:600;">${nbSaisis} / ${ELEVES.length} élèves saisis</small>
+              <small style="color:var(--muted);font-weight:600;">Coeff. ${escapeHtml(coeffM)} · ${nbSaisis} / ${ELEVES.length} saisis</small>
             </button>`;
           }).join("")}
         </div>

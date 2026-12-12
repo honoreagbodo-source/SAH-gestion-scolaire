@@ -4,6 +4,13 @@
 <meta charset="UTF-8">
 <title>SAH — Impression officielle</title>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#0A192F">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="SAH École">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" type="image/svg+xml" href="/icon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -812,8 +819,8 @@ async function telechargerDirectementPdf() {
 // 1. RELEVÉ DE NOTES (Format paysage recommandé)
 function genererPageReleve(classe, periode, eleves, rapport) {
   const college = estCollege(classe.niveau_base);
-  const matieres = rapport.matieresComposees.length > 0 ? rapport.matieresComposees : getMatieresNiveau(classe.niveau_base);
   const ecole = classe.ecoles || {};
+  const matieres = rapport.matieresComposees.length > 0 ? rapport.matieresComposees : getMatieresNiveau(classe.niveau_base, ecole);
 
   const elevesTries = [...eleves].sort((a,b) => a.nom.localeCompare(b.nom));
 
@@ -878,7 +885,7 @@ function genererPageReleve(classe, periode, eleves, rapport) {
             <th style="width:28px;">N°</th>
             <th class="col-nom">Nom & Prénoms</th>
             <th style="width:30px;">Sexe</th>
-            ${matieres.map(m => `<th>${_escImp(m)}<br><small>${college ? 'Coeff.' + _escImp(getCoefficient(classe.niveau_base, m)) : '/' + _escImp(getMaxNoteDefaut(classe.niveau_base, m))}</small></th>`).join("")}
+            ${matieres.map(m => `<th>${_escImp(m)}<br><small>${college ? 'Coeff.' + _escImp(getCoefficient(classe.niveau_base, m, ecole)) : '/' + _escImp(getMaxNoteDefaut(classe.niveau_base, m, ecole))}</small></th>`).join("")}
             <th>${college ? 'Total' : 'Total<br><small>/ ' + _escImp(rapport.stats.totalMaxPoints) + '</small>'}</th>
             <th>Moy.</th>
             <th>Rang</th>
@@ -1424,7 +1431,7 @@ function genererHtmlBulletin(classe, periode, eleve, res, nbTotal, effectifClass
   }
   const ecole = classe.ecoles || {};
   const college = estCollege(classe.niveau_base);
-  const matieres = getMatieresNiveau(classe.niveau_base);
+  const matieres = getMatieresNiveau(classe.niveau_base, ecole);
   const esc = (t) => String(t ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const infosEcole = typeof extraireInfosCompletesEcole === "function"
     ? extraireInfosCompletesEcole(ecole)
@@ -1449,7 +1456,7 @@ function genererHtmlBulletin(classe, periode, eleve, res, nbTotal, effectifClass
     matieres.forEach(m => {
       const i = res.notes[m + "_INTERROGATION"], d = res.notes[m + "_DEVOIR"], c = res.notes[m + "_COMPOSITION"];
       if (i === undefined && d === undefined && c === undefined) return;
-      lignesMatieres += `<tr><td style="text-align:left;">${esc(m)}</td><td>${esc(i ?? "-")}</td><td>${esc(d ?? "-")}</td><td>${esc(c ?? "-")}</td><td>${esc(getCoefficient(classe.niveau_base, m))}</td></tr>`;
+      lignesMatieres += `<tr><td style="text-align:left;">${esc(m)}</td><td>${esc(i ?? "-")}</td><td>${esc(d ?? "-")}</td><td>${esc(c ?? "-")}</td><td>${esc(getCoefficient(classe.niveau_base, m, ecole))}</td></tr>`;
     });
     lignesMatieres += "</tbody>";
   } else {
@@ -1457,7 +1464,7 @@ function genererHtmlBulletin(classe, periode, eleve, res, nbTotal, effectifClass
     matieres.forEach(m => {
       const v = res.notes[m];
       if (v === undefined || v === null) return;
-      lignesMatieres += `<tr><td style="text-align:left;">${esc(m)}</td><td style="font-weight:bold;">${esc(v)}</td><td>/ ${esc(getMaxNoteDefaut(classe.niveau_base, m))}</td></tr>`;
+      lignesMatieres += `<tr><td style="text-align:left;">${esc(m)}</td><td style="font-weight:bold;">${esc(v)}</td><td>/ ${esc(getMaxNoteDefaut(classe.niveau_base, m, ecole))}</td></tr>`;
     });
     lignesMatieres += "</tbody>";
   }

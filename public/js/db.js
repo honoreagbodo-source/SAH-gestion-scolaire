@@ -183,12 +183,15 @@ async function getEcoleById(ecoleId) {
     const { data, error } = await supabaseClient.from("ecoles").select("*").eq("id", canonicalId).single();
     if (!error && data) {
       ecoleTrouvee = data;
-      // Extraire logo_url depuis devise [SAH_CONFIG] si logo_url est vide
-      if (!ecoleTrouvee.logo_url && ecoleTrouvee.devise && ecoleTrouvee.devise.includes("[SAH_CONFIG]")) {
+      // Extraire logo_url et bareme_config depuis devise [SAH_CONFIG] si absents
+      if (ecoleTrouvee.devise && ecoleTrouvee.devise.includes("[SAH_CONFIG]")) {
         try {
           const cfg = JSON.parse(ecoleTrouvee.devise.split("[SAH_CONFIG]")[1] || "{}");
-          if (cfg && cfg.logo_url && String(cfg.logo_url).trim().length > 20) {
+          if (!ecoleTrouvee.logo_url && cfg && cfg.logo_url && String(cfg.logo_url).trim().length > 20) {
             ecoleTrouvee.logo_url = cfg.logo_url;
+          }
+          if (!ecoleTrouvee.bareme_config && cfg && cfg.bareme_config && typeof cfg.bareme_config === "object") {
+            ecoleTrouvee.bareme_config = cfg.bareme_config;
           }
         } catch (_) {}
       }
@@ -274,30 +277,51 @@ async function enregistrerRenseignementsEcole(ecoleId, champs) {
     }
     if (champs.bareme_config) {
       try {
-        localStorage.setItem("SAH_BAREME_CONFIG", typeof champs.bareme_config === "string" ? champs.bareme_config : JSON.stringify(champs.bareme_config));
+        const baremeStr = typeof champs.bareme_config === "string" ? champs.bareme_config : JSON.stringify(champs.bareme_config);
+        localStorage.setItem("SAH_BAREME_CONFIG", baremeStr);
+        localStorage.setItem("SAH_BAREME_CONFIG_" + ecoleId, baremeStr);
       } catch (_) {}
     }
   }
 
   // Préparer un payload Supabase propre (sans champs superflus)
-  // Sauvegarder aussi les champs étendus dans [SAH_CONFIG] au cas où la table Supabase n'ait que les colonnes de base
+  // Sauvegarder aussi les champs étendus et le barème dans [SAH_CONFIG] au cas où la table Supabase n'ait que les colonnes de base
   let deviseEnrichie = champs.devise;
   const aChampsEtendus = ["pays", "region", "adresse", "email", "telephones"].some(k => champs[k] !== undefined);
-  if (aChampsEtendus) {
-    const baseDev = (deviseEnrichie !== undefined ? deviseEnrichie : (ecoleLocale?.devise || "")) || "";
+  const aBaremeConfig = champs.bareme_config !== undefined;
+  if (aChampsEtendus || aBaremeConfig) {
+    let baseDev = deviseEnrichie !== undefined
+      ? deviseEnrichie
+      : (ecoleLocale?.devise || (typeof window !== "undefined" && window.ECOLE_ACTIVE_CONFIG?.id === ecoleId ? window.ECOLE_ACTIVE_CONFIG.devise : "") || "");
+    if (!baseDev && typeof localStorage !== "undefined") {
+      try {
+        const ecCacheDev = JSON.parse(localStorage.getItem("SAH_ECOLE_" + ecoleId) || "{}");
+        if (ecCacheDev?.devise) baseDev = ecCacheDev.devise;
+      } catch (_) {}
+    }
+    baseDev = baseDev || "";
     const partiePropre = (baseDev.split("[SAH_CONFIG]")[0] || "non defini").trim();
     let cfg = {};
     if (baseDev.includes("[SAH_CONFIG]")) {
       try { cfg = JSON.parse(baseDev.split("[SAH_CONFIG]")[1] || "{}"); } catch (_) {}
     }
-    cfg.infos_ecole = {
-      ...(cfg.infos_ecole || {}),
-      ...(champs.pays !== undefined ? { pays: champs.pays } : {}),
-      ...(champs.region !== undefined ? { region: champs.region } : {}),
-      ...(champs.adresse !== undefined ? { adresse: champs.adresse } : {}),
-      ...(champs.email !== undefined ? { email: champs.email } : {}),
-      ...(champs.telephones !== undefined ? { telephones: champs.telephones } : {})
-    };
+    if (aChampsEtendus) {
+      cfg.infos_ecole = {
+        ...(cfg.infos_ecole || {}),
+        ...(champs.pays !== undefined ? { pays: champs.pays } : {}),
+        ...(champs.region !== undefined ? { region: champs.region } : {}),
+        ...(champs.adresse !== undefined ? { adresse: champs.adresse } : {}),
+        ...(champs.email !== undefined ? { email: champs.email } : {}),
+        ...(champs.telephones !== undefined ? { telephones: champs.telephones } : {})
+      };
+    }
+    if (aBaremeConfig) {
+      let baremeObj = champs.bareme_config;
+      if (typeof baremeObj === "string") {
+        try { baremeObj = JSON.parse(baremeObj); } catch (_) {}
+      }
+      cfg.bareme_config = baremeObj;
+    }
     deviseEnrichie = `${partiePropre} [SAH_CONFIG]${JSON.stringify(cfg)}`;
   }
 
@@ -320,6 +344,7 @@ async function enregistrerRenseignementsEcole(ecoleId, champs) {
   }
 
   let dataSupabase = null;
+  let erreurSupabaseFinale = null;
   try {
     // 1. Mise à jour directe dans Supabase
     const { data, error } = await supabaseClient.from("ecoles")
@@ -331,7 +356,7 @@ async function enregistrerRenseignementsEcole(ecoleId, champs) {
       dataSupabase = data;
     } else if (error) {
       console.warn("Notice Supabase ecoles update, fallback colonnes de base :", error.message);
-      
+
       // Si certaines colonnes n'existent pas dans Supabase, sauvegarder dans devise [SAH_CONFIG]
       let deviseAvecLogo = champsAvecBackup.devise || "";
       if (!deviseAvecLogo && ecoleLocale && ecoleLocale.devise) {
@@ -354,12 +379,21 @@ async function enregistrerRenseignementsEcole(ecoleId, champs) {
       if (deviseAvecLogo) champsBase.devise = deviseAvecLogo;
 
       if (Object.keys(champsBase).length > 0) {
-        const { data: dBase } = await supabaseClient.from("ecoles").update(champsBase).eq("id", ecoleId).select().single();
+        const { data: dBase, error: errBase } = await supabaseClient.from("ecoles").update(champsBase).eq("id", ecoleId).select().single();
         if (dBase) dataSupabase = dBase;
+        else if (errBase) erreurSupabaseFinale = errBase;
+      } else {
+        erreurSupabaseFinale = error;
       }
     }
   } catch (e) {
     console.warn("Notice enregistrement école Supabase:", e);
+    erreurSupabaseFinale = e;
+  }
+
+  const estConnecteServeur = typeof supabaseClient?.estConnecteASupabase === "function" && supabaseClient.estConnecteASupabase();
+  if (estConnecteServeur && !dataSupabase && erreurSupabaseFinale) {
+    throw erreurSupabaseFinale;
   }
 
   const retourRaw = dataSupabase ? { ...champsAvecBackup, ...dataSupabase } : (ecoleLocale || { id: ecoleId, ...champsAvecBackup });

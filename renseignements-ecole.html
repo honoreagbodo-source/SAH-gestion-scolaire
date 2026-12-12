@@ -4,6 +4,13 @@
 <meta charset="UTF-8">
 <title>SAH — Renseignement sur l'école</title>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#0A192F">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="SAH École">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" type="image/svg+xml" href="/icon.svg">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <link rel="stylesheet" href="css/style.css?v=2.2">
 <style>
@@ -127,6 +134,71 @@
     color: var(--gold-dark);
     background: #fffdf9;
   }
+  .tabs-rens-rapides {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+  }
+  .tab-rens-btn {
+    border: 1px solid var(--border);
+    background: #fff;
+    color: var(--navy);
+    padding: 8px 14px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .tab-rens-btn.actif {
+    background: var(--navy);
+    color: #fff;
+    border-color: var(--navy);
+  }
+  .matiere-nom-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .matiere-actions-inline {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .btn-mat-mini {
+    border: 1px solid #CBD5E1;
+    background: #F8FAFC;
+    color: #334155;
+    padding: 4px 8px;
+    border-radius: 6px;
+    font-size: 11.5px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .btn-mat-mini:hover {
+    background: #E2E8F0;
+  }
+  .btn-mat-mini.danger {
+    border-color: #FECACA;
+    background: #FEF2F2;
+    color: #B91C1C;
+  }
+  .btn-mat-mini.danger:hover {
+    background: #FEE2E2;
+  }
+  .input-edit-matiere {
+    padding: 6px 10px;
+    border: 1.5px solid #2563EB;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--navy);
+    min-width: 180px;
+    text-transform: uppercase;
+  }
 
   /* Zone de téléversement du logo */
   .zone-upload-logo {
@@ -224,8 +296,11 @@ let ECOLE_ACTUELLE = null;
 let TOUTES_ECOLES = [];
 let ONGLET_ACTIF = "info";
 let LISTE_TELEPHONES_TEMP = [];
-let BAREME_CONFIG_TEMP = { points_max: {}, coefficients: {} };
+let BAREME_CONFIG_TEMP = { points_max: {}, coefficients: {}, matieres_par_niveau: {} };
 let NIVEAU_BAREME_ACTIF = "CM2";
+let EST_ENSEIGNANT_SOLO = false;
+let MATIERE_EN_EDITION = null;
+let MATIERE_A_SUPPRIMER = null;
 
 async function init() {
   const session = await getSessionActuelle();
@@ -240,29 +315,6 @@ async function init() {
     return;
   }
 
-  // Vérification stricte des rôles autorisés : directeur, secrétaire (et super_admin)
-  const rolesAutorises = ["super_admin", "directeur", "secretaire"];
-  if (!rolesAutorises.includes(MON_PROFIL.role)) {
-    montageLayout(MON_PROFIL, "renseignementsEcole");
-    definirEnTete("Renseignement sur l'école", "Accès restreint");
-    document.getElementById("contenuPage").innerHTML = `
-      <div class="carte msg-error" style="max-width:600px; margin:40px auto; text-align:center;">
-        <h3 style="margin-top:0;">⛔ Accès réservé</h3>
-        <p>Cette section est exclusivement réservée à la <b>Direction</b> et au <b>Secrétariat</b> de l'établissement.</p>
-        <a class="btn btn-or" href="index.html">Retour à l'accueil</a>
-      </div>`;
-    return;
-  }
-
-  const urlParams = new URLSearchParams(window.location.search);
-  const hashVal = window.location.hash ? window.location.hash.replace("#", "") : "";
-  const ongletParam = urlParams.get("onglet") || urlParams.get("tab") || hashVal || "info";
-  ONGLET_ACTIF = ["info", "bareme", "logo"].includes(ongletParam) ? ongletParam : "info";
-
-  montageLayout(MON_PROFIL, "renseignementsEcole");
-  actualiserTitreSectionRenseignements(ONGLET_ACTIF);
-
-  // Charger l'école de l'utilisateur connecté (seul le super_admin peut voir plusieurs écoles)
   const isSuperAdmin = MON_PROFIL.role === "super_admin";
   TOUTES_ECOLES = isSuperAdmin ? await listerEcoles() : [];
   let ecoleId = MON_PROFIL.ecole_id;
@@ -278,6 +330,33 @@ async function init() {
     ECOLE_ACTUELLE = TOUTES_ECOLES[0];
   }
 
+  EST_ENSEIGNANT_SOLO = MON_PROFIL.role === "enseignant"
+    && typeof estCompteEnseignantSolo === "function"
+    && estCompteEnseignantSolo(ECOLE_ACTUELLE || MON_PROFIL.ecoles, MON_PROFIL);
+
+  // Vérification stricte des rôles autorisés : directeur, secrétaire, super_admin ou Enseignant Solo uniquement
+  const rolesAutorises = ["super_admin", "directeur", "secretaire"];
+  if (!rolesAutorises.includes(MON_PROFIL.role) && !EST_ENSEIGNANT_SOLO) {
+    montageLayout(MON_PROFIL, "renseignementsEcole");
+    definirEnTete("Renseignement sur l'école", "Accès restreint");
+    document.getElementById("contenuPage").innerHTML = `
+      <div class="carte msg-error" style="max-width:600px; margin:40px auto; text-align:center;">
+        <h3 style="margin-top:0;">⛔ Accès réservé</h3>
+        <p>Cette section est exclusivement réservée à la <b>Direction</b>, au <b>Secrétariat</b> et aux comptes <b>Enseignant Solo</b>.</p>
+        <a class="btn btn-or" href="index.html">Retour à l'accueil</a>
+      </div>`;
+    return;
+  }
+
+  const ongletParDefaut = EST_ENSEIGNANT_SOLO ? "bareme" : "info";
+  const urlParams = new URLSearchParams(window.location.search);
+  const hashVal = window.location.hash ? window.location.hash.replace("#", "") : "";
+  const ongletParam = urlParams.get("onglet") || urlParams.get("tab") || hashVal || ongletParDefaut;
+  ONGLET_ACTIF = ["info", "bareme", "logo"].includes(ongletParam) ? ongletParam : ongletParDefaut;
+
+  montageLayout(MON_PROFIL, "renseignementsEcole");
+  actualiserTitreSectionRenseignements(ONGLET_ACTIF);
+
   if (!isSuperAdmin && ECOLE_ACTUELLE) {
     TOUTES_ECOLES = [ECOLE_ACTUELLE];
   }
@@ -290,6 +369,22 @@ async function init() {
     if (typeof enrichirEcoleAvecLogo === "function") {
       enrichirEcoleAvecLogo(ECOLE_ACTUELLE, ECOLE_ACTUELLE.id);
     }
+    if (typeof window !== "undefined") {
+      window.ECOLE_ACTIVE_CONFIG = ECOLE_ACTUELLE;
+    }
+  }
+
+  // Pré-sélectionner le niveau de la classe du compte (idéal pour Enseignant Solo)
+  if (MON_PROFIL.classe_id && ECOLE_ACTUELLE?.id) {
+    try {
+      const clsListe = await listerClasses(ECOLE_ACTUELLE.id);
+      const maClasse = (clsListe || []).find(c => String(c.id) === String(MON_PROFIL.classe_id));
+      if (maClasse?.niveau_base && typeof CLASSES_DE_BASE !== "undefined" && CLASSES_DE_BASE.includes(maClasse.niveau_base)) {
+        NIVEAU_BAREME_ACTIF = maClasse.niveau_base;
+      }
+    } catch (_) {}
+  } else if (MON_PROFIL.classes?.niveau_base && typeof CLASSES_DE_BASE !== "undefined" && CLASSES_DE_BASE.includes(MON_PROFIL.classes.niveau_base)) {
+    NIVEAU_BAREME_ACTIF = MON_PROFIL.classes.niveau_base;
   }
 
   // Initialiser les configurations temporaires
@@ -309,23 +404,27 @@ function initialiserDonneesEcole(ecole) {
     LISTE_TELEPHONES_TEMP = parts.map(t => ({ numero: t, label: "Principal" }));
   }
 
-  // Barème
-  BAREME_CONFIG_TEMP = { points_max: {}, coefficients: {} };
-  if (ecole.bareme_config) {
+  // Barème & Matières personnalisées
+  BAREME_CONFIG_TEMP = { points_max: {}, coefficients: {}, matieres_par_niveau: {} };
+  let parsed = null;
+  if (typeof getBaremeConfigEcole === "function") {
+    parsed = getBaremeConfigEcole(ecole);
+  } else if (ecole.bareme_config) {
     try {
-      const parsed = typeof ecole.bareme_config === "string" ? JSON.parse(ecole.bareme_config) : ecole.bareme_config;
-      if (parsed) {
-        BAREME_CONFIG_TEMP.points_max = parsed.points_max || {};
-        BAREME_CONFIG_TEMP.coefficients = parsed.coefficients || {};
-      }
+      parsed = typeof ecole.bareme_config === "string" ? JSON.parse(ecole.bareme_config) : ecole.bareme_config;
     } catch (_) {}
+  }
+  if (parsed && typeof parsed === "object") {
+    BAREME_CONFIG_TEMP.points_max = JSON.parse(JSON.stringify(parsed.points_max || {}));
+    BAREME_CONFIG_TEMP.coefficients = JSON.parse(JSON.stringify(parsed.coefficients || {}));
+    BAREME_CONFIG_TEMP.matieres_par_niveau = JSON.parse(JSON.stringify(parsed.matieres_par_niveau || {}));
   }
 }
 
 function actualiserTitreSectionRenseignements(onglet) {
   const titres = {
     info: ["Informations sur l'école", "Coordonnées officielles et identification de l'établissement"],
-    bareme: ["Barème & Coefficients", "Réglage des points maximum et coefficients par niveau"],
+    bareme: ["Matières, Barème & Coefficients", "Ajoutez ou modifiez vos matières, points maximum et coefficients par niveau"],
     logo: ["Logo de l'école", "Blason officiel affiché sur vos bulletins et documents"]
   };
   const [titre, sousTitre] = titres[onglet] || titres.info;
@@ -336,6 +435,9 @@ function changerOnglet(nouvelOnglet) {
   ONGLET_ACTIF = ["info", "bareme", "logo"].includes(nouvelOnglet) ? nouvelOnglet : "info";
   document.querySelectorAll(".panneau-onglet").forEach(p => {
     p.classList.toggle("actif", p.id === `panneau-${ONGLET_ACTIF}`);
+  });
+  document.querySelectorAll(".tab-rens-btn[data-tab-btn]").forEach(btn => {
+    btn.classList.toggle("actif", btn.dataset.tabBtn === ONGLET_ACTIF);
   });
   document.querySelectorAll("#sidebarSousMenuRenseignements [data-rens-onglet]").forEach(lien => {
     lien.classList.toggle("actif", lien.dataset.rensOnglet === ONGLET_ACTIF);
@@ -362,7 +464,18 @@ function afficherInterface() {
 
   let html = `
     <div class="renseignements-wrap">
-      
+      <div class="tabs-rens-rapides">
+        ${EST_ENSEIGNANT_SOLO ? `
+          <button type="button" class="tab-rens-btn ${ONGLET_ACTIF === 'bareme' ? 'actif' : ''}" data-tab-btn="bareme" onclick="changerOnglet('bareme')">⚖️ Matières, Barème &amp; Coefficients</button>
+          <button type="button" class="tab-rens-btn ${ONGLET_ACTIF === 'info' ? 'actif' : ''}" data-tab-btn="info" onclick="changerOnglet('info')">📋 Informations de la classe / école</button>
+          <button type="button" class="tab-rens-btn ${ONGLET_ACTIF === 'logo' ? 'actif' : ''}" data-tab-btn="logo" onclick="changerOnglet('logo')">🖼️ Logo</button>
+        ` : `
+          <button type="button" class="tab-rens-btn ${ONGLET_ACTIF === 'info' ? 'actif' : ''}" data-tab-btn="info" onclick="changerOnglet('info')">📋 Informations sur l'école</button>
+          <button type="button" class="tab-rens-btn ${ONGLET_ACTIF === 'bareme' ? 'actif' : ''}" data-tab-btn="bareme" onclick="changerOnglet('bareme')">⚖️ Matières, Barème &amp; Coefficients</button>
+          <button type="button" class="tab-rens-btn ${ONGLET_ACTIF === 'logo' ? 'actif' : ''}" data-tab-btn="logo" onclick="changerOnglet('logo')">🖼️ Logo de l'école</button>
+        `}
+      </div>
+
       <!-- Sélecteur d'école uniquement pour le super administrateur avec plusieurs écoles -->
       ${(MON_PROFIL.role === "super_admin" && TOUTES_ECOLES.length > 1) ? `
         <div class="carte" style="background:#FAF8F4; border:1px solid #CBD5E1; padding:12px 18px; margin-bottom:16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
@@ -370,7 +483,11 @@ function afficherInterface() {
             🏫 Établissement sélectionné :
           </div>
           <select id="selChangerEcole" onchange="surChangementEcole(this.value)" style="font-weight:700; color:var(--navy); padding:8px 12px; border-radius:8px; border:1.5px solid var(--gold);">
-            ${TOUTES_ECOLES.map(e => `<option value="${escapeHtml(e.id)}" ${e.id === ECOLE_ACTUELLE.id ? 'selected' : ''}>${escapeHtml(typeof extraireNomEcole === 'function' ? extraireNomEcole(e, 'ÉCOLE LA RÉFÉRENCE') : (e.nom || 'ÉCOLE LA RÉFÉRENCE'))} (${escapeHtml(e.lieu || e.adresse || 'Lomé')})</option>`).join("")}
+            ${TOUTES_ECOLES.map(e => {
+              const nomEc = typeof extraireNomEcole === 'function' ? extraireNomEcole(e, 'ÉTABLISSEMENT SCOLAIRE') : (e.nom || 'ÉTABLISSEMENT SCOLAIRE');
+              const locEc = (e.lieu || e.adresse || '').trim();
+              return `<option value="${escapeHtml(e.id)}" ${e.id === ECOLE_ACTUELLE.id ? 'selected' : ''}>${escapeHtml(nomEc)}${locEc ? ' (' + escapeHtml(locEc) + ')' : ''}</option>`;
+            }).join("")}
           </select>
         </div>
       ` : ''}
@@ -456,18 +573,22 @@ function afficherInterface() {
         </div>
       </div>
 
-      <!-- ONGLET 2 : BARÈME & COEFFICIENTS -->
+      <!-- ONGLET 2 : MATIÈRES, BARÈME & COEFFICIENTS -->
       <div id="panneau-bareme" class="panneau-onglet ${ONGLET_ACTIF === 'bareme' ? 'actif' : ''}">
         <div class="carte">
           <div class="section-titre-bloc">
-            <h3>⚖️ Réglage des Barèmes de notation & Coefficients</h3>
-            <p>Réglez les points totaux pour chaque matière (sur 10 ou sur 20 dans le primaire) et les coefficients des matières pour les classes du collège.</p>
+            <h3>⚖️ Matières, Barèmes & Coefficients</h3>
+            <p>Ajoutez, renommez ou supprimez des matières pour chaque niveau, réglez les points maximum (Maternelle & Primaire) et ajustez les coefficients (Collège).</p>
           </div>
 
           <div class="barre-filtre-bareme">
             <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
               <label style="margin:0; font-weight:700; color:var(--navy);">Sélectionner le niveau :</label>
               <select id="selNiveauBareme" onchange="surChangementNiveauBareme(this.value)" style="font-weight:700; color:var(--navy); padding:6px 12px; border-radius:6px;">
+                <optgroup label="Maternelle">
+                  <option value="MATERNELLE 1" ${NIVEAU_BAREME_ACTIF === 'MATERNELLE 1' ? 'selected' : ''}>Maternelle 1</option>
+                  <option value="MATERNELLE 2" ${NIVEAU_BAREME_ACTIF === 'MATERNELLE 2' ? 'selected' : ''}>Maternelle 2</option>
+                </optgroup>
                 <optgroup label="Primaire">
                   <option value="CP1" ${NIVEAU_BAREME_ACTIF === 'CP1' ? 'selected' : ''}>CP1</option>
                   <option value="CP2" ${NIVEAU_BAREME_ACTIF === 'CP2' ? 'selected' : ''}>CP2</option>
@@ -486,45 +607,25 @@ function afficherInterface() {
             </div>
 
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
-              <button class="btn btn-sm btn-fantome" onclick="appliquerPresetBareme('defaut')">
-                🔄 Rétablir barème officiel
+              <button type="button" class="btn btn-sm btn-fantome" onclick="appliquerPresetBareme('defaut')">
+                🔄 Rétablir matières &amp; barème officiels
               </button>
-              <button class="btn btn-sm btn-fantome" onclick="appliquerPresetBareme('tout20')">
+              <button type="button" class="btn btn-sm btn-fantome" onclick="appliquerPresetBareme('tout20')">
                 ⚡ Tout sur 20
               </button>
-              <button class="btn btn-sm btn-fantome" onclick="appliquerPresetBareme('tout10')">
+              <button type="button" class="btn btn-sm btn-fantome" onclick="appliquerPresetBareme('tout10')">
                 ⚡ Tout sur 10
               </button>
             </div>
           </div>
 
-          <div class="table-responsive">
-            <table class="table-bareme" style="width:100%;">
-              <thead>
-                <tr>
-                  <th style="width:40%;">Matière</th>
-                  <th style="width:30%;">Points Total (Barème maximum)</th>
-                  ${estCollege(NIVEAU_BAREME_ACTIF) ? '<th style="width:30%;">Coefficient de la matière</th>' : ''}
-                </tr>
-              </thead>
-              <tbody id="tbodyBaremeMatieres">
-                ${genererLignesBaremeTableau(NIVEAU_BAREME_ACTIF)}
-              </tbody>
-            </table>
+          <div id="zoneTableauBareme">
+            ${genererBlocTableauBareme(NIVEAU_BAREME_ACTIF)}
           </div>
 
-          <!-- Ajouter une matière personnalisée pour l'établissement -->
-          <div style="margin-top:16px; padding:12px; background:#fafafa; border:1px dashed var(--border); border-radius:8px; display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
-            <span style="font-size:13px; font-weight:600; color:var(--navy);">➕ Ajouter une matière spécifique à ce niveau :</span>
-            <input type="text" id="inputNouvMatiereNom" placeholder="Ex: INFORMATIQUE" style="width:200px; padding:6px 10px; font-size:13px;">
-            <input type="number" id="inputNouvMatierePts" value="20" min="1" max="100" style="width:80px; padding:6px 10px; font-size:13px; text-align:center;" title="Points maximum">
-            ${estCollege(NIVEAU_BAREME_ACTIF) ? '<input type="number" id="inputNouvMatiereCoeff" value="2" min="1" max="10" style="width:80px; padding:6px 10px; font-size:13px; text-align:center;" title="Coefficient">' : ''}
-            <button class="btn btn-sm btn-fantome" onclick="ajouterMatierePersonnalisee()">Ajouter</button>
-          </div>
-
-          <div style="margin-top:24px; display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
-            <button class="btn btn-or" onclick="enregistrerBaremeConfig()">
-              💾 Enregistrer les réglages de barème & coefficients
+          <div style="margin-top:20px; display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
+            <button type="button" class="btn btn-or" onclick="enregistrerBaremeConfig()">
+              💾 Enregistrer les réglages de matières, barème &amp; coefficients
             </button>
             <div id="msgBareme" class="msg" style="margin:0;"></div>
           </div>
@@ -694,34 +795,110 @@ async function enregistrerInformationsEcole() {
 }
 
 // ════════════════════════════════════════════════════════════
-// ONGLET 2 : BARÈME & COEFFICIENTS
+// ONGLET 2 : MATIÈRES, BARÈME & COEFFICIENTS
 // ════════════════════════════════════════════════════════════
+function getMatieresActuellesPourNiveau(niveau) {
+  if (BAREME_CONFIG_TEMP.matieres_par_niveau && Array.isArray(BAREME_CONFIG_TEMP.matieres_par_niveau[niveau]) && BAREME_CONFIG_TEMP.matieres_par_niveau[niveau].length > 0) {
+    return [...BAREME_CONFIG_TEMP.matieres_par_niveau[niveau]];
+  }
+  return getMatieresNiveau(niveau, { bareme_config: BAREME_CONFIG_TEMP });
+}
+
+function assurerListeMatieresNiveauEditable(niveau) {
+  if (!BAREME_CONFIG_TEMP.matieres_par_niveau) BAREME_CONFIG_TEMP.matieres_par_niveau = {};
+  if (!Array.isArray(BAREME_CONFIG_TEMP.matieres_par_niveau[niveau]) || BAREME_CONFIG_TEMP.matieres_par_niveau[niveau].length === 0) {
+    BAREME_CONFIG_TEMP.matieres_par_niveau[niveau] = [...(MATIERES[niveau] || [])];
+  }
+  return BAREME_CONFIG_TEMP.matieres_par_niveau[niveau];
+}
+
+function genererBlocTableauBareme(niveau) {
+  const college = estCollege(niveau);
+  return `
+    <div class="table-responsive">
+      <table class="table-bareme" style="width:100%;">
+        <thead>
+          <tr>
+            <th style="width:45%;">Matière (${getMatieresActuellesPourNiveau(niveau).length})</th>
+            <th style="width:27%;">Points Total (Barème max)</th>
+            ${college ? '<th style="width:28%;">Coefficient</th>' : ''}
+          </tr>
+        </thead>
+        <tbody id="tbodyBaremeMatieres">
+          ${genererLignesBaremeTableau(niveau)}
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Ajouter une matière personnalisée pour l'établissement -->
+    <div style="margin-top:16px; padding:12px 14px; background:#fafafa; border:1px dashed var(--border); border-radius:8px; display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+      <span style="font-size:13px; font-weight:700; color:var(--navy);">➕ Ajouter une matière à ce niveau :</span>
+      <input type="text" id="inputNouvMatiereNom" placeholder="Ex: INFORMATIQUE" style="width:210px; padding:7px 10px; font-size:13px; text-transform:uppercase;">
+      <label style="margin:0;font-size:12px;color:var(--muted);">Max :</label>
+      <input type="number" id="inputNouvMatierePts" value="${college ? 20 : 10}" min="1" max="100" style="width:76px; padding:6px 8px; font-size:13px; text-align:center;" title="Points maximum">
+      ${college ? '<label style="margin:0;font-size:12px;color:var(--muted);">Coeff :</label><input type="number" id="inputNouvMatiereCoeff" value="1" min="1" max="20" style="width:72px; padding:6px 8px; font-size:13px; text-align:center;" title="Coefficient">' : ''}
+      <button type="button" class="btn btn-sm btn-or" style="margin:0;" onclick="ajouterMatierePersonnalisee()">➕ Ajouter &amp; enregistrer</button>
+    </div>
+  `;
+}
+
+function rafraichirZoneTableauBareme() {
+  const zone = document.getElementById("zoneTableauBareme");
+  if (zone) {
+    zone.innerHTML = genererBlocTableauBareme(NIVEAU_BAREME_ACTIF);
+  }
+}
+
 function surChangementNiveauBareme(niveau) {
   NIVEAU_BAREME_ACTIF = niveau;
-  document.getElementById("tbodyBaremeMatieres").innerHTML = genererLignesBaremeTableau(niveau);
+  MATIERE_EN_EDITION = null;
+  MATIERE_A_SUPPRIMER = null;
+  rafraichirZoneTableauBareme();
 }
 
 function genererLignesBaremeTableau(niveau) {
-  const matieres = getMatieresNiveau(niveau);
+  const matieres = getMatieresActuellesPourNiveau(niveau);
   const college = estCollege(niveau);
   const ptsConfig = BAREME_CONFIG_TEMP.points_max?.[niveau] || {};
   const coeffsConfig = BAREME_CONFIG_TEMP.coefficients?.[niveau] || {};
 
   if (!matieres || matieres.length === 0) {
-    return '<tr><td colspan="3" class="empty">Aucune matière configurée pour ce niveau.</td></tr>';
+    return `<tr><td colspan="${college ? 3 : 2}" class="empty">Aucune matière configurée pour ce niveau.</td></tr>`;
   }
 
   return matieres.map(m => {
     const mMaj = m.toUpperCase().trim();
-    const ptsMax = ptsConfig[mMaj] !== undefined ? ptsConfig[mMaj] : getMaxNoteDefaut(niveau, m);
-    const coeff = coeffsConfig[mMaj] !== undefined ? coeffsConfig[mMaj] : getCoefficient(niveau, m);
+    const ptsMax = ptsConfig[mMaj] !== undefined ? ptsConfig[mMaj] : getMaxNoteDefaut(niveau, m, { bareme_config: BAREME_CONFIG_TEMP });
+    const coeff = coeffsConfig[mMaj] !== undefined ? coeffsConfig[mMaj] : getCoefficient(niveau, m, { bareme_config: BAREME_CONFIG_TEMP });
     const jsNiv = escapeHtml(escapeJsStr(niveau));
     const jsMat = escapeHtml(escapeJsStr(mMaj));
+    const enEdition = MATIERE_EN_EDITION && MATIERE_EN_EDITION.niveau === niveau && MATIERE_EN_EDITION.ancienNom === mMaj;
+    const enSuppression = MATIERE_A_SUPPRIMER && MATIERE_A_SUPPRIMER.niveau === niveau && MATIERE_A_SUPPRIMER.nom === mMaj;
 
     return `
       <tr>
         <td>
-          <strong style="color:var(--navy);">${escapeHtml(m)}</strong>
+          ${enEdition ? `
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <input type="text" id="inputEditMatiereNom" class="input-edit-matiere" value="${escapeHtml(mMaj)}" onkeydown="if(event.key==='Enter'){event.preventDefault();validerRenommageMatiere('${jsNiv}','${jsMat}');}else if(event.key==='Escape'){annulerRenommageMatiere();}">
+              <button type="button" class="btn-mat-mini" style="background:#ECFDF5;border-color:#10B981;color:#065F46;" onclick="validerRenommageMatiere('${jsNiv}','${jsMat}')">✓ Enregistrer</button>
+              <button type="button" class="btn-mat-mini" onclick="annulerRenommageMatiere()">✕</button>
+            </div>
+          ` : `
+            <div class="matiere-nom-row">
+              <strong style="color:var(--navy);">${escapeHtml(m)}</strong>
+              <div class="matiere-actions-inline">
+                ${enSuppression ? `
+                  <span style="font-size:11.5px;color:#991B1B;font-weight:700;">Retirer ?</span>
+                  <button type="button" class="btn-mat-mini danger" onclick="confirmerSuppressionMatiere('${jsNiv}','${jsMat}')">Oui</button>
+                  <button type="button" class="btn-mat-mini" onclick="annulerSuppressionMatiere()">Non</button>
+                ` : `
+                  <button type="button" class="btn-mat-mini" title="Modifier le nom de cette matière" onclick="demarrerRenommageMatiere('${jsNiv}','${jsMat}')">✏️ Modifier</button>
+                  <button type="button" class="btn-mat-mini danger" title="Supprimer cette matière de ce niveau" onclick="demanderSuppressionMatiere('${jsNiv}','${jsMat}')">🗑️</button>
+                `}
+              </div>
+            </div>
+          `}
         </td>
         <td>
           <div style="display:flex; align-items:center; gap:8px;">
@@ -733,7 +910,7 @@ function genererLignesBaremeTableau(niveau) {
         ${college ? `
           <td>
             <div style="display:flex; align-items:center; gap:8px;">
-              <input type="number" class="input-bareme-coeff" data-matiere-coeff="${escapeHtml(mMaj)}" value="${escapeHtml(coeff)}" min="1" max="10" onchange="surModificationCoeffMatiere('${jsNiv}', '${jsMat}', this.value)">
+              <input type="number" class="input-bareme-coeff" data-matiere-coeff="${escapeHtml(mMaj)}" value="${escapeHtml(coeff)}" min="1" max="20" onchange="surModificationCoeffMatiere('${jsNiv}', '${jsMat}', this.value)">
               <span style="font-size:12px; color:var(--gold-dark); font-weight:bold;">coeff</span>
             </div>
           </td>
@@ -743,45 +920,146 @@ function genererLignesBaremeTableau(niveau) {
   }).join("");
 }
 
+function demarrerRenommageMatiere(niveau, ancienNom) {
+  MATIERE_A_SUPPRIMER = null;
+  MATIERE_EN_EDITION = { niveau, ancienNom };
+  const tbody = document.getElementById("tbodyBaremeMatieres");
+  if (tbody) tbody.innerHTML = genererLignesBaremeTableau(niveau);
+  const inp = document.getElementById("inputEditMatiereNom");
+  if (inp) { inp.focus(); inp.select(); }
+}
+
+function annulerRenommageMatiere() {
+  MATIERE_EN_EDITION = null;
+  const tbody = document.getElementById("tbodyBaremeMatieres");
+  if (tbody) tbody.innerHTML = genererLignesBaremeTableau(NIVEAU_BAREME_ACTIF);
+}
+
+async function validerRenommageMatiere(niveau, ancienNom) {
+  const msg = document.getElementById("msgBareme");
+  const inp = document.getElementById("inputEditMatiereNom");
+  const nouveauNom = inp?.value?.trim()?.toUpperCase();
+  if (!nouveauNom) {
+    if (msg) { msg.className = "msg msg-error"; msg.textContent = "Le nom de la matière ne peut pas être vide."; }
+    return;
+  }
+  if (nouveauNom === ancienNom) {
+    annulerRenommageMatiere();
+    return;
+  }
+  const liste = assurerListeMatieresNiveauEditable(niveau);
+  if (liste.includes(nouveauNom)) {
+    if (msg) { msg.className = "msg msg-error"; msg.textContent = `La matière "${nouveauNom}" existe déjà dans ce niveau.`; }
+    return;
+  }
+  const idx = liste.indexOf(ancienNom);
+  if (idx !== -1) liste[idx] = nouveauNom;
+  else liste.push(nouveauNom);
+
+  if (BAREME_CONFIG_TEMP.points_max?.[niveau] && BAREME_CONFIG_TEMP.points_max[niveau][ancienNom] !== undefined) {
+    BAREME_CONFIG_TEMP.points_max[niveau][nouveauNom] = BAREME_CONFIG_TEMP.points_max[niveau][ancienNom];
+    delete BAREME_CONFIG_TEMP.points_max[niveau][ancienNom];
+  } else {
+    if (!BAREME_CONFIG_TEMP.points_max[niveau]) BAREME_CONFIG_TEMP.points_max[niveau] = {};
+    BAREME_CONFIG_TEMP.points_max[niveau][nouveauNom] = getMaxNoteDefaut(niveau, ancienNom, { bareme_config: BAREME_CONFIG_TEMP });
+  }
+
+  if (estCollege(niveau)) {
+    if (!BAREME_CONFIG_TEMP.coefficients[niveau]) BAREME_CONFIG_TEMP.coefficients[niveau] = {};
+    if (BAREME_CONFIG_TEMP.coefficients[niveau][ancienNom] !== undefined) {
+      BAREME_CONFIG_TEMP.coefficients[niveau][nouveauNom] = BAREME_CONFIG_TEMP.coefficients[niveau][ancienNom];
+      delete BAREME_CONFIG_TEMP.coefficients[niveau][ancienNom];
+    } else {
+      BAREME_CONFIG_TEMP.coefficients[niveau][nouveauNom] = getCoefficient(niveau, ancienNom, { bareme_config: BAREME_CONFIG_TEMP });
+    }
+  }
+
+  MATIERE_EN_EDITION = null;
+  rafraichirZoneTableauBareme();
+  await enregistrerBaremeConfig(true, `✅ Matière renommée en "${nouveauNom}" et enregistrée !`);
+}
+
+function demanderSuppressionMatiere(niveau, nom) {
+  MATIERE_EN_EDITION = null;
+  MATIERE_A_SUPPRIMER = { niveau, nom };
+  const tbody = document.getElementById("tbodyBaremeMatieres");
+  if (tbody) tbody.innerHTML = genererLignesBaremeTableau(niveau);
+}
+
+function annulerSuppressionMatiere() {
+  MATIERE_A_SUPPRIMER = null;
+  const tbody = document.getElementById("tbodyBaremeMatieres");
+  if (tbody) tbody.innerHTML = genererLignesBaremeTableau(NIVEAU_BAREME_ACTIF);
+}
+
+async function confirmerSuppressionMatiere(niveau, nom) {
+  const msg = document.getElementById("msgBareme");
+  const liste = assurerListeMatieresNiveauEditable(niveau);
+  if (liste.length <= 1) {
+    MATIERE_A_SUPPRIMER = null;
+    if (msg) { msg.className = "msg msg-error"; msg.textContent = "Un niveau doit conserver au moins une matière."; }
+    const tbody = document.getElementById("tbodyBaremeMatieres");
+    if (tbody) tbody.innerHTML = genererLignesBaremeTableau(niveau);
+    return;
+  }
+  BAREME_CONFIG_TEMP.matieres_par_niveau[niveau] = liste.filter(m => m !== nom);
+  if (BAREME_CONFIG_TEMP.points_max?.[niveau]) delete BAREME_CONFIG_TEMP.points_max[niveau][nom];
+  if (BAREME_CONFIG_TEMP.coefficients?.[niveau]) delete BAREME_CONFIG_TEMP.coefficients[niveau][nom];
+  MATIERE_A_SUPPRIMER = null;
+  rafraichirZoneTableauBareme();
+  await enregistrerBaremeConfig(true, `✅ Matière "${nom}" retirée et enregistrée !`);
+}
+
 function surModificationPointMatiere(niveau, matiere, valeur) {
   if (!BAREME_CONFIG_TEMP.points_max[niveau]) BAREME_CONFIG_TEMP.points_max[niveau] = {};
-  BAREME_CONFIG_TEMP.points_max[niveau][matiere] = Number(valeur) || 10;
+  const val = Number(valeur);
+  BAREME_CONFIG_TEMP.points_max[niveau][matiere] = (!isNaN(val) && val > 0) ? val : 10;
 }
 
 function surModificationCoeffMatiere(niveau, matiere, valeur) {
   if (!BAREME_CONFIG_TEMP.coefficients[niveau]) BAREME_CONFIG_TEMP.coefficients[niveau] = {};
-  BAREME_CONFIG_TEMP.coefficients[niveau][matiere] = Number(valeur) || 1;
+  const val = Number(valeur);
+  BAREME_CONFIG_TEMP.coefficients[niveau][matiere] = (!isNaN(val) && val > 0) ? val : 1;
 }
 
-function appliquerPresetBareme(preset) {
+async function appliquerPresetBareme(preset) {
   const niveau = NIVEAU_BAREME_ACTIF;
-  const matieres = getMatieresNiveau(niveau);
+  if (preset === "defaut") {
+    if (BAREME_CONFIG_TEMP.matieres_par_niveau) delete BAREME_CONFIG_TEMP.matieres_par_niveau[niveau];
+    if (BAREME_CONFIG_TEMP.points_max) delete BAREME_CONFIG_TEMP.points_max[niveau];
+    if (BAREME_CONFIG_TEMP.coefficients) delete BAREME_CONFIG_TEMP.coefficients[niveau];
+    MATIERE_EN_EDITION = null;
+    MATIERE_A_SUPPRIMER = null;
+    rafraichirZoneTableauBareme();
+    await enregistrerBaremeConfig(true, "✅ Matières et barèmes officiels rétablis et enregistrés !");
+    return;
+  }
+
+  const matieres = getMatieresActuellesPourNiveau(niveau);
   if (!BAREME_CONFIG_TEMP.points_max[niveau]) BAREME_CONFIG_TEMP.points_max[niveau] = {};
 
   matieres.forEach(m => {
     const mMaj = m.toUpperCase().trim();
-    if (preset === "defaut") {
-      delete BAREME_CONFIG_TEMP.points_max[niveau][mMaj];
-    } else if (preset === "tout20") {
+    if (preset === "tout20") {
       BAREME_CONFIG_TEMP.points_max[niveau][mMaj] = 20;
     } else if (preset === "tout10") {
       BAREME_CONFIG_TEMP.points_max[niveau][mMaj] = 10;
     }
   });
 
-  document.getElementById("tbodyBaremeMatieres").innerHTML = genererLignesBaremeTableau(niveau);
+  rafraichirZoneTableauBareme();
 }
 
-function ajouterMatierePersonnalisee() {
+async function ajouterMatierePersonnalisee() {
   const nomInput = document.getElementById("inputNouvMatiereNom");
   const ptsInput = document.getElementById("inputNouvMatierePts");
   const coeffInput = document.getElementById("inputNouvMatiereCoeff");
+  const msg = document.getElementById("msgBareme");
   const nom = nomInput?.value?.trim()?.toUpperCase();
-  const pts = Number(ptsInput?.value) || 20;
+  const pts = Number(ptsInput?.value) || (estCollege(NIVEAU_BAREME_ACTIF) ? 20 : 10);
   const coeff = Number(coeffInput?.value) || 1;
 
   if (!nom) {
-    const msg = document.getElementById("msgBareme");
     if (msg) {
       msg.className = "msg msg-error";
       msg.textContent = "Veuillez saisir un nom de matière.";
@@ -790,10 +1068,15 @@ function ajouterMatierePersonnalisee() {
   }
 
   const niveau = NIVEAU_BAREME_ACTIF;
-  if (!MATIERES[niveau]) MATIERES[niveau] = [];
-  if (!MATIERES[niveau].includes(nom)) {
-    MATIERES[niveau].push(nom);
+  const liste = assurerListeMatieresNiveauEditable(niveau);
+  if (liste.includes(nom)) {
+    if (msg) {
+      msg.className = "msg msg-error";
+      msg.textContent = `La matière "${nom}" est déjà présente dans ce niveau.`;
+    }
+    return;
   }
+  liste.push(nom);
 
   if (!BAREME_CONFIG_TEMP.points_max[niveau]) BAREME_CONFIG_TEMP.points_max[niveau] = {};
   BAREME_CONFIG_TEMP.points_max[niveau][nom] = pts;
@@ -803,31 +1086,42 @@ function ajouterMatierePersonnalisee() {
     BAREME_CONFIG_TEMP.coefficients[niveau][nom] = coeff;
   }
 
-  nomInput.value = "";
-  document.getElementById("tbodyBaremeMatieres").innerHTML = genererLignesBaremeTableau(niveau);
+  if (nomInput) nomInput.value = "";
+  rafraichirZoneTableauBareme();
+  await enregistrerBaremeConfig(true, `✅ Matière "${nom}" ajoutée et enregistrée !`);
 }
 
-async function enregistrerBaremeConfig() {
+async function enregistrerBaremeConfig(silencieux = false, messageSuccesPerso = null) {
   const msg = document.getElementById("msgBareme");
   if (!ECOLE_ACTUELLE || (MON_PROFIL?.role !== "super_admin" && ECOLE_ACTUELLE.id !== MON_PROFIL?.ecole_id)) {
     if (msg) { msg.className = "msg msg-error"; msg.textContent = "⛔ Action non autorisée."; }
     return;
   }
-  msg.className = "msg";
-  msg.textContent = "⏳ Sauvegarde du barème...";
+  if (msg && !silencieux) {
+    msg.className = "msg";
+    msg.textContent = "⏳ Sauvegarde du barème...";
+  }
 
   try {
+    const baremeCopie = JSON.parse(JSON.stringify(BAREME_CONFIG_TEMP));
     const payload = {
-      bareme_config: BAREME_CONFIG_TEMP
+      bareme_config: baremeCopie
     };
-    await enregistrerRenseignementsEcole(ECOLE_ACTUELLE.id, payload);
-    ECOLE_ACTUELLE.bareme_config = BAREME_CONFIG_TEMP;
-    msg.className = "msg msg-success";
-    msg.textContent = "✅ Barème & Coefficients enregistrés avec succès !";
-    setTimeout(() => { msg.textContent = ""; }, 4000);
+    const res = await enregistrerRenseignementsEcole(ECOLE_ACTUELLE.id, payload);
+    ECOLE_ACTUELLE = { ...ECOLE_ACTUELLE, ...(res || {}), bareme_config: baremeCopie };
+    if (typeof window !== "undefined") {
+      window.ECOLE_ACTIVE_CONFIG = ECOLE_ACTUELLE;
+    }
+    if (msg) {
+      msg.className = "msg msg-success";
+      msg.textContent = messageSuccesPerso || "✅ Matières, Barème & Coefficients enregistrés avec succès !";
+      setTimeout(() => { if (msg) msg.textContent = ""; }, 4000);
+    }
   } catch (err) {
-    msg.className = "msg msg-error";
-    msg.textContent = "❌ Erreur : " + err.message;
+    if (msg) {
+      msg.className = "msg msg-error";
+      msg.textContent = "❌ Erreur : " + (err.message || err);
+    }
   }
 }
 

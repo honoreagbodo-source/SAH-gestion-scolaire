@@ -5,6 +5,13 @@
 <title>Inscription &amp; Formules — SAH Gestion Scolaire</title>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="description" content="Créez votre compte gratuitement sur SAH Gestion Scolaire et découvrez nos formules adaptées à votre école (Maternelle, Primaire, Collège) ou enseignant solo.">
+<meta name="theme-color" content="#0A192F">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="SAH École">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" type="image/svg+xml" href="/icon.svg">
 <script src="https://cdn.tailwindcss.com"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -166,7 +173,10 @@
       <a href="index.html#contact" class="hover:text-orange-600 transition whitespace-nowrap">Contact</a>
     </nav>
 
-    <div class="flex items-center gap-3 shrink-0">
+    <div class="flex items-center gap-2.5 shrink-0">
+      <button type="button" data-pwa-install-btn data-pwa-display="inline-flex" onclick="installerApplicationSah()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-orange-50 text-orange-700 border border-orange-200 text-xs font-bold hover:bg-orange-100 transition cursor-pointer whitespace-nowrap">
+        <i class="fas fa-download"></i> <span class="hidden sm:inline">Installer l'app</span><span class="sm:hidden">Installer</span>
+      </button>
       <a href="connexion.html" class="px-4 py-2 rounded-lg bg-slate-950 text-white text-xs sm:text-sm font-bold hover:bg-slate-800 transition no-underline whitespace-nowrap">
         Connexion
       </a>
@@ -811,6 +821,7 @@
 <script src="js/constantes.js?v=20261201"></script>
 <script src="js/abonnements.js?v=20261201"></script>
 <script src="js/db.js?v=20261201"></script>
+<script src="js/pwa.js?v=20261212"></script>
 <script>
 let ECOLES_LISTE = [];
 let PLAN_DIR_CHOISI = "gratuit";

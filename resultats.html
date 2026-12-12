@@ -4,6 +4,13 @@
 <meta charset="UTF-8">
 <title>SAH — Résultats scolaires</title>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#0A192F">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="SAH École">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" type="image/svg+xml" href="/icon.svg">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <link rel="stylesheet" href="css/style.css?v=2.2">
 <style>
@@ -316,7 +323,11 @@ async function afficherSelecteurs() {
           <label style="font-weight:700;font-size:12px;color:var(--navy);display:block;margin-bottom:4px;">🏫 Établissement Scolaire :</label>
           ${isSuperAdmin && ecoles.length > 1 ? `
             <select id="selEcole" onchange="onChangeEcole()" style="font-weight:700;font-size:13.5px;padding:8px 12px;border-radius:8px;border:1px solid #CBD5E1;width:100%;">
-              ${ecoles.map(e => `<option value="${escapeHtml(e.id)}" ${e.id === ecoleDefautId ? 'selected' : ''}>${escapeHtml(typeof extraireNomEcole === 'function' ? extraireNomEcole(e, 'CS LA MISSION DE DIEU') : (e.nom || 'CS LA MISSION DE DIEU'))} (${escapeHtml(e.lieu || 'Lomé')})</option>`).join("")}
+              ${ecoles.map(e => {
+                const nomEc = typeof extraireNomEcole === 'function' ? extraireNomEcole(e, 'ÉTABLISSEMENT SCOLAIRE') : (e.nom || 'ÉTABLISSEMENT SCOLAIRE');
+                const lieuEc = (e.lieu || '').trim();
+                return `<option value="${escapeHtml(e.id)}" ${e.id === ecoleDefautId ? 'selected' : ''}>${escapeHtml(nomEc)}${lieuEc ? ' (' + escapeHtml(lieuEc) + ')' : ''}</option>`;
+              }).join("")}
             </select>
           ` : `
             <div style="font-size:14.5px;font-weight:800;color:var(--navy);background:#F1F5F9;padding:8px 12px;border-radius:8px;border:1px solid #CBD5E1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
@@ -760,7 +771,7 @@ function genererVueReleve() {
 
   const matieres = DONNEES_RAPPORT.matieresComposees.length > 0 
     ? DONNEES_RAPPORT.matieresComposees 
-    : getMatieresNiveau(DONNEES_CLASSE.niveau_base);
+    : getMatieresNiveau(DONNEES_CLASSE.niveau_base, DONNEES_CLASSE.ecoles);
 
   let html = `
     <div class="carte">
@@ -785,8 +796,8 @@ function genererVueReleve() {
               <th class="col-nom">Nom & Prénoms</th>
               <th style="width:40px;">Sexe</th>
               ${matieres.map(m => {
-                const max = getMaxNoteDefaut(DONNEES_CLASSE.niveau_base, m);
-                const coeff = getCoefficient(DONNEES_CLASSE.niveau_base, m);
+                const max = getMaxNoteDefaut(DONNEES_CLASSE.niveau_base, m, DONNEES_CLASSE.ecoles);
+                const coeff = getCoefficient(DONNEES_CLASSE.niveau_base, m, DONNEES_CLASSE.ecoles);
                 return `<th>${escapeHtml(m)}<br><small style="font-weight:normal; opacity:.85;">${college ? 'Coeff. ' + escapeHtml(coeff) : '/' + escapeHtml(max)}</small></th>`;
               }).join("")}
               <th style="background:#e2ebf7; color:var(--navy);">${college ? 'Total' : 'Total<br><small style="font-weight:normal;">/ ' + escapeHtml(DONNEES_RAPPORT.stats.totalMaxPoints) + '</small>'}</th>

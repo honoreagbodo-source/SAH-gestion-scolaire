@@ -4,6 +4,13 @@
 <meta charset="UTF-8">
 <title>SAH — Classes & Comptes</title>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#0A192F">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="SAH École">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" type="image/svg+xml" href="/icon.svg">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <link rel="stylesheet" href="css/style.css?v=2.2">
 <style>
@@ -388,7 +395,11 @@ async function rendreTout() {
       ${(MON_PROFIL.role === "super_admin" && ECOLES_ADMIN.length > 1) ? `
         <label style="margin-top:10px;">Établissement à configurer :</label>
         <select id="selEcoleClasses" onchange="onChangeEcoleClasses()" style="font-weight:600;">
-          ${ECOLES_ADMIN.map(e => `<option value="${escapeHtml(e.id)}" ${e.id === ECOLE_SELECTIONNEE?.id ? 'selected' : ''}>${escapeHtml(typeof extraireNomEcole === 'function' ? extraireNomEcole(e, 'ÉTABLISSEMENT SCOLAIRE') : (e.nom || 'ÉTABLISSEMENT SCOLAIRE'))} (${escapeHtml(e.lieu || 'Lomé')})</option>`).join("")}
+          ${ECOLES_ADMIN.map(e => {
+            const nomEc = typeof extraireNomEcole === 'function' ? extraireNomEcole(e, 'ÉTABLISSEMENT SCOLAIRE') : (e.nom || 'ÉTABLISSEMENT SCOLAIRE');
+            const lieuEc = (e.lieu || '').trim();
+            return `<option value="${escapeHtml(e.id)}" ${e.id === ECOLE_SELECTIONNEE?.id ? 'selected' : ''}>${escapeHtml(nomEc)}${lieuEc ? ' (' + escapeHtml(lieuEc) + ')' : ''}</option>`;
+          }).join("")}
         </select>
       ` : `<input type="hidden" id="selEcoleClasses" value="${escapeHtml(ECOLES_ADMIN[0]?.id || '')}">`}
 
@@ -433,7 +444,11 @@ async function rendreTout() {
           <div style="margin-bottom:14px;background:#FAF8F4;border:1px solid #CBD5E1;padding:10px 14px;border-radius:8px;">
             <label style="font-weight:700;color:var(--navy);">Établissement de destination :</label>
             <select id="selEcoleNouvProf" onchange="onChangeEcoleNouvProf(this.value)" style="font-weight:600;padding:8px 12px;border-radius:8px;width:100%;">
-              ${ECOLES_ADMIN.map(e => `<option value="${escapeHtml(e.id)}" ${e.id === ECOLE_SELECTIONNEE?.id ? 'selected' : ''}>${escapeHtml(typeof extraireNomEcole === 'function' ? extraireNomEcole(e, 'ÉTABLISSEMENT SCOLAIRE') : (e.nom || 'ÉTABLISSEMENT SCOLAIRE'))} (${escapeHtml(e.lieu || 'Lomé')})</option>`).join("")}
+              ${ECOLES_ADMIN.map(e => {
+                const nomEc = typeof extraireNomEcole === 'function' ? extraireNomEcole(e, 'ÉTABLISSEMENT SCOLAIRE') : (e.nom || 'ÉTABLISSEMENT SCOLAIRE');
+                const lieuEc = (e.lieu || '').trim();
+                return `<option value="${escapeHtml(e.id)}" ${e.id === ECOLE_SELECTIONNEE?.id ? 'selected' : ''}>${escapeHtml(nomEc)}${lieuEc ? ' (' + escapeHtml(lieuEc) + ')' : ''}</option>`;
+              }).join("")}
             </select>
           </div>
         ` : ''}
@@ -590,6 +605,10 @@ async function onCreerEcole() {
       document.getElementById("nouvEcoleIepp").value.trim(),
       document.getElementById("nouvEcoleDevise").value.trim(),
       document.getElementById("nouvEcoleDre").value.trim());
+    ["nouvEcoleNom", "nouvEcoleLieu", "nouvEcoleTel", "nouvEcoleIepp", "nouvEcoleDevise", "nouvEcoleDre"].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.value = "";
+    });
     afficherMsg("msgEcole", "success", "✅ École créée !");
     setTimeout(rendreTout, 1000);
   } catch (e) {
@@ -762,7 +781,11 @@ async function chargerCockpitSuperAdmin() {
     const selLicence = document.getElementById("selEcoleLicenceSuperAdmin");
     if (selLicence && ecoles && ecoles.length > 0) {
       const ecoleActiveId = ECOLE_SELECTIONNEE?.id || ecoles[0].id;
-      selLicence.innerHTML = ecoles.map(e => `<option value="${escapeHtml(e.id)}" ${e.id === ecoleActiveId ? 'selected' : ''}>${escapeHtml(typeof extraireNomEcole === 'function' ? extraireNomEcole(e, 'ÉTABLISSEMENT SCOLAIRE') : (e.nom || 'ÉTABLISSEMENT SCOLAIRE'))} (${escapeHtml(e.lieu || 'Lomé')})</option>`).join("");
+      selLicence.innerHTML = ecoles.map(e => {
+        const nomEc = typeof extraireNomEcole === 'function' ? extraireNomEcole(e, 'ÉTABLISSEMENT SCOLAIRE') : (e.nom || 'ÉTABLISSEMENT SCOLAIRE');
+        const lieuEc = (e.lieu || '').trim();
+        return `<option value="${escapeHtml(e.id)}" ${e.id === ecoleActiveId ? 'selected' : ''}>${escapeHtml(nomEc)}${lieuEc ? ' (' + escapeHtml(lieuEc) + ')' : ''}</option>`;
+      }).join("");
       surChangementEcoleLicenceSuperAdmin(ecoleActiveId);
     }
 
@@ -833,7 +856,7 @@ async function chargerCockpitSuperAdmin() {
                     ${devisePropre && devisePropre.toLowerCase() !== 'non defini' ? `<small style="color:#666;font-style:italic;">${escapeHtml(devisePropre)}</small>` : ''}
                   </td>
                   <td>
-                    <div>📍 ${escapeHtml(e.lieu || "Lomé, Togo")}</div>
+                    <div>📍 ${(e.lieu || "").trim() ? escapeHtml(e.lieu.trim()) : '<span style="color:#94A3B8;font-style:italic;">Non renseigné</span>'}</div>
                     <small style="color:#666;">📞 ${escapeHtml(e.telephone || "—")} · IEPP: ${escapeHtml(e.iepp || "—")}</small>
                   </td>
                   <td>

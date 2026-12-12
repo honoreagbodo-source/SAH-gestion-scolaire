@@ -132,26 +132,74 @@ const PERIODES_EVALUATION = [
   "COMPOSITION DU TROISIEME TRIMESTRE"
 ];
 
-function getMatieresNiveau(niveauBase) {
-  return MATIERES[niveauBase] || [];
+function _extraireBaremeDepuisObjetEcole(ecoleObj) {
+  if (!ecoleObj || typeof ecoleObj !== "object") return null;
+  if (ecoleObj.bareme_config) {
+    if (typeof ecoleObj.bareme_config === "string") {
+      try {
+        const p = JSON.parse(ecoleObj.bareme_config);
+        if (p && typeof p === "object") return p;
+      } catch (_) {}
+    } else if (typeof ecoleObj.bareme_config === "object") {
+      return ecoleObj.bareme_config;
+    }
+  }
+  if (ecoleObj.devise && typeof ecoleObj.devise === "string" && ecoleObj.devise.includes("[SAH_CONFIG]")) {
+    try {
+      const cfg = JSON.parse(ecoleObj.devise.split("[SAH_CONFIG]")[1] || "{}");
+      if (cfg && cfg.bareme_config && typeof cfg.bareme_config === "object") {
+        return cfg.bareme_config;
+      }
+    } catch (_) {}
+  }
+  return null;
 }
 
 function getBaremeConfigEcole(ecole = null) {
-  if (ecole && ecole.bareme_config) {
-    if (typeof ecole.bareme_config === "string") {
-      try { return JSON.parse(ecole.bareme_config); } catch (_) {}
-    } else if (typeof ecole.bareme_config === "object") {
-      return ecole.bareme_config;
+  const direct = _extraireBaremeDepuisObjetEcole(ecole);
+  if (direct) return direct;
+
+  const ecoleId = ecole && typeof ecole === "object" ? ecole.id : null;
+  if (typeof window !== "undefined" && window.ECOLE_ACTIVE_CONFIG) {
+    if (!ecoleId || !window.ECOLE_ACTIVE_CONFIG.id || String(window.ECOLE_ACTIVE_CONFIG.id) === String(ecoleId)) {
+      const actif = _extraireBaremeDepuisObjetEcole(window.ECOLE_ACTIVE_CONFIG);
+      if (actif) return actif;
     }
   }
-  if (typeof window !== "undefined" && window.ECOLE_ACTIVE_CONFIG?.bareme_config) {
-    return window.ECOLE_ACTIVE_CONFIG.bareme_config;
+
+  if (typeof localStorage !== "undefined") {
+    if (ecoleId) {
+      try {
+        const rawEcBar = localStorage.getItem("SAH_BAREME_CONFIG_" + ecoleId);
+        if (rawEcBar) return JSON.parse(rawEcBar);
+      } catch (_) {}
+      try {
+        const ecCache = JSON.parse(localStorage.getItem("SAH_ECOLE_" + ecoleId) || "null");
+        const fromCache = _extraireBaremeDepuisObjetEcole(ecCache);
+        if (fromCache) return fromCache;
+      } catch (_) {}
+    }
+    if (!ecoleId || (typeof window !== "undefined" && window.ECOLE_ACTIVE_CONFIG?.id && String(window.ECOLE_ACTIVE_CONFIG.id) === String(ecoleId))) {
+      try {
+        const raw = localStorage.getItem("SAH_BAREME_CONFIG");
+        if (raw) return JSON.parse(raw);
+      } catch (_) {}
+    }
   }
-  try {
-    const raw = typeof localStorage !== "undefined" ? localStorage.getItem("SAH_BAREME_CONFIG") : null;
-    if (raw) return JSON.parse(raw);
-  } catch (_) {}
   return null;
+}
+
+function getMatieresNiveau(niveauBase, ecole = null) {
+  const config = getBaremeConfigEcole(ecole);
+  if (config && config.matieres_par_niveau && Array.isArray(config.matieres_par_niveau[niveauBase])) {
+    const perso = [];
+    config.matieres_par_niveau[niveauBase].forEach(m => {
+      const propre = String(m || "").trim().toUpperCase();
+      if (propre && !perso.includes(propre)) perso.push(propre);
+    });
+    if (perso.length > 0) return perso;
+  }
+  return [...(MATIERES[niveauBase] || [])];
 }
 
 // Barème par défaut (avec prise en compte des réglages personnalisés de l'école)
@@ -347,6 +395,9 @@ function normaliserEcole(ecole, ecoleIdAlternative = null) {
           }
         });
       }
+      if (!res.bareme_config && cfg && cfg.bareme_config && typeof cfg.bareme_config === "object") {
+        res.bareme_config = cfg.bareme_config;
+      }
     } catch (_) {}
   }
 
@@ -365,6 +416,9 @@ function normaliserEcole(ecole, ecoleIdAlternative = null) {
         });
         if ((!res.devise || !String(res.devise).trim()) && ecCache.devise) {
           res.devise = ecCache.devise;
+        }
+        if (!res.bareme_config && ecCache.bareme_config) {
+          res.bareme_config = ecCache.bareme_config;
         }
       }
     } catch (_) {}
@@ -855,8 +909,8 @@ function calculerRapportClasse(eleves, notesRows, niveauBase, ecole = null) {
     }
   });
 
-  // Conserver l'ordre officiel du niveau pour les matières composées
-  const matieresNiveau = getMatieresNiveau(niveauBase);
+  // Conserver l'ordre configuré du niveau pour les matières composées
+  const matieresNiveau = getMatieresNiveau(niveauBase, ecole);
   const matieresComposees = matieresNiveau.filter(m => matieresComposeesSet.has(m));
   // Ajouter d'éventuelles matières personnalisées hors liste standard
   matieresComposeesSet.forEach(m => {

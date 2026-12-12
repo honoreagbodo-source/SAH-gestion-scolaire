@@ -721,7 +721,7 @@ async function telechargerPdfReleve({ classe, periode, eleves, rapport, matiereU
       const college = estCollege(classe.niveau_base);
       const matieres = matiereUniquement
         ? [matiereUniquement]
-        : (rapport.matieresComposees.length > 0 ? rapport.matieresComposees : getMatieresNiveau(classe.niveau_base));
+        : (rapport.matieresComposees.length > 0 ? rapport.matieresComposees : getMatieresNiveau(classe.niveau_base, ecole));
       const elevesTries = [...eleves].sort((a,b) => a.nom.localeCompare(b.nom));
 
       const infosPersonnel = await getInfosPersonnelPdf(classe, ecole);
@@ -939,7 +939,7 @@ async function telechargerPdfReleve({ classe, periode, eleves, rapport, matiereU
 
         matieres.forEach(m => {
           const titr = formaterTitreMatiereReleve(m);
-          const bareme = getMaxNoteDefaut(classe.niveau_base, m);
+          const bareme = getMaxNoteDefaut(classe.niveau_base, m, ecole);
           colonnes.push({ header: `${titr}\n(/${bareme})`, dataKey: m });
         });
 
@@ -1755,7 +1755,7 @@ function dessinerPageBulletinCollege(doc, classe, periode, eleve, res, nbTotal, 
 
   // Fallback si res n'avait pas matieresDetails (cas ancien appel)
   if (Object.keys(detailsParCle).length === 0 && res.notes) {
-    getMatieresNiveau(classe.niveau_base).forEach(mKey => {
+    getMatieresNiveau(classe.niveau_base, ecole).forEach(mKey => {
       const rawN1 = res.notes[mKey + "_INTERROGATION"];
       const rawNd = res.notes[mKey + "_DEVOIR"];
       const rawNc = res.notes[mKey + "_COMPOSITION"];
@@ -2157,7 +2157,7 @@ function dessinerPageBulletin(doc, classe, periode, eleve, res, nbTotal, estNouv
         telephones: ecole.telephone || ""
       };
   dessinerLogoEtFiligranePdf(doc, ecole, { orientation: "portrait" });
-  const matieres = getMatieresNiveau(classe.niveau_base);
+  const matieres = getMatieresNiveau(classe.niveau_base, ecole);
 
   if (!eleve) eleve = { nom: "Élève" };
   if (!res) res = {};
@@ -2279,7 +2279,7 @@ function dessinerPageBulletin(doc, classe, periode, eleve, res, nbTotal, estNouv
     tableBody.push([
       m,
       formaterNoteAffichage(v, 2),
-      `/ ${getMaxNoteDefaut(classe.niveau_base, m)}`
+      `/ ${getMaxNoteDefaut(classe.niveau_base, m, ecole)}`
     ]);
   });
   const colStyles = {
