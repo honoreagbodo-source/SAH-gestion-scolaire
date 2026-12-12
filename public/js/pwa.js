@@ -144,6 +144,8 @@
         navigator.serviceWorker.getRegistration("/").then((reg) => {
           if (!reg) {
             navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {});
+          } else if (typeof reg.update === "function") {
+            reg.update().catch(() => {});
           }
         }).catch(() => {});
       });
