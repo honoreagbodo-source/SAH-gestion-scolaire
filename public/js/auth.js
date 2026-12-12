@@ -999,3 +999,19 @@ async function connecterProfilDirectement(profilSource, ecoleIdChoisie, options 
   return profilFinal;
 }
 
+if (typeof window !== "undefined") {
+  window.purgerSessionLocale = purgerSessionLocale;
+  window.normaliserChaineAuth = normaliserChaineAuth;
+  window.correspondProfil = correspondProfil;
+  window.seConnecter = seConnecter;
+  window.seDeconnecter = seDeconnecter;
+  window.getMonProfil = getMonProfil;
+  window.getSessionActuelle = getSessionActuelle;
+  window.verifierSession = verifierSession;
+  window.identifiantVersEmail = identifiantVersEmail;
+  window.resoudreEmail = resoudreEmail;
+  window.normaliserTelephoneE164 = normaliserTelephoneE164;
+  window.estEmailReelValide = estEmailReelValide;
+  window.rechercherCompteParEmail = rechercherCompteParEmail;
+  window.connecterProfilDirectement = connecterProfilDirectement;
+}
