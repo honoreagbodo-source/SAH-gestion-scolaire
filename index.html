@@ -1917,10 +1917,35 @@ async function chargerClassesEtEvalsDynamiques(ecoleId, nomEcole) {
                               hash.includes('apropos') || 
                               hash.includes('contact');
 
-    const getSessionAvecTimeout = () => Promise.race([
-      getSessionActuelle(),
-      new Promise(resolve => setTimeout(() => resolve(null), 8000))
-    ]);
+    const chargerAuthFallback = () => new Promise((resolve) => {
+      if (typeof getSessionActuelle === "function" || typeof window.getSessionActuelle === "function") {
+        resolve(true);
+        return;
+      }
+      const s = document.createElement("script");
+      s.src = "js/auth.js";
+      s.onload = () => resolve(typeof getSessionActuelle === "function" || typeof window.getSessionActuelle === "function");
+      s.onerror = () => resolve(false);
+      document.head.appendChild(s);
+      setTimeout(() => resolve(false), 3000);
+    });
+
+    const getSessionAvecTimeout = async () => {
+      let fn = typeof getSessionActuelle === "function"
+        ? getSessionActuelle
+        : (typeof window.getSessionActuelle === "function" ? window.getSessionActuelle : null);
+      if (!fn) {
+        await chargerAuthFallback();
+        fn = typeof getSessionActuelle === "function"
+          ? getSessionActuelle
+          : (typeof window.getSessionActuelle === "function" ? window.getSessionActuelle : null);
+      }
+      if (!fn) return null;
+      return Promise.race([
+        fn(),
+        new Promise(resolve => setTimeout(() => resolve(null), 8000))
+      ]);
+    };
 
     // On ne monte le tableau de bord interne (afficherAccueil) que si expressément demandé
     // ET qu'on ne cible pas une section vitrine/aperçu/fonctionnalités

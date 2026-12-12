@@ -72,6 +72,22 @@
             }
         }
     </script>
+    <script>
+        function estIdentifiantCreateur(val) {
+            var v = String(val || '').trim().toLowerCase();
+            return v === 'honoreagbodo@gmail.com' || v === 'honore';
+        }
+        function actualiserEtatCreateurConnexion() {
+            var aide = document.getElementById('aideSelectionEcole');
+            var btnMdpOublie = document.getElementById('btnMdpOublieMain');
+            if (btnMdpOublie) {
+                btnMdpOublie.classList.remove('hidden');
+            }
+            if (aide) {
+                aide.textContent = "Sélectionnez librement l'établissement auquel vous êtes rattaché (ou utilisez votre e-mail / Gmail ci-dessous).";
+            }
+        }
+    </script>
     <style>
         body { font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif; font-weight: 500; color: #0A192F; }
         h1, h2, h3, h4 { font-weight: 800; letter-spacing: -0.015em; text-wrap: balance; }
@@ -160,7 +176,7 @@
                         </div>
 
                         <!-- Formulaire -->
-                        <form onsubmit="event.preventDefault(); executerConnexion();" class="space-y-4">
+                        <form onsubmit="event.preventDefault(); if (typeof executerConnexion === 'function') executerConnexion();" class="space-y-4">
                             
                             <!-- Sélecteur d'école à choix libre -->
                             <div id="blocSelectionEcole">
@@ -194,7 +210,7 @@
                                     <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
                                         <i class="fas fa-user text-gray-400 text-sm"></i>
                                     </div>
-                                    <input type="text" id="email" required autocomplete="username" oninput="actualiserEtatCreateurConnexion()" class="w-full pl-10 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm text-gray-800 placeholder-gray-400 focus:border-navy-900 focus:bg-white focus:outline-none transition" placeholder="Votre identifiant (ex: paul.mensah) ou e-mail">
+                                    <input type="text" id="email" required autocomplete="username" oninput="if (typeof actualiserEtatCreateurConnexion === 'function') actualiserEtatCreateurConnexion()" class="w-full pl-10 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm text-gray-800 placeholder-gray-400 focus:border-navy-900 focus:bg-white focus:outline-none transition" placeholder="Votre identifiant (ex: paul.mensah) ou e-mail">
                                 </div>
                             </div>
 
@@ -204,7 +220,7 @@
                                     <label for="motDePasse" class="block text-xs font-bold uppercase tracking-wider text-navy-900">
                                         Mot de passe <span class="text-red-500">*</span>
                                     </label>
-                                    <button type="button" id="btnToggleMdp" onclick="toggleVisibiliteMdp()" class="text-xs text-gray-500 hover:text-navy-900 font-medium transition flex items-center gap-1">
+                                    <button type="button" id="btnToggleMdp" onclick="if (typeof toggleVisibiliteMdp === 'function') toggleVisibiliteMdp()" class="text-xs text-gray-500 hover:text-navy-900 font-medium transition flex items-center gap-1">
                                         <i class="fas fa-eye" id="iconeToggleMdp"></i> <span id="texteToggleMdp">Afficher</span>
                                     </button>
                                 </div>
@@ -212,10 +228,10 @@
                                     <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
                                         <i class="fas fa-lock text-gray-400 text-sm"></i>
                                     </div>
-                                    <input type="password" id="motDePasse" required autocomplete="current-password" class="w-full pl-10 pr-10 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm text-gray-800 placeholder-gray-400 focus:border-navy-900 focus:bg-white focus:outline-none transition" placeholder="••••••••" onkeydown="if(event.key==='Enter') executerConnexion();">
+                                    <input type="password" id="motDePasse" required autocomplete="current-password" class="w-full pl-10 pr-10 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm text-gray-800 placeholder-gray-400 focus:border-navy-900 focus:bg-white focus:outline-none transition" placeholder="••••••••">
                                 </div>
                                 <div class="flex justify-end mt-1.5">
-                                    <button type="button" id="btnMdpOublieMain" onclick="demanderReinitialisationMdp()" class="text-xs text-navy-900 hover:text-gold-600 font-semibold transition underline bg-transparent border-0 p-0 cursor-pointer">
+                                    <button type="button" id="btnMdpOublieMain" onclick="if (typeof demanderReinitialisationMdp === 'function') demanderReinitialisationMdp()" class="text-xs text-navy-900 hover:text-gold-600 font-semibold transition underline bg-transparent border-0 p-0 cursor-pointer">
                                         Mot de passe oublié ?
                                     </button>
                                 </div>
@@ -238,7 +254,7 @@
                             </div>
 
                             <!-- Bouton Connexion Google / Gmail -->
-                            <button type="button" onclick="connexionAvecGoogle()" class="w-full py-3 bg-white hover:bg-gray-50 text-gray-700 font-semibold border-2 border-gray-200 rounded-xl transition shadow-sm flex items-center justify-center gap-2.5 text-sm">
+                            <button type="button" onclick="if (typeof connexionAvecGoogle === 'function') connexionAvecGoogle()" class="w-full py-3 bg-white hover:bg-gray-50 text-gray-700 font-semibold border-2 border-gray-200 rounded-xl transition shadow-sm flex items-center justify-center gap-2.5 text-sm">
                                 <svg class="w-5 h-5" viewBox="0 0 24 24">
                                     <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.66-5.17 3.66-9.17z"/>
                                     <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.19v3.15C3.17 21.36 7.23 24 12 24z"/>
@@ -249,7 +265,7 @@
                             </button>
 
                             <!-- Bouton Création rapide par E-mail -->
-                            <button type="button" onclick="ouvrirCreationRapideEmail()" class="w-full py-2.5 bg-navy-50 hover:bg-navy-100 text-navy-900 font-bold border border-navy-200 rounded-xl transition flex items-center justify-center gap-2 text-xs sm:text-sm">
+                            <button type="button" onclick="if (typeof ouvrirCreationRapideEmail === 'function') ouvrirCreationRapideEmail()" class="w-full py-2.5 bg-navy-50 hover:bg-navy-100 text-navy-900 font-bold border border-navy-200 rounded-xl transition flex items-center justify-center gap-2 text-xs sm:text-sm">
                                 <i class="fas fa-envelope text-gold-600"></i>
                                 <span>Créer un compte rapidement avec mon e-mail</span>
                             </button>
@@ -718,22 +734,6 @@
             }
         }
 
-        function estIdentifiantCreateur(val) {
-            const v = String(val || '').trim().toLowerCase();
-            return v === 'honoreagbodo@gmail.com' || v === 'honore';
-        }
-
-        function actualiserEtatCreateurConnexion() {
-            const aide = document.getElementById('aideSelectionEcole');
-            const btnMdpOublie = document.getElementById('btnMdpOublieMain');
-            if (btnMdpOublie) {
-                btnMdpOublie.classList.remove('hidden');
-            }
-            if (aide) {
-                aide.textContent = "Sélectionnez librement l'établissement auquel vous êtes rattaché (ou utilisez votre e-mail / Gmail ci-dessous).";
-            }
-        }
-
         const MSG_BLOCAGE_RESET_CREATEUR = "La réinitialisation en ligne n'est pas disponible pour ce compte.";
 
         let OTP_CIBLE = '';
@@ -1160,8 +1160,12 @@
             }
         }
 
+        let _connexionEnCours = false;
+
         // Exécution de la connexion
         async function executerConnexion() {
+            if (_connexionEnCours) return;
+            _connexionEnCours = true;
             const selectEcole = document.getElementById('selectEcole');
             let ecoleId = selectEcole ? selectEcole.value.trim() : '';
             const identifiant = document.getElementById('email').value.trim();
@@ -1169,58 +1173,58 @@
             const msg = document.getElementById('msgAlerte');
             const btn = document.getElementById('btnSubmit');
 
-            if (msg) msg.classList.add('hidden');
-            if (selectEcole) {
-                selectEcole.classList.remove('border-red-500', 'ring-2', 'ring-red-400');
-            }
-
-            if (!identifiant || !mdp) {
-                afficherAlerte('Veuillez renseigner votre identifiant/e-mail et votre mot de passe.', 'erreur');
-                return;
-            }
-
-            const identMin = identifiant.toLowerCase();
-
-            const estCreateur = estIdentifiantCreateur(identMin);
-
-            // Pour le créateur (super_admin) : aucune école obligatoire et aucune école attribuée automatiquement
-            if (estCreateur) {
-                if (ecoleId === 'toutes' || ecoleId === 'super_admin_direct') {
-                    ecoleId = '';
-                }
-            } else if (!ecoleId || ecoleId === '' || ecoleId === 'toutes' || ecoleId === 'super_admin_direct') {
-                // Si un collaborateur n'a pas encore choisi d'école dans la liste
-                if (identMin.includes('@') && typeof rechercherCompteParEmail === 'function') {
-                    btn.disabled = true;
-                    btn.innerHTML = '<i class="fas fa-circle-notch fa-spin"></i> Vérification des accès...';
-                    const recherche = await rechercherCompteParEmail(identMin);
-                    btn.disabled = false;
-                    btn.innerHTML = '<i class="fas fa-sign-in-alt"></i> <span>Se connecter à mon espace</span>';
-
-                    if (!recherche.existe) {
-                        afficherAlerte("Nom d'utilisateur ou mot de passe incorrect.", 'erreur');
-                        return;
-                    }
-                    if (recherche.profil?.ecole_id) {
-                        ecoleId = recherche.profil.ecole_id;
-                    }
+            try {
+                if (msg) msg.classList.add('hidden');
+                if (selectEcole) {
+                    selectEcole.classList.remove('border-red-500', 'ring-2', 'ring-red-400');
                 }
 
-                if (!ecoleId || ecoleId === '') {
-                    afficherAlerte('⚠️ Veuillez choisir votre établissement scolaire dans la liste (ou cliquez sur Google / Gmail pour créer un nouveau compte).', 'erreur');
-                    if (selectEcole) {
-                        selectEcole.focus();
-                        selectEcole.classList.add('border-red-500', 'ring-2', 'ring-red-400');
-                        selectEcole.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                    }
+                if (!identifiant || !mdp) {
+                    afficherAlerte('Veuillez renseigner votre identifiant/e-mail et votre mot de passe.', 'erreur');
                     return;
                 }
-            }
 
-            btn.disabled = true;
-            btn.innerHTML = '<i class="fas fa-circle-notch fa-spin"></i> Vérification des accès...';
+                const identMin = identifiant.toLowerCase();
 
-            try {
+                const estCreateur = estIdentifiantCreateur(identMin);
+
+                // Pour le créateur (super_admin) : aucune école obligatoire et aucune école attribuée automatiquement
+                if (estCreateur) {
+                    if (ecoleId === 'toutes' || ecoleId === 'super_admin_direct') {
+                        ecoleId = '';
+                    }
+                } else if (!ecoleId || ecoleId === '' || ecoleId === 'toutes' || ecoleId === 'super_admin_direct') {
+                    // Si un collaborateur n'a pas encore choisi d'école dans la liste
+                    if (identMin.includes('@') && typeof rechercherCompteParEmail === 'function') {
+                        btn.disabled = true;
+                        btn.innerHTML = '<i class="fas fa-circle-notch fa-spin"></i> Vérification des accès...';
+                        const recherche = await rechercherCompteParEmail(identMin);
+                        btn.disabled = false;
+                        btn.innerHTML = '<i class="fas fa-sign-in-alt"></i> <span>Se connecter à mon espace</span>';
+
+                        if (!recherche.existe) {
+                            afficherAlerte("Nom d'utilisateur ou mot de passe incorrect.", 'erreur');
+                            return;
+                        }
+                        if (recherche.profil?.ecole_id) {
+                            ecoleId = recherche.profil.ecole_id;
+                        }
+                    }
+
+                    if (!ecoleId || ecoleId === '') {
+                        afficherAlerte('⚠️ Veuillez choisir votre établissement scolaire dans la liste (ou cliquez sur Google / Gmail pour créer un nouveau compte).', 'erreur');
+                        if (selectEcole) {
+                            selectEcole.focus();
+                            selectEcole.classList.add('border-red-500', 'ring-2', 'ring-red-400');
+                            selectEcole.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                        }
+                        return;
+                    }
+                }
+
+                btn.disabled = true;
+                btn.innerHTML = '<i class="fas fa-circle-notch fa-spin"></i> Vérification des accès...';
+
                 const profil = await seConnecter(identifiant, mdp, ecoleId);
 
                 if (!profil) {
@@ -1230,10 +1234,14 @@
                 window.location.href = 'index.html?vue=dashboard';
 
             } catch (e) {
-                console.error("Erreur de connexion :", e);
-                btn.disabled = false;
-                btn.innerHTML = '<i class="fas fa-sign-in-alt"></i> <span>Se connecter à mon espace</span>';
+                console.warn("Connexion refusée :", e?.message || e);
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = '<i class="fas fa-sign-in-alt"></i> <span>Se connecter à mon espace</span>';
+                }
                 afficherAlerte(e.message || "Nom d'utilisateur ou mot de passe incorrect.", 'erreur');
+            } finally {
+                _connexionEnCours = false;
             }
         }
 
