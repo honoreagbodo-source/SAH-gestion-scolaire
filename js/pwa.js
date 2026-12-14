@@ -140,10 +140,45 @@
   function registerServiceWorkerIfNeeded() {
     try {
       if (!("serviceWorker" in navigator)) return;
+      const host = (typeof window !== "undefined" && window.location && window.location.hostname) ? window.location.hostname.toLowerCase() : "";
+      const estEnvDevOuApercu = (
+        host === "localhost" ||
+        host === "127.0.0.1" ||
+        host.endsWith(".run.app") ||
+        host.startsWith("ais-dev-") ||
+        host.startsWith("ais-pre-")
+      );
+
+      if (estEnvDevOuApercu) {
+        navigator.serviceWorker.getRegistrations().then((regs) => {
+          regs.forEach((r) => { r.unregister().catch(() => {}); });
+        }).catch(() => {});
+        return;
+      }
+
+      let dejavuControleur = Boolean(navigator.serviceWorker.controller);
+      navigator.serviceWorker.addEventListener("controllerchange", () => {
+        if (!dejavuControleur) {
+          dejavuControleur = true;
+          return;
+        }
+        try {
+          const dernierReload = Number(sessionStorage.getItem("SAH_SW_RELOAD_AT") || 0);
+          if (Date.now() - dernierReload > 10000) {
+            sessionStorage.setItem("SAH_SW_RELOAD_AT", String(Date.now()));
+            window.location.reload();
+          }
+        } catch (_) {}
+      });
+
       window.addEventListener("load", () => {
-        navigator.serviceWorker.getRegistration("/").then((reg) => {
+        navigator.serviceWorker.getRegistration("/").then(async (reg) => {
           if (!reg) {
-            navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {});
+            const respSw = await fetch("/sw.js", { cache: "no-store" }).catch(() => null);
+            const ct = respSw ? (respSw.headers.get("content-type") || "").toLowerCase() : "";
+            if (respSw && respSw.ok && ct.includes("javascript")) {
+              navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" }).catch(() => {});
+            }
           } else if (typeof reg.update === "function") {
             reg.update().catch(() => {});
           }

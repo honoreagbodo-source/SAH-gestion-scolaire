@@ -755,29 +755,294 @@ function creerMutationsLocales(table) {
   };
 }
 
+// ─── HELPERS JWT, DÉCALAGE D'HORLOGE SERVEUR & AUTO-RÉPARATION ───
+let _sahServerClockOffsetMs = null;
+try {
+  if (typeof sessionStorage !== "undefined") {
+    const savedOff = sessionStorage.getItem("SAH_SERVER_CLOCK_OFFSET_MS");
+    if (savedOff !== null && savedOff !== "" && !Number.isNaN(Number(savedOff))) {
+      _sahServerClockOffsetMs = Number(savedOff);
+    }
+  }
+} catch (_) {}
+
+function _enregistrerDateServeur(resp) {
+  try {
+    const dateHdr = resp && resp.headers && typeof resp.headers.get === "function" ? resp.headers.get("date") : null;
+    if (!dateHdr) return;
+    const srvMs = Date.parse(dateHdr);
+    if (!Number.isNaN(srvMs) && srvMs > 1700000000000) {
+      _sahServerClockOffsetMs = srvMs - Date.now();
+      if (typeof sessionStorage !== "undefined") {
+        try { sessionStorage.setItem("SAH_SERVER_CLOCK_OFFSET_MS", String(_sahServerClockOffsetMs)); } catch (_) {}
+      }
+    }
+  } catch (_) {}
+}
+
+function _maintenantServeurMs() {
+  return _sahServerClockOffsetMs !== null ? (Date.now() + _sahServerClockOffsetMs) : Date.now();
+}
+
+function decoderJwtPayload(token) {
+  try {
+    if (!token || typeof token !== "string") return null;
+    const parts = token.split(".");
+    if (parts.length !== 3) return null;
+    let b64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    while (b64.length % 4) b64 += "=";
+    const jsonStr = typeof atob === "function"
+      ? decodeURIComponent(Array.prototype.map.call(atob(b64), c => "%" + ("00" + c.charCodeAt(0).toString(16)).slice(-2)).join(""))
+      : null;
+    if (!jsonStr) return null;
+    return JSON.parse(jsonStr);
+  } catch (_) {
+    return null;
+  }
+}
+
+function estJwtExpire(token, margeSec = 20) {
+  const payload = decoderJwtPayload(token);
+  if (!payload || typeof payload.exp !== "number") return false;
+  const nowSec = Math.floor(_maintenantServeurMs() / 1000);
+  return nowSec >= (payload.exp - margeSec);
+}
+
+function aUnTokenSupabaseLocal() {
+  try {
+    if (typeof localStorage === "undefined") return false;
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith("sb-") && k.includes("auth-token") && localStorage.getItem(k)) {
+        return true;
+      }
+    }
+  } catch (_) {}
+  return false;
+}
+
+function purgerTokensSupabaseObsoletes(marquerExpire = true) {
+  try {
+    if (typeof localStorage !== "undefined") {
+      const aSupprimer = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith("sb-") && (k.includes("auth-token") || k.includes("-code-verifier"))) {
+          aSupprimer.push(k);
+        }
+      }
+      aSupprimer.forEach(k => localStorage.removeItem(k));
+    }
+    if (marquerExpire && typeof window !== "undefined") {
+      window.SAH_AUTH_EXPIREE = true;
+      try {
+        window.dispatchEvent(new CustomEvent("sah:auth-expired"));
+      } catch (_) {}
+    }
+  } catch (_) {}
+}
+
 // Client Hybride Supabase + LocalStore
 function creerClientHybride() {
   let realClient = null;
+  let sdkManquant = false;
+  let _refreshPromise = null;
+
+  const nativeFetch = (typeof window !== "undefined" && typeof window.fetch === "function")
+    ? window.fetch.bind(window)
+    : (typeof fetch === "function" ? fetch.bind(globalThis) : null);
+
+  async function _rafraichirSessionSafe(forcer = false) {
+    if (!realClient || !realClient.auth || typeof realClient.auth.refreshSession !== "function") {
+      return null;
+    }
+    if (_refreshPromise) {
+      return await _refreshPromise;
+    }
+    _refreshPromise = (async () => {
+      try {
+        let refreshTokenExistant = null;
+        try {
+          if (typeof localStorage !== "undefined") {
+            for (let i = 0; i < localStorage.length; i++) {
+              const k = localStorage.key(i);
+              if (k && k.startsWith("sb-") && k.includes("auth-token")) {
+                const raw = localStorage.getItem(k);
+                if (raw) {
+                  const parsed = JSON.parse(raw);
+                  const sessObj = parsed?.currentSession || parsed?.session || parsed;
+                  if (sessObj?.refresh_token) {
+                    refreshTokenExistant = sessObj.refresh_token;
+                    break;
+                  }
+                }
+              }
+            }
+          }
+        } catch (_) {}
+
+        if (!refreshTokenExistant) {
+          return null;
+        }
+
+        const refreshCall = refreshTokenExistant
+          ? realClient.auth.refreshSession({ refresh_token: refreshTokenExistant })
+          : realClient.auth.refreshSession();
+
+        const timeoutCall = new Promise((resolve) => setTimeout(() => resolve({ data: null, error: { message: "timeout_refresh" } }), 6000));
+        const res = await Promise.race([refreshCall, timeoutCall]);
+
+        const nouvSess = res?.data?.session || null;
+        if (!res?.error && nouvSess?.access_token && !estJwtExpire(nouvSess.access_token, 5)) {
+          if (typeof window !== "undefined") window.SAH_AUTH_EXPIREE = false;
+          if (nouvSess.user) setLocalSession(nouvSess.user);
+          return nouvSess;
+        }
+        return null;
+      } catch (_) {
+        return null;
+      } finally {
+        _refreshPromise = null;
+      }
+    })();
+
+    return await _refreshPromise;
+  }
+
+  async function sahFetch(input, init) {
+    if (!nativeFetch) {
+      throw new Error("API fetch indisponible.");
+    }
+    const urlStr = typeof input === "string" ? input : (input && input.url ? input.url : "");
+    const estRequeteRestSupabase = Boolean(
+      urlStr &&
+      SUPABASE_URL &&
+      urlStr.startsWith(SUPABASE_URL) &&
+      (urlStr.includes("/rest/v1/") || urlStr.includes("/functions/v1/"))
+    );
+
+    if (!estRequeteRestSupabase) {
+      const respAuth = await nativeFetch(input, init);
+      if (urlStr && SUPABASE_URL && urlStr.startsWith(SUPABASE_URL)) {
+        _enregistrerDateServeur(respAuth);
+      }
+      return respAuth;
+    }
+
+    const hdrs = new Headers((init && init.headers) || (typeof Request !== "undefined" && input instanceof Request ? input.headers : undefined));
+    const authHdr = hdrs.get("authorization") || hdrs.get("Authorization") || "";
+    const matchBearer = authHdr.match(/^Bearer\s+(.+)$/i);
+    const bearerToken = matchBearer ? matchBearer[1].trim() : "";
+    const estTokenUtilisateur = Boolean(bearerToken && bearerToken !== SUPABASE_ANON_KEY);
+
+    if (estTokenUtilisateur && estJwtExpire(bearerToken, 15)) {
+      const sessFraiche = await _rafraichirSessionSafe(true);
+      if (sessFraiche && sessFraiche.access_token) {
+        hdrs.set("Authorization", "Bearer " + sessFraiche.access_token);
+      } else {
+        purgerTokensSupabaseObsoletes(true);
+        hdrs.set("Authorization", "Bearer " + SUPABASE_ANON_KEY);
+      }
+    }
+
+    const reqInit = { ...(init || {}), headers: hdrs };
+    const resp = await nativeFetch(input, reqInit);
+    _enregistrerDateServeur(resp);
+
+    if (resp.status === 401 && estTokenUtilisateur) {
+      let bodyErr = "";
+      try {
+        bodyErr = await resp.clone().text();
+      } catch (_) {}
+      const low = bodyErr.toLowerCase();
+      if (low.includes("jwt expired") || low.includes("pgrst301") || low.includes("invalid jwt") || low.includes("jwserror") || low.includes("bad_jwt")) {
+        const sessFraiche = await _rafraichirSessionSafe(true);
+        const hdrsRetry = new Headers(hdrs);
+        if (sessFraiche && sessFraiche.access_token && sessFraiche.access_token !== bearerToken) {
+          hdrsRetry.set("Authorization", "Bearer " + sessFraiche.access_token);
+          const respRetry = await nativeFetch(input, { ...(init || {}), headers: hdrsRetry });
+          _enregistrerDateServeur(respRetry);
+          return respRetry;
+        }
+        purgerTokensSupabaseObsoletes(true);
+        hdrsRetry.set("Authorization", "Bearer " + SUPABASE_ANON_KEY);
+        const respAnon = await nativeFetch(input, { ...(init || {}), headers: hdrsRetry });
+        _enregistrerDateServeur(respAnon);
+        return respAnon;
+      }
+    }
+
+    return resp;
+  }
 
   if (typeof window !== "undefined" && window.supabase && typeof window.supabase.createClient === "function") {
     if (SUPABASE_URL && estCleSupabaseValide(SUPABASE_ANON_KEY)) {
       try {
         realClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+          global: nativeFetch ? { fetch: sahFetch } : undefined,
           auth: {
             persistSession: true,
             autoRefreshToken: true,
             detectSessionInUrl: true
           }
         });
-        // Synchronisation automatique et silencieuse vers Supabase dès la connexion
-        setTimeout(() => {
+        // Synchronisation différée uniquement si une session authentifiée réelle et valide existe
+        setTimeout(async () => {
           try {
-            synchroniserDonneesLocalesVersSupabase().catch(() => {});
+            const store = typeof getLocalStore === "function" ? getLocalStore() : null;
+            const nbLocaux = (store?.classes?.length || 0) + (store?.eleves?.length || 0) + (store?.notes?.length || 0);
+            if (!nbLocaux) return;
+            const sess = await verifierOuRafraichirSession();
+            if (sess?.user?.id) {
+              await synchroniserDonneesLocalesVersSupabase().catch(() => {});
+            }
           } catch (_) {}
-        }, 1200);
+        }, 1800);
       } catch (err) {
         realClient = null;
       }
+    }
+  } else {
+    sdkManquant = true;
+    if (typeof console !== "undefined") {
+      console.warn("[SAH] Bibliothèque Supabase non chargée sur cette page. Vérifiez le réseau ou les scripts locaux.");
+    }
+  }
+
+  async function verifierOuRafraichirSession() {
+    if (!realClient) return null;
+    try {
+      const avaitTokenLocal = aUnTokenSupabaseLocal();
+      const res = await realClient.auth.getSession();
+      let sess = res?.data?.session || null;
+      if (sess && sess.access_token) {
+        if (estJwtExpire(sess.access_token, 20)) {
+          const nouv = await _rafraichirSessionSafe(true);
+          if (nouv && nouv.access_token) {
+            sess = nouv;
+          } else {
+            purgerTokensSupabaseObsoletes(true);
+            setLocalSession(null);
+            return null;
+          }
+        }
+        if (typeof window !== "undefined") window.SAH_AUTH_EXPIREE = false;
+        if (sess.user) setLocalSession(sess.user);
+        return sess;
+      }
+      if (avaitTokenLocal) {
+        const nouv = await _rafraichirSessionSafe(true);
+        if (nouv && nouv.access_token) {
+          if (typeof window !== "undefined") window.SAH_AUTH_EXPIREE = false;
+          if (nouv.user) setLocalSession(nouv.user);
+          return nouv;
+        }
+        purgerTokensSupabaseObsoletes(true);
+      }
+      setLocalSession(null);
+      return null;
+    } catch (_) {
+      return null;
     }
   }
 
@@ -791,11 +1056,12 @@ function creerClientHybride() {
     try {
       const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
       const timer = controller ? setTimeout(() => controller.abort(), 2500) : null;
-      const resp = await fetch(`${SUPABASE_URL}/auth/v1/settings`, {
+      const resp = await nativeFetch(`${SUPABASE_URL}/auth/v1/settings`, {
         headers: { apikey: SUPABASE_ANON_KEY },
         signal: controller ? controller.signal : undefined
       });
       if (timer) clearTimeout(timer);
+      _enregistrerDateServeur(resp);
       if (resp.ok) {
         _oauthSettingsCache = await resp.json();
         return Boolean(_oauthSettingsCache?.external?.[provider]);
@@ -806,11 +1072,16 @@ function creerClientHybride() {
 
   return {
     _isHybride: true,
+    _sdkManquant: sdkManquant,
     get realClient() { return realClient; },
     estConnecteASupabase() {
       return realClient !== null && estCleSupabaseValide(SUPABASE_ANON_KEY);
     },
     estProviderOAuthActif,
+    verifierOuRafraichirSession,
+    estSessionExpiree() {
+      return typeof window !== "undefined" && Boolean(window.SAH_AUTH_EXPIREE);
+    },
 
     auth: {
       async signInWithOAuth({ provider, options = {} }) {
@@ -829,19 +1100,8 @@ function creerClientHybride() {
 
       async getSession() {
         if (realClient) {
-          try {
-            const res = await realClient.auth.getSession();
-            if (res?.data?.session) {
-              setLocalSession(res.data.session.user);
-              return res;
-            } else {
-              setLocalSession(null);
-              return { data: { session: null }, error: null };
-            }
-          } catch (_) {
-            setLocalSession(null);
-            return { data: { session: null }, error: null };
-          }
+          const sess = await verifierOuRafraichirSession();
+          return { data: { session: sess }, error: null };
         }
         const s = getLocalSession();
         return { data: { session: s }, error: null };
@@ -850,11 +1110,11 @@ function creerClientHybride() {
       async getUser() {
         if (realClient) {
           try {
+            const sess = await verifierOuRafraichirSession();
+            if (!sess) return { data: { user: null }, error: null };
             const res = await realClient.auth.getUser();
             if (res?.data?.user) return res;
-            else {
-              return { data: { user: null }, error: null };
-            }
+            return { data: { user: sess.user || null }, error: null };
           } catch (_) {
             return { data: { user: null }, error: null };
           }
@@ -869,6 +1129,7 @@ function creerClientHybride() {
           try {
             const res = await realClient.auth.signInWithPassword({ email, password });
             if (!res.error && res.data?.user) {
+              if (typeof window !== "undefined") window.SAH_AUTH_EXPIREE = false;
               setLocalSession(res.data.user);
               return res;
             }
@@ -1179,13 +1440,26 @@ function creerClientHybride() {
 }
 
 // ─── SYNCHRONISATION LOCALSTORE -> SUPABASE RÉEL ───
-async function synchroniserDonneesLocalesVersSupabase() {
+async function synchroniserDonneesLocalesVersSupabase(options = {}) {
   if (!supabaseClient.estConnecteASupabase() || !supabaseClient.realClient) {
-    throw new Error("Impossible de synchroniser : la connexion réelle à Supabase n'est pas active. Veuillez d'abord renseigner la clé VITE_SUPABASE_ANON_KEY.");
+    throw new Error("Impossible de synchroniser : la connexion réelle à Supabase n'est pas active.");
   }
   const client = supabaseClient.realClient;
-  const store = getLocalStore();
   const rapport = { ecoles: 0, classes: 0, eleves: 0, notes: 0, profiles: 0, erreurs: [] };
+
+  // Ne jamais synchroniser automatiquement sans session authentifiée réelle
+  if (!options.forcer) {
+    try {
+      const sessRes = await client.auth.getSession();
+      if (!sessRes?.data?.session?.user?.id) {
+        return { ...rapport, skipped: true };
+      }
+    } catch (_) {
+      return { ...rapport, skipped: true };
+    }
+  }
+
+  const store = getLocalStore();
 
   // Dictionnaire de migration des anciens IDs non-UUID vers des UUID valides Postgres
   const idMap = new Map();
@@ -1427,7 +1701,7 @@ const supabaseClient = creerClientHybride();
       if (!k) continue;
       const ku = k.toUpperCase();
       if (ku.includes("RÉFÉRENCE") || ku.includes("REFERENCE") || ku.includes("00000000-0000-0000-0000-000000000001") || ku.includes("ECOLE-LA-REFERENCE") || ku.includes("C3CDEACB")) {
-        if (k !== "SAH_LOCAL_SESSION" && k !== "SAH_PROFIL_SESSION") {
+        if (k !== "SAH_LOCAL_SESSION" && k !== "SAH_PROFIL_SESSION" && k !== "SAH_ACTIVE_USER_PROFILE") {
           clesASupprimer.push(k);
         }
       }
@@ -1443,17 +1717,28 @@ const supabaseClient = creerClientHybride();
       localStorage.removeItem("SAH_ECOLE_ACTIVE_ID");
     }
 
+    const estEcoleDemo = (e) => {
+      if (!e) return true;
+      const id = String(e.id || "").toLowerCase();
+      if (id === "00000000-0000-0000-0000-000000000001" || id === "ecole-la-reference-lome" || id === "c3cdeacb-4c31-443e-9228-07c52b3aa9fc") return true;
+      const n = String(e.nom || "").toUpperCase().trim();
+      return n.includes("RÉFÉRENCE") || n.includes("REFERENCE") || /^DEMO(\b|[\s_-])/.test(n) || /^TEST(\b|[\s_-])/.test(n);
+    };
+    const estCompteDemo = (emRaw, idenRaw) => {
+      const em = String(emRaw || "").toLowerCase().trim();
+      const iden = String(idenRaw || "").toLowerCase().trim();
+      if (em === "honoreagbodo@gmail.com" || iden === "honore") return false;
+      const rxDemo = /(^|[._-])(demo|reference)([._@-]|$)|^(test)[._@-]/i;
+      return rxDemo.test(em) || rxDemo.test(iden) || iden === "test" || iden === "demo";
+    };
+
     // 3. Nettoyer SAH_ECOLES_CACHE
     const cacheRaw = localStorage.getItem("SAH_ECOLES_CACHE");
     if (cacheRaw) {
       try {
         const cache = JSON.parse(cacheRaw);
         if (Array.isArray(cache)) {
-          const filtre = cache.filter(e => {
-            if (!e) return false;
-            const n = (e.nom || "").toUpperCase();
-            return !n.includes("RÉFÉRENCE") && !n.includes("REFERENCE") && !n.includes("DEMO") && !n.includes("TEST") && e.id !== "00000000-0000-0000-0000-000000000001";
-          });
+          const filtre = cache.filter(e => !estEcoleDemo(e));
           localStorage.setItem("SAH_ECOLES_CACHE", JSON.stringify(filtre));
           if (typeof window !== "undefined") window.SAH_ECOLES_CACHE = filtre;
         }
@@ -1469,11 +1754,7 @@ const supabaseClient = creerClientHybride();
           let modifie = false;
           if (Array.isArray(db.ecoles)) {
             const av = db.ecoles.length;
-            db.ecoles = db.ecoles.filter(e => {
-              if (!e) return false;
-              const n = (e.nom || "").toUpperCase();
-              return !n.includes("RÉFÉRENCE") && !n.includes("REFERENCE") && !n.includes("DEMO") && !n.includes("TEST") && e.id !== "00000000-0000-0000-0000-000000000001";
-            });
+            db.ecoles = db.ecoles.filter(e => !estEcoleDemo(e));
             if (db.ecoles.length !== av) modifie = true;
           }
           const ecoleIds = new Set((db.ecoles || []).map(e => String(e.id)));
@@ -1484,7 +1765,7 @@ const supabaseClient = creerClientHybride();
               const em = (p.email || "").toLowerCase();
               const iden = (p.identifiant || "").toLowerCase();
               if (em === "honoreagbodo@gmail.com" || iden === "honore") return true;
-              if (em.includes("demo") || iden.includes("demo") || em.includes("reference") || iden.includes("reference") || em.includes("test")) return false;
+              if (estCompteDemo(em, iden)) return false;
               if (!p.ecole_id || !ecoleIds.has(String(p.ecole_id))) return false;
               return true;
             });
@@ -1506,18 +1787,18 @@ const supabaseClient = creerClientHybride();
     }
 
     // 5. Nettoyer la session si elle appartenait à un faux compte démo
-    const sessRaw = localStorage.getItem("SAH_PROFIL_SESSION");
-    if (sessRaw) {
-      try {
-        const sess = JSON.parse(sessRaw);
-        const em = (sess.email || "").toLowerCase();
-        const iden = (sess.identifiant || "").toLowerCase();
-        if (em.includes("demo") || iden.includes("demo") || em.includes("reference") || iden.includes("reference") || em.includes("test")) {
-          localStorage.removeItem("SAH_PROFIL_SESSION");
-          localStorage.removeItem("SAH_LOCAL_SESSION");
-        }
-      } catch (_) {}
-    }
+    ["SAH_ACTIVE_USER_PROFILE", "SAH_PROFIL_SESSION", "SAH_PROFIL_SESSION_KEY"].forEach(cle => {
+      const sessRaw = localStorage.getItem(cle);
+      if (sessRaw) {
+        try {
+          const sess = JSON.parse(sessRaw);
+          if (estCompteDemo(sess.email, sess.identifiant)) {
+            localStorage.removeItem(cle);
+            localStorage.removeItem("SAH_LOCAL_SESSION");
+          }
+        } catch (_) {}
+      }
+    });
   } catch (_) {}
 })();
 
@@ -1530,6 +1811,9 @@ if (typeof window !== "undefined") {
   window.estUUIDValide = estUUIDValide;
   window.synchroniserDonneesLocalesVersSupabase = synchroniserDonneesLocalesVersSupabase;
   window.getStatutConnexionSupabase = getStatutConnexionSupabase;
+  window.decoderJwtPayload = decoderJwtPayload;
+  window.estJwtExpire = estJwtExpire;
+  window.purgerTokensSupabaseObsoletes = purgerTokensSupabaseObsoletes;
   window.escapeHtml = escapeHtml;
   window.escHtml = escapeHtml;
   window.escapeJsStr = escapeJsStr;

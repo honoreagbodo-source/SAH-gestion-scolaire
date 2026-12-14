@@ -21,28 +21,39 @@ const SOUS_RUBRIQUES_RENSEIGNEMENTS = [
 ];
 
 const SOUS_RUBRIQUES_RESULTATS = [
-  { onglet: "releve",  icone: "📋", titre: "Relevé de notes",      desc: "Tableau complet & totaux" },
-  { onglet: "merite",  icone: "🏆", titre: "Ordre de mérite",      desc: "Classement & mentions" },
-  { onglet: "rapport", icone: "📈", titre: "Rapport d'évaluation", desc: "Statistiques & taux" }
+  { onglet: "releve",          icone: "📋", titre: "Relevé de notes",      desc: "Tableau complet & totaux" },
+  { onglet: "merite",          icone: "🏆", titre: "Ordre de mérite",      desc: "Classement & mentions" },
+  { onglet: "rapport",         icone: "📈", titre: "Rapport d'évaluation", desc: "Statistiques & taux" },
+  { onglet: "rapport_general", icone: "📑", titre: "Rapport général",      desc: "Toutes les classes (PDF)", roles: ["super_admin", "directeur", "secretaire"] }
 ];
 
-function normaliserOngletResultats(rawVal) {
+function normaliserOngletResultats(rawVal, role) {
   const map = {
     releve: "releve",
     merite: "merite",
     ordre_merite: "merite",
     rapport: "rapport",
-    rapport_evaluation: "rapport"
+    rapport_evaluation: "rapport",
+    rapport_general: "rapport_general",
+    rapport_ecole: "rapport_general",
+    toutes_classes: "rapport_general"
   };
-  return map[rawVal] || "releve";
+  let cible = map[rawVal] || "releve";
+  if (cible === "rapport_general" && !["super_admin", "directeur", "secretaire"].includes(role)) {
+    cible = "rapport";
+  }
+  return cible;
 }
 
 const SOUS_RUBRIQUES_ADMIN = [
   { onglet: "etablissements", icone: "🏢", titre: "Établissements & Paiements", desc: "Réseau, paiements & licences", roles: ["super_admin"] },
-  { onglet: "classes",        icone: "📚", titre: "Classes",          desc: "Niveaux, création & titulaires" },
-  { onglet: "creer_compte",   icone: "⚡", titre: "Créer un compte",  desc: "Accès enseignant / secrétaire" },
-  { onglet: "comptes",        icone: "👥", titre: "Comptes & Rôles",  desc: "Validation, rôles & accès" },
-  { onglet: "abonnement",     icone: "💳", titre: "Abonnement",       desc: "Formule & quotas" }
+  { onglet: "classes",        icone: "📚", titre: "Classes",          desc: "Niveaux, création & titulaires", roles: ["super_admin", "directeur", "secretaire"] },
+  { onglet: "bouclage",       icone: "🔒", titre: "Boucler une composition", desc: "Verrouiller la saisie des notes", roles: ["super_admin", "directeur", "secretaire"] },
+  { onglet: "creer_compte",   icone: "⚡", titre: "Créer un compte",  desc: "Accès enseignant / secrétaire", roles: ["super_admin", "directeur"] },
+  { onglet: "comptes",        icone: "👥", titre: "Comptes & Rôles",  desc: "Validation, rôles & accès", roles: ["super_admin", "directeur"] },
+  { onglet: "abonnement",     icone: "💳", titre: "Abonnement",       desc: "Formule & quotas", roles: ["super_admin", "directeur"] },
+  { onglet: "recus",          icone: "🧾", titre: "Reçus d'abonnement", desc: "Télécharger et gérer les reçus", roles: ["super_admin"] },
+  { onglet: "activites",      icone: "👁️", titre: "Connexions & Activités", desc: "Journal en direct des utilisateurs", roles: ["super_admin"] }
 ];
 
 function normaliserOngletAdmin(rawVal, role) {
@@ -55,6 +66,9 @@ function normaliserOngletAdmin(rawVal, role) {
     classes: "classes",
     sectionClassesGlobales: "classes",
     sectionClasses: "classes",
+    bouclage: "bouclage",
+    bouclage_composition: "bouclage",
+    sectionBouclage: "bouclage",
     creer_compte: "creer_compte",
     sectionAccesEnseignants: "creer_compte",
     comptes: "comptes",
@@ -62,10 +76,20 @@ function normaliserOngletAdmin(rawVal, role) {
     sectionTousComptes: "comptes",
     sectionPersonnel: "comptes",
     abonnement: "abonnement",
-    sectionAbonnement: "abonnement"
+    sectionAbonnement: "abonnement",
+    recus: "recus",
+    recus_abonnement: "recus",
+    sectionRecus: "recus",
+    activites: "activites",
+    activites_utilisateurs: "activites",
+    connexions: "activites",
+    sectionActivites: "activites"
   };
   let cible = map[rawVal] || "classes";
-  if (cible === "etablissements" && role !== "super_admin") {
+  if (role === "secretaire") {
+    return (cible === "bouclage") ? "bouclage" : "classes";
+  }
+  if ((cible === "etablissements" || cible === "activites" || cible === "recus") && role !== "super_admin") {
     cible = "classes";
   }
   return cible;
@@ -80,8 +104,11 @@ const LIENS_NAV = [
   { cle: "bulletins",   href: "bulletins.html",  icone: "📜", label: "Bulletins", roles: ["super_admin","directeur","secretaire"] },
   { cle: "renseignementsEcole", href: "renseignements-ecole.html", icone: "🏛️", label: "Renseignement sur l'école", roles: ["super_admin","directeur","secretaire"] },
   { cle: "admin",       href: "admin.html",      icone: "⚙️", label: "Classes & Comptes", roles: ["super_admin","directeur"] },
+  { cle: "classes",     href: "admin.html?onglet=classes",      icone: "📚", label: "Gérer les classes", roles: ["secretaire"] },
+  { cle: "bouclage",    href: "admin.html?onglet=bouclage",     icone: "🔒", label: "Boucler une composition", roles: ["super_admin","directeur","secretaire"] },
   { cle: "paiementsAdmin", href: "admin.html?onglet=etablissements", icone: "💳", label: "Abonnements à valider", roles: ["super_admin"], badgeId: "badgeSidebarPaiementsAttente" },
-  { cle: "classes",     href: "admin.html",      icone: "📚", label: "Gérer les classes", roles: ["secretaire"] },
+  { cle: "recusAdmin", href: "admin.html?onglet=recus", icone: "🧾", label: "Reçus d'abonnement", roles: ["super_admin"] },
+  { cle: "activitesAdmin", href: "admin.html?onglet=activites", icone: "👁️", label: "Connexions & Activités", roles: ["super_admin"] }
 ];
 
 function montageLayout(profil, pageActive) {
@@ -147,6 +174,7 @@ function montageLayout(profil, pageActive) {
   const estSoloNonActifSidebar = estSoloSidebar && abo && (abo.plan === "gratuit" || abo.statut !== "actif");
   const estExpireSidebar = Boolean(abo && abo.statut === "expire");
   const estDirecteurAboSidebar = profil?.role === "directeur" && abo && (abo.statut === "expire" || abo.plan === "gratuit");
+  const roleLabelAffiche = estSoloSidebar ? "👨‍🏫 Enseignant Solo (Primaire)" : roleLabel;
   const liensAutorises = LIENS_NAV.filter(l => {
     if (!profil?.role) return false;
     if (l.roles.includes(profil.role)) return true;
@@ -176,11 +204,12 @@ function montageLayout(profil, pageActive) {
               const urlParams = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
               const hashVal = typeof window !== "undefined" && window.location.hash ? window.location.hash.replace("#", "") : "";
               const rawOnglet = urlParams?.get("onglet") || urlParams?.get("tab") || hashVal || "releve";
-              const ongletResActuel = pageActive === "resultats" ? normaliserOngletResultats(rawOnglet) : "";
+              const ongletResActuel = pageActive === "resultats" ? normaliserOngletResultats(rawOnglet, profil?.role) : "";
               const menuResFerme = typeof localStorage !== "undefined" ? localStorage.getItem("SAH_RES_MENU_FERME") === "true" : false;
               const menuResVisible = pageActive === "resultats" ? true : !menuResFerme;
 
-              const sousLiensResHtml = SOUS_RUBRIQUES_RESULTATS.map(sr => {
+              const sousRubriquesResVisibles = SOUS_RUBRIQUES_RESULTATS.filter(sr => !sr.roles || sr.roles.includes(profil?.role));
+              const sousLiensResHtml = sousRubriquesResVisibles.map(sr => {
                 const estSousActif = pageActive === "resultats" && ongletResActuel === sr.onglet;
                 const onclickSub = pageActive === "resultats"
                   ? `onclick="window.changerOngletResultatsNav('${sr.onglet}', event)"`
@@ -235,10 +264,10 @@ function montageLayout(profil, pageActive) {
               const menuRensVisible = pageActive === "renseignementsEcole" ? true : (estSoloSidebar ? true : !menuRensFerme);
               const sousRubriquesOrd = estSoloSidebar
                 ? [
-                    SOUS_RUBRIQUES_RENSEIGNEMENTS.find(s => s.onglet === "bareme"),
-                    SOUS_RUBRIQUES_RENSEIGNEMENTS.find(s => s.onglet === "info"),
-                    SOUS_RUBRIQUES_RENSEIGNEMENTS.find(s => s.onglet === "logo")
-                  ].filter(Boolean)
+                    { onglet: "bareme", icone: "⚖️", titre: "Matières & Barème", desc: "Points max & matières de ma classe" },
+                    { onglet: "info",   icone: "📋", titre: "En-tête de ma classe", desc: "Identification & contact PDF" },
+                    { onglet: "logo",   icone: "🖼️", titre: "Logo de ma classe",   desc: "Blason & filigrane PDF" }
+                  ]
                 : SOUS_RUBRIQUES_RENSEIGNEMENTS;
 
               const sousLiensRensHtml = sousRubriquesOrd.map(sr => {
@@ -262,7 +291,7 @@ function montageLayout(profil, pageActive) {
               }).join("");
 
               const estActifMain = pageActive === "renseignementsEcole";
-              const labelMainRens = estSoloSidebar ? "Matières, Coeffs & École" : l.label;
+              const labelMainRens = estSoloSidebar ? "Ma classe & Barème" : l.label;
               const onclickMain = pageActive === "renseignementsEcole"
                 ? `onclick="window.changerOngletRenseignementsNav('${ongletDefautRens}', event)"`
                 : "";
@@ -317,7 +346,7 @@ function montageLayout(profil, pageActive) {
                   `;
                 }).join("");
 
-              const estActifMain = pageActive === "admin";
+              const estActifMain = pageActive === "admin" && !["etablissements", "bouclage", "activites"].includes(ongletAdminActuel);
               const onclickMain = pageActive === "admin"
                 ? `onclick="window.changerOngletAdminNav('classes', event)"`
                 : "";
@@ -340,9 +369,31 @@ function montageLayout(profil, pageActive) {
               `;
             }
 
-            const estActifMain = l.cle === pageActive || (l.cle === 'paiementsAdmin' && pageActive === 'admin');
+            const urlParamsLien = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
+            const hashLien = typeof window !== "undefined" && window.location.hash ? window.location.hash.replace("#", "") : "";
+            const rawOngletLien = urlParamsLien?.get("onglet") || urlParamsLien?.get("tab") || hashLien || "classes";
+            const ongletAdminCourant = pageActive === "admin" ? normaliserOngletAdmin(rawOngletLien, profil?.role) : "";
+            let estActifMain = l.cle === pageActive;
+            let onclickDirect = "";
+            if (l.cle === "paiementsAdmin") {
+              estActifMain = pageActive === "admin" && ongletAdminCourant === "etablissements";
+              if (pageActive === "admin") onclickDirect = `onclick="window.changerOngletAdminNav('etablissements', event)"`;
+            } else if (l.cle === "bouclage") {
+              estActifMain = pageActive === "admin" && ongletAdminCourant === "bouclage";
+              if (pageActive === "admin") onclickDirect = `onclick="window.changerOngletAdminNav('bouclage', event)"`;
+            } else if (l.cle === "recusAdmin") {
+              estActifMain = pageActive === "admin" && ongletAdminCourant === "recus";
+              if (pageActive === "admin") onclickDirect = `onclick="window.changerOngletAdminNav('recus', event)"`;
+            } else if (l.cle === "activitesAdmin") {
+              estActifMain = pageActive === "admin" && ongletAdminCourant === "activites";
+              if (pageActive === "admin") onclickDirect = `onclick="window.changerOngletAdminNav('activites', event)"`;
+            } else if (l.cle === "classes") {
+              estActifMain = pageActive === "admin" && ongletAdminCourant === "classes";
+              if (pageActive === "admin") onclickDirect = `onclick="window.changerOngletAdminNav('classes', event)"`;
+            }
             const badgeExtra = l.badgeId ? `<span id="${l.badgeId}" style="display:none;font-size:10px;padding:2px 6px;border-radius:10px;margin-left:auto;font-weight:700;">0</span>` : '';
-            return `<a href="${l.href}" data-nav-cle="${l.cle}" data-module="${l.moduleReq || ''}" class="${estActifMain ? 'actif' : ''}" style="display:flex;align-items:center;">${l.icone} <span style="margin-left:8px;">${l.label}</span>${badgeVerrou}${badgeExtra}</a>`;
+            const labelLien = (estSoloSidebar && l.cle === "eleves") ? "Ma classe & Élèves" : l.label;
+            return `<a href="${l.href}" data-nav-cle="${l.cle}" data-module="${l.moduleReq || ''}" class="${estActifMain ? 'actif' : ''}" ${onclickDirect} style="display:flex;align-items:center;">${l.icone} <span style="margin-left:8px;">${labelLien}</span>${badgeVerrou}${badgeExtra}</a>`;
           }).join("")}
 
           ${profil?.role === "super_admin" ? `
@@ -382,7 +433,7 @@ function montageLayout(profil, pageActive) {
         <div class="bas">
           <div class="qui">
             <b>${_escLayout((profil?.titre || "") + " " + (profil?.nom_complet || ""))}</b>
-            ${_escLayout(roleLabel)}${profil?.classes ? " · " + _escLayout(profil.classes.nom) : ""}
+            ${_escLayout(roleLabelAffiche)}${profil?.classes ? " · " + _escLayout(profil.classes.nom) : ""}
             ${(isSuperAdmin && !ecoleId)
               ? `<div id="badgeAbonnementSidebar" style="margin-top:4px;font-size:11px;color:var(--orange);font-weight:700;">👑 Créateur · Accès Global</div>`
               : (abo ? `<div id="badgeAbonnementSidebar" style="margin-top:4px;font-size:11px;color:var(--orange);font-weight:700;">${typeof formaterBadgeAbonnementSidebar === "function" ? formaterBadgeAbonnementSidebar(abo) : `💎 ${_escLayout(abo.nom_plan)}`}</div>` : '')}
@@ -440,16 +491,47 @@ function montageLayout(profil, pageActive) {
     }
   }
 
+  const _afficherBanniereSessionExpiree = () => {
+    try {
+      if (document.getElementById("sahBannerSessionExpiree")) return;
+      const zone = document.getElementById("contenuPage") || document.querySelector(".zone-principale");
+      if (!zone) return;
+      const div = document.createElement("div");
+      div.id = "sahBannerSessionExpiree";
+      div.style.cssText = "margin:0 0 14px 0;background:#FEF2F2;border:1.5px solid #FCA5A5;color:#991B1B;border-radius:10px;padding:10px 14px;font-size:12.5px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;";
+      div.innerHTML = `<span>🔑 Votre session sécurisée a expiré sur cet appareil. Reconnectez-vous pour enregistrer et synchroniser vos modifications en direct.</span><button type="button" class="btn btn-sm btn-or" style="margin:0;white-space:nowrap;" onclick="if(typeof seDeconnecter==='function'){seDeconnecter();}else{window.location.href='connexion.html';}">🔄 Se reconnecter</button>`;
+      zone.prepend(div);
+    } catch (_) {}
+  };
+  if (typeof window !== "undefined") {
+    if (window.SAH_AUTH_EXPIREE) setTimeout(_afficherBanniereSessionExpiree, 200);
+    if (!window.__SAH_AUTH_EXPIRE_LISTENER) {
+      window.__SAH_AUTH_EXPIRE_LISTENER = true;
+      window.addEventListener("sah:auth-expired", () => _afficherBanniereSessionExpiree());
+    }
+  }
+
   // Asynchrone : toujours rafraîchir les données de l'école et le badge d'abonnement en arrière-plan
   if (ecoleId && typeof supabaseClient !== "undefined") {
-    supabaseClient.from("ecoles").select("*").eq("id", ecoleId).single().then(({ data: ecDb }) => {
+    supabaseClient.from("ecoles").select("*").eq("id", ecoleId).maybeSingle().then(({ data: ecDb }) => {
       if (ecDb && typeof getAbonnementEcole === "function") {
         const ecDbNorm = typeof normaliserEcole === "function" ? normaliserEcole(ecDb, ecoleId) : ecDb;
         const aboFrais = getAbonnementEcole(ecDbNorm);
         try {
           window.ECOLE_ACTIVE_CONFIG = ecDbNorm;
+          if (window.MON_PROFIL_ACTIF && (window.MON_PROFIL_ACTIF.ecole_id === ecoleId || !window.MON_PROFIL_ACTIF.ecole_id)) {
+            window.MON_PROFIL_ACTIF.ecoles = ecDbNorm;
+          }
           localStorage.setItem("SAH_ECOLE_" + ecoleId, JSON.stringify(ecDbNorm));
           localStorage.setItem("SAH_ABONNEMENT_" + ecoleId, JSON.stringify(aboFrais));
+          const pRaw = localStorage.getItem("SAH_ACTIVE_USER_PROFILE");
+          if (pRaw) {
+            const pObj = JSON.parse(pRaw);
+            if (pObj && pObj.ecole_id === ecoleId) {
+              pObj.ecoles = ecDbNorm;
+              localStorage.setItem("SAH_ACTIVE_USER_PROFILE", JSON.stringify(pObj));
+            }
+          }
           if (ecDbNorm.bareme_config) {
             const bStr = typeof ecDbNorm.bareme_config === "string" ? ecDbNorm.bareme_config : JSON.stringify(ecDbNorm.bareme_config);
             localStorage.setItem("SAH_BAREME_CONFIG", bStr);
@@ -457,7 +539,7 @@ function montageLayout(profil, pageActive) {
           }
         } catch (_) {}
         if (typeof rafraichirBadgeAbonnementSidebar === "function") {
-          rafraichirBadgeAbonnementSidebar(ecDb);
+          rafraichirBadgeAbonnementSidebar(ecDbNorm);
         } else {
           const elBadge = document.getElementById("badgeAbonnementSidebar");
           if (elBadge && aboFrais) {
@@ -542,6 +624,51 @@ function montageLayout(profil, pageActive) {
       }
     } catch (_) {}
   }, 350);
+
+  // Journaliser la rubrique consultée pour la vue Connexions & Activités du Créateur
+  try {
+    if (typeof enregistrerActiviteUtilisateur === "function" && profil?.role && profil.role !== "en_attente") {
+      const urlP = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
+      const ongletP = urlP?.get("onglet") || urlP?.get("tab") || "";
+      const labelsPages = {
+        accueil: "A ouvert le Tableau de bord",
+        notes: "Est allé saisir / consulter les notes",
+        inscriptionEleve: "Est allé inscrire un élève",
+        eleves: "A consulté les classes et la liste des élèves",
+        resultats: ongletP === "rapport_general"
+          ? "Est allé consulter le Rapport général PDF"
+          : (ongletP === "merite" ? "A consulté l'Ordre de mérite" : (ongletP === "rapport" ? "A consulté le Rapport d'évaluation" : "A consulté les Relevés & Résultats")),
+        bulletins: "Est allé générer / consulter les bulletins PDF",
+        renseignementsEcole: "A ouvert les renseignements et logo de l'école",
+        admin: ongletP === "bouclage"
+          ? "A ouvert Boucler une composition"
+          : (ongletP === "activites"
+            ? "A consulté Connexions & Activités"
+            : (ongletP === "etablissements"
+              ? "A ouvert Établissements & Abonnements à valider"
+              : (ongletP === "creer_compte"
+                ? "A ouvert Création de comptes personnel"
+                : (ongletP === "comptes"
+                  ? "A consulté la gestion des comptes et rôles"
+                  : (ongletP === "abonnement"
+                    ? "A consulté son abonnement"
+                    : "A ouvert Gestion des classes & administration")))))
+      };
+      const libAct = labelsPages[pageActive] || `A consulté ${pageActive || "la plateforme"}`;
+      setTimeout(() => {
+        enregistrerActiviteUtilisateur({
+          actionCode: "consultation_" + (pageActive || "page"),
+          actionLabel: libAct,
+          page: (typeof window !== "undefined" ? (window.location.pathname.split("/").pop() || "") : "") + (ongletP ? `?onglet=${ongletP}` : ""),
+          details: ecoleCible?.nom ? `École : ${ecoleCible.nom}` : "",
+          profil: profil,
+          ecole: ecoleCible,
+          throttleKey: `${profil.id || profil.email || "u"}:${pageActive}:${ongletP}`,
+          throttleMs: 45000
+        }).catch(() => {});
+      }, 450);
+    }
+  } catch (_) {}
 }
 
 function toggleMenuMobile() {
@@ -629,6 +756,16 @@ function changerOngletAdminNav(onglet, event) {
   } else {
     window.location.href = "admin.html?onglet=" + encodeURIComponent(onglet);
   }
+  const roleNav = window.MON_PROFIL_ACTIF?.role;
+  const ongletNorm = normaliserOngletAdmin(onglet, roleNav);
+  document.querySelectorAll("#sidebarNav a[data-nav-cle]").forEach(a => {
+    const cle = a.getAttribute("data-nav-cle");
+    if (cle === "admin") a.classList.toggle("actif", !["etablissements", "bouclage", "activites"].includes(ongletNorm));
+    else if (cle === "paiementsAdmin") a.classList.toggle("actif", ongletNorm === "etablissements");
+    else if (cle === "bouclage") a.classList.toggle("actif", ongletNorm === "bouclage");
+    else if (cle === "activitesAdmin") a.classList.toggle("actif", ongletNorm === "activites");
+    else if (cle === "classes") a.classList.toggle("actif", ongletNorm === "classes");
+  });
   const sm = document.getElementById("sidebarSousMenuAdmin");
   if (sm) sm.style.display = "flex";
   const btnToggle = document.querySelector(".btn-toggle-admin-sub");
@@ -730,7 +867,7 @@ async function onChangerEcoleActiveSuperAdmin(nouvEcoleId) {
     }
 
     // Mise à jour locale de la session active
-    ["SAH_ACTIVE_USER_PROFILE", "SAH_PROFIL_SESSION_KEY"].forEach(cle => {
+    ["SAH_ACTIVE_USER_PROFILE", "SAH_PROFIL_SESSION"].forEach(cle => {
       try {
         const s = localStorage.getItem(cle);
         if (s) {

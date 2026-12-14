@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-title" content="SAH École">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/icon.svg">
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="js/supabase.umd.min.js?v=20261217"></script>
 <link rel="stylesheet" href="css/style.css?v=2.2">
 <style>
   .grille-controles-saisie {
@@ -294,12 +294,13 @@
 </style>
 </head>
 <body>
-<script src="js/supabaseClient.js"></script>
-<script src="js/auth.js"></script>
-<script src="js/constantes.js"></script>
-<script src="js/db.js"></script>
-<script src="js/abonnements.js"></script>
-<script src="js/layout.js"></script>
+<script src="js/supabaseClient.js?v=20261217"></script>
+<script src="js/auth.js?v=20261217"></script>
+<script src="js/constantes.js?v=20261217"></script>
+<script src="js/db.js?v=20261217"></script>
+<script src="js/abonnements.js?v=20261217"></script>
+<script src="js/layout.js?v=20261217"></script>
+<script src="js/pwa.js?v=20261217"></script>
 <script>
 let MON_PROFIL = null;
 let ECOLE_ID = null;
@@ -315,7 +316,74 @@ let MODE_SAISIE_PRIMAIRE = "eleve"; // "eleve" | "matiere"
 let MATIERE_PRIMAIRE_ACTIVE = "";
 let MATIERES_ENSEIGNANT_COLLEGE = [];
 let SAISIE_MODIFIEE = false;
+let LOCKS_COMPOSITION_ECOLE = { map: {}, liste: [] };
 const ANNEE_SCOLAIRE_ACTUELLE = "2026-2027";
+
+async function actualiserLocksCompositionEcole(forcer = false) {
+  if (!ECOLE_ID || typeof chargerCompositionsBouclees !== "function") {
+    LOCKS_COMPOSITION_ECOLE = { map: {}, liste: [] };
+    return LOCKS_COMPOSITION_ECOLE;
+  }
+  try {
+    LOCKS_COMPOSITION_ECOLE = await chargerCompositionsBouclees(ECOLE_ID, { forcer });
+  } catch (_) {}
+  rafraichirOptionsPeriodeBouclage();
+  return LOCKS_COMPOSITION_ECOLE;
+}
+
+function getStatutBouclagePeriode(periodeVal = PERIODE, classeIdVal = (CLASSE?.id || "TOUTES")) {
+  if (!periodeVal || typeof estCompositionBouclee !== "function") return null;
+  return estCompositionBouclee(LOCKS_COMPOSITION_ECOLE, {
+    classeId: classeIdVal || "TOUTES",
+    periode: periodeVal,
+    anneeScolaire: ANNEE_SCOLAIRE_ACTUELLE
+  });
+}
+
+function estPeriodeActuelleBouclee() {
+  return Boolean(getStatutBouclagePeriode(PERIODE, CLASSE?.id || "TOUTES"));
+}
+
+function estSaisieBloqueeParBouclage() {
+  return MON_PROFIL?.role === "enseignant" && estPeriodeActuelleBouclee();
+}
+
+function rafraichirOptionsPeriodeBouclage() {
+  const sel = document.getElementById("selPeriode");
+  if (!sel) return;
+  const clId = CLASSE?.id || "TOUTES";
+  [...sel.options].forEach(opt => {
+    if (!opt.value) return;
+    const estBouclee = Boolean(getStatutBouclagePeriode(opt.value, clId));
+    opt.textContent = estBouclee ? `${opt.value} (🔒 Bouclée)` : opt.value;
+  });
+}
+
+function getBanniereBouclageHtml() {
+  const verrou = getStatutBouclagePeriode(PERIODE, CLASSE?.id || "TOUTES");
+  if (!verrou) return "";
+  const auteur = verrou.auteur_nom ? escapeHtml(verrou.auteur_nom) : "la direction";
+  const dateFr = verrou.updated_at ? new Date(verrou.updated_at).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" }) : "";
+  if (MON_PROFIL?.role === "enseignant") {
+    return `
+      <div style="margin:10px 0 14px;background:#FEF2F2;border:1.5px solid #EF4444;border-radius:10px;padding:12px 15px;color:#991B1B;display:flex;align-items:center;gap:12px;">
+        <span style="font-size:22px;">🔒</span>
+        <div>
+          <div style="font-weight:800;font-size:14px;">Composition bouclée — Saisie verrouillée</div>
+          <div style="font-size:12.5px;margin-top:2px;">
+            Cette composition a été bouclée par <b>${auteur}</b>${dateFr ? " le " + escapeHtml(dateFr) : ""}. Les notes sont en lecture seule pour les enseignants.
+          </div>
+        </div>
+      </div>`;
+  }
+  return `
+    <div style="margin:10px 0 14px;background:#FFFBEB;border:1.5px solid #F59E0B;border-radius:10px;padding:10px 14px;color:#92400E;display:flex;align-items:center;gap:10px;font-size:12.5px;">
+      <span style="font-size:18px;">🔒</span>
+      <div>
+        <b>Composition bouclée pour les enseignants</b> (par ${auteur}${dateFr ? " le " + escapeHtml(dateFr) : ""}). En tant que direction, vous pouvez toujours consulter ou corriger, ou déboucler depuis <b>Boucler une composition</b>.
+      </div>
+    </div>`;
+}
 
 function getBanniereExplorationNotesHtml() {
   if (MON_PROFIL?.role === "super_admin" || typeof verifierDroitActivite !== "function" || !ECOLE_ACTUELLE) return "";
@@ -460,6 +528,7 @@ async function init() {
     "Saisie des notes — " + CLASSE.nom + suffixeEntete,
     "Choisissez une période d'évaluation pour commencer la saisie"
   );
+  await actualiserLocksCompositionEcole(true);
   afficherSelecteurPeriodeEnseignant();
 }
 
@@ -579,6 +648,7 @@ async function onChangeEcoleDirection(estInitialisation = false) {
   }
   const elBan = document.getElementById("banniereExplorationNotes");
   if (elBan) elBan.innerHTML = getBanniereExplorationNotesHtml();
+  await actualiserLocksCompositionEcole(true);
 
   const brutes = await listerClasses(ECOLE_ID);
   CLASSES_ECOLE = trierClassesOrdreScolaire(brutes);
@@ -614,6 +684,7 @@ async function onChangeClasseDirection() {
   const classeId = selClasse ? selClasse.value : "";
   CLASSE = CLASSES_ECOLE.find(c => c.id === classeId) || null;
   SAISIE_MODIFIEE = false;
+  rafraichirOptionsPeriodeBouclage();
 
   const blocMatiere = document.getElementById("blocMatiereCollege");
   if (blocMatiere) {
@@ -744,6 +815,7 @@ async function chargerSaisieDirection() {
 
   definirEnTete("Saisie des notes — " + CLASSE.nom, PERIODE);
 
+  await actualiserLocksCompositionEcole(true);
   NOTES_CLASSE_MAP = await listerNotesClassePeriode(CLASSE.id, PERIODE);
   actualiserBarreContexteSaisie();
 
@@ -779,6 +851,7 @@ function afficherSelecteurPeriodeEnseignant() {
     <div id="barreProgressionClasse"></div>
     <div id="zoneSaisie"></div>
   `;
+  rafraichirOptionsPeriodeBouclage();
   if (pMem) {
     document.getElementById("selPeriode").value = pMem;
     onChangePeriodeEnseignant();
@@ -826,6 +899,7 @@ async function onChangePeriodeEnseignant() {
     PERIODE
   );
 
+  await actualiserLocksCompositionEcole(true);
   NOTES_CLASSE_MAP = await listerNotesClassePeriode(CLASSE.id, PERIODE);
   actualiserBarreContexteSaisie();
 
@@ -864,14 +938,16 @@ function actualiserBarreContexteSaisie() {
         <span>Classe : <b>${escapeHtml(CLASSE.nom)}</b></span>
         <span>·</span>
         <span>Période : <b>${escapeHtml(PERIODE)}</b></span>
+        ${estPeriodeActuelleBouclee() ? `<span class="badge badge-rose" style="font-size:10.5px;">🔒 Bouclée</span>` : ""}
         ${estCollege(CLASSE.niveau_base) && MATIERE_COLLEGE ? `<span>·</span><span>Matière : <b>${escapeHtml(MATIERE_COLLEGE)}</b></span>` : ""}
       </div>
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-        ${peutGererMatieres ? `<a href="renseignements-ecole.html?onglet=bareme" class="btn btn-sm btn-fantome" style="text-decoration:none;">⚖️ Matières &amp; Coeffs</a>` : ""}
+        ${peutGererMatieres ? `<a href="renseignements-ecole.html?onglet=bareme" class="btn btn-sm btn-fantome" style="text-decoration:none;">${estSolo ? "⚖️ Matières &amp; barème de ma classe" : "⚖️ Matières &amp; Coeffs"}</a>` : ""}
         ${peutChangerMatiereCollege ? `<button type="button" class="btn btn-sm btn-fantome" onclick="changerMatiereCollege()">Changer de matière</button>` : ""}
         <button type="button" class="btn btn-sm btn-fantome" onclick="${actionModifier}">${libelleBouton}</button>
       </div>
     </div>
+    ${getBanniereBouclageHtml()}
   `;
 }
 
@@ -933,6 +1009,7 @@ async function afficherSaisiePrimaireParEleve() {
 
   const totalMaxPossible = matieres.reduce((s, m) => s + getMaxNoteDefaut(CLASSE.niveau_base, m, ECOLE_ACTUELLE), 0);
 
+  const estVerrouille = estSaisieBloqueeParBouclage();
   cont.innerHTML = `
     <div class="carte" id="carteSaisiePrimaire">
       <div class="eleve-epingle">
@@ -978,17 +1055,17 @@ async function afficherSaisiePrimaireParEleve() {
 
       <div class="panneau-validation-saisie">
         <div class="validation-info-bloc">
-          <div class="validation-info-titre">💾 Validation des notes de ${escapeHtml(eleve.nom)}</div>
-          <div class="validation-info-sub">Astuce : appuyez sur <b>Entrée</b> pour passer rapidement à la matière suivante.</div>
+          <div class="validation-info-titre">${estVerrouille ? "🔒 Composition bouclée (Lecture seule)" : `💾 Validation des notes de ${escapeHtml(eleve.nom)}`}</div>
+          <div class="validation-info-sub">${estVerrouille ? "La direction a verrouillé la saisie des notes pour cette composition." : "Astuce : appuyez sur <b>Entrée</b> pour passer rapidement à la matière suivante."}</div>
         </div>
         <div class="panneau-validation-boutons">
-          <button type="button" class="btn btn-fantome" id="btnEnregistrerSeulPrimaire" onclick="onEnregistrerPrimaire(false)">
-            💾 Enregistrer
+          <button type="button" class="btn btn-fantome" id="btnEnregistrerSeulPrimaire" ${estVerrouille ? "disabled" : ""} onclick="onEnregistrerPrimaire(false)">
+            ${estVerrouille ? "🔒 Verrouillé" : "💾 Enregistrer"}
           </button>
-          <button type="button" class="btn-enregistrer-suivant" id="btnEnregistrerPrimaire" onclick="onEnregistrerPrimaire(true)">
-            <span>💾</span>
-            <span>${INDEX_ELEVE < ELEVES.length - 1 ? "Enregistrer &amp; élève suivant" : "Enregistrer les notes"}</span>
-            ${INDEX_ELEVE < ELEVES.length - 1 ? "<span>➔</span>" : "<span>✓</span>"}
+          <button type="button" class="btn-enregistrer-suivant" id="btnEnregistrerPrimaire" ${estVerrouille ? "disabled style=\"opacity:0.55;cursor:not-allowed;\"" : ""} onclick="onEnregistrerPrimaire(true)">
+            <span>${estVerrouille ? "🔒" : "💾"}</span>
+            <span>${estVerrouille ? "Composition bouclée" : (INDEX_ELEVE < ELEVES.length - 1 ? "Enregistrer &amp; élève suivant" : "Enregistrer les notes")}</span>
+            ${estVerrouille ? "" : (INDEX_ELEVE < ELEVES.length - 1 ? "<span>➔</span>" : "<span>✓</span>")}
           </button>
         </div>
       </div>
@@ -1016,6 +1093,7 @@ async function afficherSaisiePrimaireParEleve() {
           data-idx="${idx}"
           value="${escapeHtml(val)}"
           placeholder="0 – ${max}"
+          ${estVerrouille ? "disabled readonly style=\"background:#F1F5F9;cursor:not-allowed;\"" : ""}
           oninput="marquerModifie(); validerSaisie(this); actualiserEtatNote(this); actualiserTotalEleve(${totalMaxPossible})"
           onblur="finaliserSaisieNote(this, () => actualiserTotalEleve(${totalMaxPossible}))"
           onkeydown="gererNavigationClavierPrimaire(event, ${idx}, ${matieres.length}, 'eleve')">
@@ -1034,6 +1112,7 @@ async function afficherSaisiePrimaireParMatiere() {
     MATIERE_PRIMAIRE_ACTIVE = matieres[0] || "";
   }
   const max = getMaxNoteDefaut(CLASSE.niveau_base, MATIERE_PRIMAIRE_ACTIVE, ECOLE_ACTUELLE);
+  const estVerrouille = estSaisieBloqueeParBouclage();
 
   cont.innerHTML = `
     <div class="carte">
@@ -1085,6 +1164,7 @@ async function afficherSaisiePrimaireParMatiere() {
                     data-idx="${idx}"
                     value="${escapeHtml(val)}"
                     placeholder="0 – ${max}"
+                    ${estVerrouille ? "disabled readonly style=\"background:#F1F5F9;cursor:not-allowed;\"" : ""}
                     oninput="validerSaisie(this); actualiserEtatNote(this)"
                     onblur="finaliserSaisieNote(this)"
                     onkeydown="gererNavigationClavierPrimaire(event, ${idx}, ${ELEVES.length}, 'matiere')">
@@ -1098,16 +1178,16 @@ async function afficherSaisiePrimaireParMatiere() {
       <div class="panneau-validation-saisie">
         <div class="validation-info-bloc">
           <div class="validation-info-titre">
-            <span>💾 Enregistrement — ${escapeHtml(MATIERE_PRIMAIRE_ACTIVE)}</span>
+            <span>${estVerrouille ? "🔒 Composition bouclée (Lecture seule)" : `💾 Enregistrement — ${escapeHtml(MATIERE_PRIMAIRE_ACTIVE)}`}</span>
             <span class="badge badge-bleu">${ELEVES.length} élèves</span>
           </div>
-          <div class="validation-info-sub">Astuce : appuyez sur <b>Entrée</b> ou <b>Flèche bas</b> pour passer à l'élève suivant.</div>
+          <div class="validation-info-sub">${estVerrouille ? "La direction a verrouillé la saisie des notes pour cette composition." : "Astuce : appuyez sur <b>Entrée</b> ou <b>Flèche bas</b> pour passer à l'élève suivant."}</div>
         </div>
         <div class="panneau-validation-boutons">
-          <button type="button" class="btn-enregistrer-suivant" id="btnEnregistrerPrimaireMatiere" onclick="onEnregistrerPrimaireMatiere()">
-            <span>💾</span>
-            <span>Enregistrer toute la classe</span>
-            <span>✓</span>
+          <button type="button" class="btn-enregistrer-suivant" id="btnEnregistrerPrimaireMatiere" ${estVerrouille ? "disabled style=\"opacity:0.55;cursor:not-allowed;\"" : ""} onclick="onEnregistrerPrimaireMatiere()">
+            <span>${estVerrouille ? "🔒" : "💾"}</span>
+            <span>${estVerrouille ? "Composition bouclée" : "Enregistrer toute la classe"}</span>
+            ${estVerrouille ? "" : "<span>✓</span>"}
           </button>
         </div>
       </div>
@@ -1306,6 +1386,13 @@ function verifierNotesValidesAvantEnregistrement(inputs) {
 
 async function onEnregistrerPrimaire(allerSuivant = true) {
   if (!verifierAbonnementAvantEnregistrementNotes()) return;
+  await actualiserLocksCompositionEcole(true);
+  if (estSaisieBloqueeParBouclage()) {
+    afficherAlerteValidation("🔒 Cette composition a été bouclée par la direction. Aucune modification n'est autorisée.");
+    actualiserBarreContexteSaisie();
+    await afficherSaisiePrimaireParEleve();
+    return;
+  }
   const eleve = ELEVES[INDEX_ELEVE];
   if (!eleve) return;
   const nomEleveActuel = eleve.nom;
@@ -1338,6 +1425,17 @@ async function onEnregistrerPrimaire(allerSuivant = true) {
     });
 
     await enregistrerNotesLotDb(records);
+    if (typeof enregistrerActiviteUtilisateur === "function") {
+      enregistrerActiviteUtilisateur({
+        actionCode: "saisie_notes",
+        actionLabel: "A enregistré des notes",
+        page: "notes.html",
+        details: `${CLASSE.nom} · ${PERIODE} · Élève : ${nomEleveActuel}`,
+        profil: MON_PROFIL,
+        ecole: ECOLE_ACTUELLE,
+        ecoleIdOverride: ECOLE_ID
+      }).catch(() => {});
+    }
 
     // Mettre à jour le cache mémoire immédiatement
     if (!NOTES_CLASSE_MAP[eleve.id]) NOTES_CLASSE_MAP[eleve.id] = {};
@@ -1402,6 +1500,13 @@ async function onEnregistrerPrimaire(allerSuivant = true) {
 
 async function onEnregistrerPrimaireMatiere() {
   if (!verifierAbonnementAvantEnregistrementNotes()) return;
+  await actualiserLocksCompositionEcole(true);
+  if (estSaisieBloqueeParBouclage()) {
+    afficherAlerteValidation("🔒 Cette composition a été bouclée par la direction. Aucune modification n'est autorisée.");
+    actualiserBarreContexteSaisie();
+    await afficherSaisiePrimaireParMatiere();
+    return;
+  }
   const btn = document.getElementById("btnEnregistrerPrimaireMatiere");
   const msg = document.getElementById("msgSaisie");
   const inputs = [...document.querySelectorAll("#tbodyPrimaireMatiere .note-input")];
@@ -1431,6 +1536,17 @@ async function onEnregistrerPrimaireMatiere() {
     });
 
     await enregistrerNotesLotDb(records);
+    if (typeof enregistrerActiviteUtilisateur === "function") {
+      enregistrerActiviteUtilisateur({
+        actionCode: "saisie_notes",
+        actionLabel: "A enregistré des notes",
+        page: "notes.html",
+        details: `${CLASSE.nom} · ${PERIODE} · ${MATIERE_PRIMAIRE_ACTIVE} (${inputs.length} élèves)`,
+        profil: MON_PROFIL,
+        ecole: ECOLE_ACTUELLE,
+        ecoleIdOverride: ECOLE_ID
+      }).catch(() => {});
+    }
 
     inputs.forEach(inp => {
       const eleveId = inp.dataset.eleve;
@@ -1550,6 +1666,7 @@ async function afficherSaisieCollegeParEleve() {
     { key: "COMPOSITION", label: "Composition", sub: "Note sur 20" }
   ];
 
+  const estVerrouille = estSaisieBloqueeParBouclage();
   cont.innerHTML = `
     <div class="carte" id="carteSaisieCollegeEleve">
       <div class="eleve-epingle">
@@ -1602,6 +1719,7 @@ async function afficherSaisieCollegeParEleve() {
                   data-idx="${idx}"
                   value="${escapeHtml(val)}"
                   placeholder="0 – 20"
+                  ${estVerrouille ? "disabled readonly style=\"background:#F1F5F9;cursor:not-allowed;\"" : ""}
                   oninput="marquerModifie(); validerSaisie(this); actualiserEtatNote(this); actualiserResumeCollegeEleve()"
                   onblur="finaliserSaisieNote(this, actualiserResumeCollegeEleve)"
                   onkeydown="gererNavigationClavierCollegeEleve(event, ${idx}, ${typesEval.length})">
@@ -1613,17 +1731,17 @@ async function afficherSaisieCollegeParEleve() {
 
       <div class="panneau-validation-saisie">
         <div class="validation-info-bloc">
-          <div class="validation-info-titre">💾 Validation — ${escapeHtml(eleve.nom)} (${escapeHtml(MATIERE_COLLEGE)})</div>
-          <div class="validation-info-sub">Astuce : appuyez sur <b>Entrée</b> pour passer à la note suivante puis à l'élève suivant.</div>
+          <div class="validation-info-titre">${estVerrouille ? "🔒 Composition bouclée (Lecture seule)" : `💾 Validation — ${escapeHtml(eleve.nom)} (${escapeHtml(MATIERE_COLLEGE)})`}</div>
+          <div class="validation-info-sub">${estVerrouille ? "La direction a verrouillé la saisie des notes pour cette composition." : "Astuce : appuyez sur <b>Entrée</b> pour passer à la note suivante puis à l'élève suivant."}</div>
         </div>
         <div class="panneau-validation-boutons">
-          <button type="button" class="btn btn-fantome" id="btnEnregistrerSeulCollegeEleve" onclick="onEnregistrerCollegeEleve(false)">
-            💾 Enregistrer
+          <button type="button" class="btn btn-fantome" id="btnEnregistrerSeulCollegeEleve" ${estVerrouille ? "disabled" : ""} onclick="onEnregistrerCollegeEleve(false)">
+            ${estVerrouille ? "🔒 Verrouillé" : "💾 Enregistrer"}
           </button>
-          <button type="button" class="btn-enregistrer-suivant" id="btnEnregistrerCollegeEleve" onclick="onEnregistrerCollegeEleve(true)">
-            <span>💾</span>
-            <span>${INDEX_ELEVE < ELEVES.length - 1 ? "Enregistrer &amp; élève suivant" : "Enregistrer les notes"}</span>
-            ${INDEX_ELEVE < ELEVES.length - 1 ? "<span>➔</span>" : "<span>✓</span>"}
+          <button type="button" class="btn-enregistrer-suivant" id="btnEnregistrerCollegeEleve" ${estVerrouille ? "disabled style=\"opacity:0.55;cursor:not-allowed;\"" : ""} onclick="onEnregistrerCollegeEleve(true)">
+            <span>${estVerrouille ? "🔒" : "💾"}</span>
+            <span>${estVerrouille ? "Composition bouclée" : (INDEX_ELEVE < ELEVES.length - 1 ? "Enregistrer &amp; élève suivant" : "Enregistrer les notes")}</span>
+            ${estVerrouille ? "" : (INDEX_ELEVE < ELEVES.length - 1 ? "<span>➔</span>" : "<span>✓</span>")}
           </button>
         </div>
       </div>
@@ -1690,6 +1808,13 @@ function gererNavigationClavierCollegeEleve(event, idx, total) {
 
 async function onEnregistrerCollegeEleve(allerSuivant = true) {
   if (!verifierAbonnementAvantEnregistrementNotes()) return;
+  await actualiserLocksCompositionEcole(true);
+  if (estSaisieBloqueeParBouclage()) {
+    afficherAlerteValidation("🔒 Cette composition a été bouclée par la direction. Aucune modification n'est autorisée.");
+    actualiserBarreContexteSaisie();
+    await afficherSaisieCollegeParEleve();
+    return;
+  }
   const eleve = ELEVES[INDEX_ELEVE];
   if (!eleve || !MATIERE_COLLEGE) return;
   const nomEleveActuel = eleve.nom;
@@ -1722,6 +1847,17 @@ async function onEnregistrerCollegeEleve(allerSuivant = true) {
     });
 
     await enregistrerNotesLotDb(records);
+    if (typeof enregistrerActiviteUtilisateur === "function") {
+      enregistrerActiviteUtilisateur({
+        actionCode: "saisie_notes",
+        actionLabel: "A enregistré des notes",
+        page: "notes.html",
+        details: `${CLASSE.nom} · ${PERIODE} · ${MATIERE_COLLEGE} · Élève : ${nomEleveActuel}`,
+        profil: MON_PROFIL,
+        ecole: ECOLE_ACTUELLE,
+        ecoleIdOverride: ECOLE_ID
+      }).catch(() => {});
+    }
 
     if (!NOTES_CLASSE_MAP[eleve.id]) NOTES_CLASSE_MAP[eleve.id] = {};
     if (!NOTES_CLASSE_MAP[eleve.id][MATIERE_COLLEGE]) NOTES_CLASSE_MAP[eleve.id][MATIERE_COLLEGE] = {};

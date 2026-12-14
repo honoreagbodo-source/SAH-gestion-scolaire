@@ -141,11 +141,11 @@ const FORMULES_PREDEFINIES = [
     classesMax: 1,
     elevesMax: 999999,
     prixBase: 2500,
-    cycleAutorise: "tous",
+    cycleAutorise: "primaire",
     bulletinsInclus: false,
     modules: ["notes_bulletins"],
-    badge: "👤 1 enseignant · 1 classe · 9 mois",
-    description: "Pour un seul enseignant et une seule classe (valable 9 mois) : élèves, saisie des notes, classements et relevés (sans bulletins PDF)."
+    badge: "👤 1 enseignant Primaire · 1 classe · 9 mois",
+    description: "Réservé au Primaire uniquement (Maternelle à CM2, 1 seul enseignant et 1 seule classe, valable 9 mois) : élèves, saisie des notes, classements et relevés (sans bulletins PDF)."
   },
   {
     id: "primaire_sans_bulletin",
@@ -162,14 +162,14 @@ const FORMULES_PREDEFINIES = [
   {
     id: "primaire_avec_bulletin",
     nom: "École Primaire (Avec bulletins)",
-    classesMax: 12,
+    classesMax: 15,
     elevesMax: 999999,
     prixBase: 10000,
     cycleAutorise: "primaire",
     bulletinsInclus: true,
     modules: ["notes_bulletins"],
-    badge: "⭐ Primaire 12 classes max · 9 mois · Bulletins",
-    description: "École primaire seule (limite 12 classes, valable 9 mois) avec saisie des notes, classements, relevés et bulletins PDF inclus."
+    badge: "⭐ Primaire 15 classes max · 9 mois · Bulletins",
+    description: "École primaire seule (limite 15 classes, valable 9 mois) avec saisie des notes, classements, relevés et bulletins PDF inclus."
   },
   {
     id: "college_seul",
@@ -213,6 +213,11 @@ function resoudreFormuleParId(planRaw) {
     "college_seul": "college_seul",
     "pro": "vip",
     "sur_mesure": "vip",
+    "institutionnel": "vip",
+    "etablissement": "vip",
+    "complet": "vip",
+    "premium": "vip",
+    "enterprise": "vip",
     "vip": "vip",
     "gratuit": "gratuit"
   };
@@ -225,12 +230,12 @@ const PASS_TELECHARGEMENT_RAPIDE = [
   {
     id: "basique",
     planCible: "basique",
-    nom: "Basique (1 enseignant)",
+    nom: "Basique (1 enseignant Primaire)",
     quota: 999999,
     montant: 2500,
     inclutBulletins: false,
-    badge: "👤 1 classe · 9 mois · Sans bulletin",
-    description: "1 seul enseignant et 1 seule classe pendant 9 mois : élèves, saisie des notes et relevés."
+    badge: "👤 1 classe Primaire · 9 mois · Sans bulletin",
+    description: "1 seul enseignant du Primaire et 1 seule classe pendant 9 mois : élèves, saisie des notes et relevés."
   },
   {
     id: "primaire_sans_bulletin",
@@ -249,8 +254,8 @@ const PASS_TELECHARGEMENT_RAPIDE = [
     quota: 999999,
     montant: 10000,
     inclutBulletins: true,
-    badge: "⭐ Jusqu'à 12 classes · 9 mois",
-    description: "École primaire seule (limite 12 classes, 9 mois) avec tous les bulletins PDF inclus."
+    badge: "⭐ Jusqu'à 15 classes · 9 mois",
+    description: "École primaire seule (limite 15 classes, 9 mois) avec tous les bulletins PDF inclus."
   },
   {
     id: "college_seul",
@@ -442,7 +447,7 @@ function calculerTarifAbonnement(nbClasses, modulesChoisis = ["notes_bulletins"]
   }
   const n = parseInt(nbClasses, 10) || 1;
   if (n <= 1) return 2500;
-  if (n <= 12) return 10000;
+  if (n <= 15) return 10000;
   return 22000;
 }
 
@@ -472,9 +477,16 @@ function getAbonnementEcole(ecole) {
     ecole.id = ecoleId;
   }
 
-  // 0. Si l'école a un ID, toujours enrichir avec les configurations d'abonnement en cache
-  if (ecole && ecole.id) {
-    // a. Cache SAH_ECOLES_CACHE
+  // 0. Enrichir UNIQUEMENT si l'objet école reçu est partiel/stub (ne jamais écraser un objet complet venu de Supabase par du vieux cache)
+  const estObjetServeurComplet = Boolean(
+    ecole && ecole.id && (
+      Object.prototype.hasOwnProperty.call(ecole, "statut_abonnement") ||
+      Object.prototype.hasOwnProperty.call(ecole, "plan_actuel") ||
+      Object.prototype.hasOwnProperty.call(ecole, "created_at")
+    )
+  );
+
+  if (ecole && ecole.id && !estObjetServeurComplet) {
     if (typeof localStorage !== "undefined") {
       try {
         const cfgLocal = localStorage.getItem("SAH_ABONNEMENT_" + ecole.id) || localStorage.getItem("SAH_CONFIG_" + ecole.id);
@@ -499,7 +511,6 @@ function getAbonnementEcole(ecole) {
         }
       } catch (_) {}
 
-      // c. Store local
       if (typeof getLocalStore === "function") {
         try {
           const store = getLocalStore();
@@ -513,9 +524,9 @@ function getAbonnementEcole(ecole) {
       }
     }
 
-    // d. Caches mémoire window
     if (!ecole.devise && typeof window !== "undefined") {
       const sourcesGlobales = [
+        window.ECOLE_ACTIVE_CONFIG,
         window.SAH_ECOLES_CACHE,
         window.ECOLES_ADMIN,
         window.ECOLES_RESEAU_DASHBOARD,
@@ -530,6 +541,9 @@ function getAbonnementEcole(ecole) {
             ecole = { ...f, ...ecole };
             break;
           }
+        } else if (src && typeof src === "object" && src.id === ecole.id && (src.devise || src.plan_actuel)) {
+          ecole = { ...src, ...ecole };
+          break;
         }
       }
     }
@@ -537,20 +551,6 @@ function getAbonnementEcole(ecole) {
 
   if (!ecole.id && typeof window !== "undefined" && window.ECOLE_ACTIVE_CONFIG) {
     ecole = { ...window.ECOLE_ACTIVE_CONFIG, ...ecole };
-  }
-
-  if (ecole && ecole.id && typeof window !== "undefined") {
-    let ecoleRef = null;
-    if (window.ECOLE_ACTIVE_CONFIG && window.ECOLE_ACTIVE_CONFIG.id === ecole.id) {
-      ecoleRef = window.ECOLE_ACTIVE_CONFIG;
-    } else if (Array.isArray(window.ECOLES_RESEAU_DASHBOARD)) {
-      ecoleRef = window.ECOLES_RESEAU_DASHBOARD.find(e => e.id === ecole.id);
-    } else if (Array.isArray(window.ECOLES_ADMIN)) {
-      ecoleRef = window.ECOLES_ADMIN.find(e => e.id === ecole.id);
-    }
-    if (ecoleRef) {
-      ecole = { ...ecole, ...ecoleRef };
-    }
   }
 
   // Si aucune école spécifique ou mode réseau complet : abonnement complet garanti
@@ -645,7 +645,7 @@ function getAbonnementEcole(ecole) {
     }
   }
 
-  // 2. Recherche en cache local si pertinent (la base distante fraîche reste prioritaire si plus récente)
+  // 2. Recherche en cache local uniquement en secours (la base distante fraîche reste toujours autoritaire)
   const RANG_PLANS = {
     "gratuit": 0,
     "solo": 1,
@@ -658,8 +658,19 @@ function getAbonnementEcole(ecole) {
     "college_seul": 3,
     "pro": 4,
     "sur_mesure": 4,
+    "institutionnel": 4,
+    "etablissement": 4,
+    "complet": 4,
+    "premium": 4,
+    "enterprise": 4,
     "vip": 4
   };
+  const aDonneesServeurExplicites = Boolean(
+    index !== -1 ||
+    ecole.plan_actuel ||
+    ecole.statut_abonnement ||
+    ecole.date_fin_abonnement
+  );
   if (ecole.id && typeof localStorage !== "undefined") {
     try {
       const cfgLocal = localStorage.getItem("SAH_ABONNEMENT_" + ecole.id) || localStorage.getItem("SAH_CONFIG_" + ecole.id);
@@ -668,17 +679,14 @@ function getAbonnementEcole(ecole) {
         if (parsed && typeof parsed === "object") {
           const tsDb = config.updated_at ? Date.parse(config.updated_at) : 0;
           const tsLocal = parsed.updated_at ? Date.parse(parsed.updated_at) : 0;
-          if (index !== -1 && tsDb >= tsLocal) {
-            config = { ...parsed, ...config };
+          if (!aDonneesServeurExplicites) {
+            config = { ...config, ...parsed };
+          } else if (tsDb > 0 && tsLocal > tsDb) {
+            config = { ...config, ...parsed };
           } else {
-            const rangLocal = RANG_PLANS[parsed.plan] || 0;
-            const rangConfig = RANG_PLANS[config.plan] || 0;
-            if (rangLocal >= rangConfig || !config.plan) {
-              config = { ...config, ...parsed };
-            } else {
-              const { plan: _p, nom_plan: _np, ...autres } = parsed;
-              config = { ...autres, ...config };
-            }
+            // Conserver uniquement les champs non liés au plan/statut si absents du serveur
+            const { plan: _p, nom_plan: _np, statut: _st, date_fin: _df, date_debut: _dd, ...autres } = parsed;
+            config = { ...autres, ...config };
           }
         }
       }
@@ -743,7 +751,11 @@ function getAbonnementEcole(ecole) {
     : (formuleActive.bulletinsInclus === false
       ? false
       : (typeof config.bulletins_inclus === "boolean" ? config.bulletins_inclus : formuleActive.bulletinsInclus));
-  const cycleAutorise = config.cycle_autorise || formuleActive.cycleAutorise || "tous";
+  const paiementEnAttente = config.paiement_en_attente || null;
+  const paiementRefuse = config.paiement_refuse || null;
+  const typeCompte = config.type_compte || (plan === "basique" || planCandidate === "basique" || paiementEnAttente?.plan_demande === "basique" ? "solo" : (["primaire_sans_bulletin", "primaire_avec_bulletin", "college_seul", "vip"].includes(plan) || ["primaire_sans_bulletin", "primaire_avec_bulletin", "college_seul", "vip"].includes(planCandidate) ? "ecole" : null));
+  const estSolo = Boolean(config.est_solo === true || typeCompte === "solo" || plan === "basique" || planCandidate === "basique" || paiementEnAttente?.plan_demande === "basique");
+  const cycleAutorise = (plan === "basique" || estSolo) ? "primaire" : (config.cycle_autorise || formuleActive.cycleAutorise || "tous");
 
   // Quota de téléchargement de bulletins
   const quotaMax = (estIllimite && bulletinsInclus) ? 999999 : QUOTA_ESSAI_DOCS;
@@ -759,15 +771,13 @@ function getAbonnementEcole(ecole) {
         : (estRefuse
           ? "Paiement non confirmé"
           : (plan === "gratuit" ? "Inscription Gratuite" : (config.nom_plan || formuleActive.nom)))));
-  const nbClassesMax = estBloqueNonActif
-    ? 999
-    : (plan === "gratuit" ? 999 : (Number(config.nb_classes_max) || Number(ecole.classes_autorisees) || formuleActive.classesMax));
+  const nbClassesMax = estSolo
+    ? 1
+    : (estBloqueNonActif
+      ? 999
+      : (plan === "gratuit" ? 999 : (Number(config.nb_classes_max) || Number(ecole.classes_autorisees) || formuleActive.classesMax)));
   const modules = ["notes_bulletins"];
   const prix = (estBloqueNonActif || plan === "gratuit") ? 0 : (Number(config.prix) || formuleActive.prixBase);
-  const paiementEnAttente = config.paiement_en_attente || null;
-  const paiementRefuse = config.paiement_refuse || null;
-  const typeCompte = config.type_compte || (plan === "basique" || planCandidate === "basique" || paiementEnAttente?.plan_demande === "basique" ? "solo" : (["primaire_sans_bulletin", "primaire_avec_bulletin", "college_seul", "vip"].includes(plan) || ["primaire_sans_bulletin", "primaire_avec_bulletin", "college_seul", "vip"].includes(planCandidate) ? "ecole" : null));
-  const estSolo = Boolean(config.est_solo === true || typeCompte === "solo" || plan === "basique" || planCandidate === "basique" || paiementEnAttente?.plan_demande === "basique");
 
   if (Array.isArray(config.modules) && config.modules.length > 0) {
     config.modules.forEach(m => {
@@ -863,6 +873,9 @@ function encoderDeviseAbonnement(deviseTexte, abonnementData) {
     date_fin: dateFinFinal,
     quota_telechargements: (plan !== "gratuit" && bulletinsInclus) ? 999999 : (Number(abonnementData.quota_telechargements) || 0),
     telechargements_consommes: Number(abonnementData.telechargements_consommes) || 0,
+    compositions_bouclees: abonnementData.compositions_bouclees !== undefined
+      ? abonnementData.compositions_bouclees
+      : (cfgExistante.compositions_bouclees || undefined),
     updated_at: new Date().toISOString()
   };
   const strConfig = `[SAH_CONFIG]${JSON.stringify(config)}`;
@@ -890,7 +903,7 @@ function getProfilActuelPourAbo(profilExplicite = null) {
   }
   if (typeof localStorage !== "undefined") {
     try {
-      const brut = localStorage.getItem("SAH_ACTIVE_USER_PROFILE") || localStorage.getItem("SAH_PROFIL_SESSION_KEY");
+      const brut = localStorage.getItem("SAH_ACTIVE_USER_PROFILE") || localStorage.getItem("SAH_PROFIL_SESSION");
       if (brut) {
         const parsed = JSON.parse(brut);
         if (parsed && typeof parsed === "object") return parsed;
@@ -927,6 +940,18 @@ function estCompteEnseignantSolo(ecole, profilExplicite = null) {
     if (pe && typeof pe === "object") ecoleObj = { ...pe, ...(ecoleObj || {}) };
   }
 
+  // Un enseignant rattaché à une classe de Collège ou avec des matières n'est JAMAIS un Enseignant Solo
+  const niveauClasseProfil = profil?.classes?.niveau_base || "";
+  const estProfCollegeProfil = Boolean(
+    profil && (
+      (profil.matiere && String(profil.matiere).trim() !== "") ||
+      (niveauClasseProfil && typeof estCollege === "function" && estCollege(niveauClasseProfil))
+    )
+  );
+  if (estProfCollegeProfil) {
+    return false;
+  }
+
   const abo = getAbonnementEcole(ecoleObj);
   if (abo.plan === "basique" || abo.plan_precedent === "basique" || abo.est_solo === true || abo.type_compte === "solo") {
     return true;
@@ -939,8 +964,7 @@ function estCompteEnseignantSolo(ecole, profilExplicite = null) {
     return false;
   }
 
-  // Un compte enseignant rattaché à une école en mode gratuit ne peut être qu'un Enseignant Solo
-  // (car les écoles gratuites refusent l'ajout de personnel collaborateur).
+  // Un compte enseignant du primaire rattaché à une classe isolée en mode gratuit (hors école existante)
   if (profil && (profil.role === "enseignant" || profil.demande_role === "enseignant")) {
     return true;
   }
@@ -1339,8 +1363,9 @@ function verifierQuotaClasses(ecole, nombreClassesActuelles, niveauBase = null) 
     };
   }
 
-  const max = abo.nb_classes_max || 1;
-  const cycle = abo.cycle_autorise || "tous";
+  const estSolo = estCompteEnseignantSolo(ecole);
+  const max = estSolo ? 1 : (abo.nb_classes_max || 1);
+  const cycle = estSolo ? "primaire" : (abo.cycle_autorise || "tous");
 
   if (niveauBase && typeof estCollege === "function") {
     const niveauEstCollege = estCollege(niveauBase);
@@ -1350,7 +1375,9 @@ function verifierQuotaClasses(ecole, nombreClassesActuelles, niveauBase = null) 
         actuelles: nombreClassesActuelles,
         max: max,
         nom_plan: abo.nom_plan,
-        message: `Votre formule "${abo.nom_plan}" couvre uniquement l'école primaire (Maternelle à CM2). Passez à la formule supérieure VIP (22 000 F / 9 mois) pour ajouter des classes de Collège.`
+        message: estSolo
+          ? "Un compte Enseignant Solo est strictement réservé aux classes du Primaire (Maternelle à CM2). Pour le Collège, le directeur doit créer l'établissement et fournir l'accès aux enseignants."
+          : `Votre formule "${abo.nom_plan}" couvre uniquement l'école primaire (Maternelle à CM2). Passez à la formule supérieure VIP (22 000 F / 9 mois) pour ajouter des classes de Collège.`
       };
     }
     if (cycle === "college" && !niveauEstCollege) {
@@ -1377,8 +1404,8 @@ function verifierQuotaClasses(ecole, nombreClassesActuelles, niveauBase = null) 
   const atteint = nombreClassesActuelles >= max;
   let messageLimite = null;
   if (atteint) {
-    messageLimite = abo.plan === "basique"
-      ? "Vous avez atteint la limite d'une seule classe de la formule Basique (2 500 F). Passez à une formule École (Primaire, Collège ou VIP) pour ajouter d'autres classes."
+    messageLimite = (estSolo || abo.plan === "basique")
+      ? "Un compte Enseignant Solo est limité à 1 seule classe du Primaire. Pour gérer plusieurs classes, créez un établissement avec une formule École (Primaire, Collège ou VIP)."
       : `Vous avez atteint la limite de ${max} classe(s) de votre formule (${abo.nom_plan}). Passez à une formule supérieure (jusqu'à VIP 22 000 F / 9 mois) pour créer davantage de classes.`;
   }
   return {
@@ -1501,10 +1528,11 @@ async function rechargerQuotaFlash({
       plan_actuel: nouveauPlan,
       classes_autorisees: nouvellesClassesMax
     };
-    try {
-      await supabaseClient.from("ecoles").update(payloadUpdate).eq("id", ecoleId);
-    } catch (_) {
-      await supabaseClient.from("ecoles").update({ devise: nouvelleDevise }).eq("id", ecoleId);
+    const estServeurActif = typeof supabaseClient?.estConnecteASupabase === "function" && supabaseClient.estConnecteASupabase();
+    const { error: errUpd } = await supabaseClient.from("ecoles").update(payloadUpdate).eq("id", ecoleId);
+    if (errUpd) {
+      const { error: errDev } = await supabaseClient.from("ecoles").update({ devise: nouvelleDevise }).eq("id", ecoleId);
+      if (errDev && estServeurActif) throw errDev;
     }
 
     if (typeof localStorage !== "undefined") {
@@ -1553,6 +1581,14 @@ async function rechargerQuotaFlash({
 
     if (typeof window !== "undefined" && typeof window.rafraichirBadgeAbonnementSidebar === "function") {
       window.rafraichirBadgeAbonnementSidebar();
+    }
+    if (typeof enregistrerActiviteUtilisateur === "function") {
+      enregistrerActiviteUtilisateur({
+        actionCode: "abonnement_activer",
+        actionLabel: "A activé un abonnement",
+        details: `${nomEcolePropre} · ${formuleCible ? formuleCible.nom : pass.nom}`,
+        ecoleIdOverride: ecoleId
+      }).catch(() => {});
     }
     return { succes: true, enAttenteValidation: false, pass: pass, quotaTotal: nouveauQuota };
   }
@@ -1607,10 +1643,11 @@ async function rechargerQuotaFlash({
     classes_autorisees: classesConservees
   };
 
-  try {
-    await supabaseClient.from("ecoles").update(payloadUpdate).eq("id", ecoleId);
-  } catch (_) {
-    await supabaseClient.from("ecoles").update({ devise: nouvelleDevise }).eq("id", ecoleId);
+  const estServeurActifClient = typeof supabaseClient?.estConnecteASupabase === "function" && supabaseClient.estConnecteASupabase();
+  const { error: errUpdClient } = await supabaseClient.from("ecoles").update(payloadUpdate).eq("id", ecoleId);
+  if (errUpdClient) {
+    const { error: errDevClient } = await supabaseClient.from("ecoles").update({ devise: nouvelleDevise }).eq("id", ecoleId);
+    if (errDevClient && estServeurActifClient) throw errDevClient;
   }
 
   // Synchroniser le cache local
@@ -1657,6 +1694,14 @@ async function rechargerQuotaFlash({
     referenceTransaction: referenceTransaction,
     statut: "en_attente"
   });
+  if (typeof enregistrerActiviteUtilisateur === "function") {
+    enregistrerActiviteUtilisateur({
+      actionCode: "abonnement_demande",
+      actionLabel: "A soumis un paiement d'abonnement",
+      details: `${nomEcolePropre} · ${formuleCible.nom} (${referenceTransaction || "—"})`,
+      ecoleIdOverride: ecoleId
+    }).catch(() => {});
+  }
 
   await notifierSuperAdminPaiementEmail({
     ecoleNom: nomEcolePropre,
@@ -1797,7 +1842,7 @@ async function sauvegarderAbonnementEcole(ecoleId, abonnementData) {
       } catch (_) {}
 
       // 2. Mettre à jour la session utilisateur active si elle est rattachée à cette école
-      const clesProfil = ["SAH_ACTIVE_USER_PROFILE", "SAH_PROFIL_SESSION_KEY"];
+      const clesProfil = ["SAH_ACTIVE_USER_PROFILE", "SAH_PROFIL_SESSION"];
       clesProfil.forEach(cle => {
         try {
           const sessionLocale = localStorage.getItem(cle);
@@ -1819,6 +1864,12 @@ async function sauvegarderAbonnementEcole(ecoleId, abonnementData) {
         if (window.ECOLE_ACTIVE_CONFIG && window.ECOLE_ACTIVE_CONFIG.id === ecoleId) {
           window.ECOLE_ACTIVE_CONFIG = { ...window.ECOLE_ACTIVE_CONFIG, ...ecoleMiseAJour };
         }
+        [window.SAH_ECOLES_CACHE, window.ECOLES_ADMIN, window.ECOLES_RESEAU_DASHBOARD].forEach(arr => {
+          if (Array.isArray(arr)) {
+            const idxArr = arr.findIndex(e => e && e.id === ecoleId);
+            if (idxArr !== -1) arr[idxArr] = { ...arr[idxArr], ...ecoleMiseAJour };
+          }
+        });
       }
     } catch (_) {}
   }
@@ -1893,16 +1944,23 @@ async function listerPaiementsSuperAdmin() {
   if (typeof supabaseClient === "undefined") return [];
   let ecoles = [];
   let paiementsDb = [];
+  if (typeof window !== "undefined") window.SAH_DERNIERE_ERREUR_PAIEMENTS = null;
   try {
-    const { data: ec } = await supabaseClient.from("ecoles").select("*");
+    const { data: ec, error: errEc } = await supabaseClient.from("ecoles").select("*");
+    if (errEc && typeof window !== "undefined") window.SAH_DERNIERE_ERREUR_PAIEMENTS = errEc.message || "Erreur chargement écoles";
     ecoles = ec || [];
-  } catch (_) {}
+  } catch (e) {
+    if (typeof window !== "undefined") window.SAH_DERNIERE_ERREUR_PAIEMENTS = e?.message || "Erreur chargement écoles";
+  }
   try {
-    const { data: pa } = await supabaseClient
+    const { data: pa, error: errPa } = await supabaseClient
       .from("paiements_abonnements")
       .select("*")
       .order("created_at", { ascending: false })
       .limit(100);
+    if (errPa && typeof window !== "undefined" && !window.SAH_DERNIERE_ERREUR_PAIEMENTS) {
+      window.SAH_DERNIERE_ERREUR_PAIEMENTS = errPa.message || "Erreur chargement paiements";
+    }
     paiementsDb = pa || [];
   } catch (_) {}
 
@@ -2019,10 +2077,11 @@ async function validerPaiementSuperAdmin({ paiementId = null, ecoleId, planId, r
 
   try {
     if (paiementId) {
-      await supabaseClient
+      const { error: errPayId } = await supabaseClient
         .from("paiements_abonnements")
         .update({ statut: "valide" })
         .eq("id", paiementId);
+      if (errPayId) console.warn("Notice maj paiement:", errPayId.message);
     } else {
       let q = supabaseClient
         .from("paiements_abonnements")
@@ -2030,9 +2089,19 @@ async function validerPaiementSuperAdmin({ paiementId = null, ecoleId, planId, r
         .eq("ecole_id", ecoleId)
         .eq("statut", "en_attente");
       if (referenceTransaction) q = q.eq("reference_transaction", referenceTransaction);
-      await q;
+      const { error: errPayQ } = await q;
+      if (errPayQ) console.warn("Notice maj paiement:", errPayQ.message);
     }
   } catch (_) {}
+
+  if (typeof enregistrerActiviteUtilisateur === "function") {
+    enregistrerActiviteUtilisateur({
+      actionCode: "abonnement_valider",
+      actionLabel: "A validé un abonnement",
+      details: `${typeof extraireNomEcole === "function" ? extraireNomEcole(ecole, "Établissement") : (ecole.nom || ecoleId)} · ${formule.nom}`,
+      ecoleIdOverride: ecoleId
+    }).catch(() => {});
+  }
 
   return true;
 }
@@ -2069,17 +2138,20 @@ async function refuserPaiementSuperAdmin({ paiementId = null, ecoleId, reference
         date_refus: new Date().toISOString()
       }
     });
-    try {
-      await supabaseClient.from("ecoles").update({
-        devise: nouvelleDevise,
-        statut_abonnement: statutFinal,
-        plan_actuel: planFinal
-      }).eq("id", ecoleId);
-    } catch (_) {
-      await supabaseClient.from("ecoles").update({ devise: nouvelleDevise }).eq("id", ecoleId);
+    const estServeurActif = typeof supabaseClient?.estConnecteASupabase === "function" && supabaseClient.estConnecteASupabase();
+    const { error: errRef } = await supabaseClient.from("ecoles").update({
+      devise: nouvelleDevise,
+      statut_abonnement: statutFinal,
+      plan_actuel: planFinal
+    }).eq("id", ecoleId);
+    if (errRef) {
+      const { error: errRefDev } = await supabaseClient.from("ecoles").update({ devise: nouvelleDevise }).eq("id", ecoleId);
+      if (errRefDev && estServeurActif) throw errRefDev;
     }
     if (typeof localStorage !== "undefined") {
       try {
+        const ecoleMajRefus = { ...ecole, devise: nouvelleDevise, statut_abonnement: statutFinal, plan_actuel: planFinal };
+        localStorage.setItem("SAH_ECOLE_" + ecoleId, JSON.stringify(ecoleMajRefus));
         localStorage.setItem("SAH_ABONNEMENT_" + ecoleId, JSON.stringify({
           ...abo,
           plan: planFinal,
@@ -2098,10 +2170,11 @@ async function refuserPaiementSuperAdmin({ paiementId = null, ecoleId, reference
 
   try {
     if (paiementId) {
-      await supabaseClient
+      const { error: errP } = await supabaseClient
         .from("paiements_abonnements")
         .update({ statut: "refuse" })
         .eq("id", paiementId);
+      if (errP) console.warn("Notice maj refus paiement:", errP.message);
     } else {
       let q = supabaseClient
         .from("paiements_abonnements")
@@ -2109,7 +2182,8 @@ async function refuserPaiementSuperAdmin({ paiementId = null, ecoleId, reference
         .eq("ecole_id", ecoleId)
         .eq("statut", "en_attente");
       if (referenceTransaction) q = q.eq("reference_transaction", referenceTransaction);
-      await q;
+      const { error: errPQ } = await q;
+      if (errPQ) console.warn("Notice maj refus paiement:", errPQ.message);
     }
   } catch (_) {}
 
@@ -2543,19 +2617,34 @@ async function pauserEcoleSuperAdmin(ecoleId) {
   const profil = getProfilActuelPourAbo();
   if (profil?.role !== "super_admin") throw new Error("Action réservée au Super Administrateur.");
   if (!ecoleId) throw new Error("Identifiant d'établissement manquant.");
-  const { data: ecole } = await supabaseClient.from("ecoles").select("*").eq("id", ecoleId).single();
-  if (!ecole) throw new Error("Établissement introuvable.");
+  const { data: ecole, error: errGet } = await supabaseClient.from("ecoles").select("*").eq("id", ecoleId).single();
+  if (errGet || !ecole) throw (errGet || new Error("Établissement introuvable."));
   const abo = getAbonnementEcole(ecole);
   const nouvelleDevise = encoderDeviseAbonnement(ecole.devise, {
     ...abo,
     statut: "suspendu"
   });
-  await supabaseClient.from("ecoles").update({
+  const estServeurActif = typeof supabaseClient?.estConnecteASupabase === "function" && supabaseClient.estConnecteASupabase();
+  const { error: errPause } = await supabaseClient.from("ecoles").update({
     devise: nouvelleDevise,
     statut_abonnement: "suspendu"
   }).eq("id", ecoleId);
+  if (errPause) {
+    const { error: errPauseDev } = await supabaseClient.from("ecoles").update({ devise: nouvelleDevise }).eq("id", ecoleId);
+    if (errPauseDev && estServeurActif) throw errPauseDev;
+  }
+  const ecMaj = { ...ecole, devise: nouvelleDevise, statut_abonnement: "suspendu" };
   try {
+    localStorage.setItem("SAH_ECOLE_" + ecoleId, JSON.stringify(ecMaj));
     localStorage.setItem("SAH_ABONNEMENT_" + ecoleId, JSON.stringify({ ...abo, statut: "suspendu" }));
+    if (typeof window !== "undefined") {
+      [window.SAH_ECOLES_CACHE, window.ECOLES_ADMIN, window.ECOLES_RESEAU_DASHBOARD].forEach(arr => {
+        if (Array.isArray(arr)) {
+          const i = arr.findIndex(e => e && e.id === ecoleId);
+          if (i !== -1) arr[i] = { ...arr[i], ...ecMaj };
+        }
+      });
+    }
   } catch (_) {}
   return true;
 }
@@ -2564,8 +2653,8 @@ async function reprendreEcoleSuperAdmin(ecoleId) {
   const profil = getProfilActuelPourAbo();
   if (profil?.role !== "super_admin") throw new Error("Action réservée au Super Administrateur.");
   if (!ecoleId) throw new Error("Identifiant d'établissement manquant.");
-  const { data: ecole } = await supabaseClient.from("ecoles").select("*").eq("id", ecoleId).single();
-  if (!ecole) throw new Error("Établissement introuvable.");
+  const { data: ecole, error: errGet } = await supabaseClient.from("ecoles").select("*").eq("id", ecoleId).single();
+  if (errGet || !ecole) throw (errGet || new Error("Établissement introuvable."));
   const abo = getAbonnementEcole(ecole);
   const planRestore = (abo.plan === "gratuit" && abo.plan_precedent) ? abo.plan_precedent : abo.plan;
   const nouvelleDevise = encoderDeviseAbonnement(ecole.devise, {
@@ -2573,13 +2662,28 @@ async function reprendreEcoleSuperAdmin(ecoleId) {
     plan: planRestore,
     statut: "actif"
   });
-  await supabaseClient.from("ecoles").update({
+  const estServeurActif = typeof supabaseClient?.estConnecteASupabase === "function" && supabaseClient.estConnecteASupabase();
+  const { error: errRep } = await supabaseClient.from("ecoles").update({
     devise: nouvelleDevise,
     statut_abonnement: "actif",
     plan_actuel: planRestore
   }).eq("id", ecoleId);
+  if (errRep) {
+    const { error: errRepDev } = await supabaseClient.from("ecoles").update({ devise: nouvelleDevise }).eq("id", ecoleId);
+    if (errRepDev && estServeurActif) throw errRepDev;
+  }
+  const ecMaj = { ...ecole, devise: nouvelleDevise, statut_abonnement: "actif", plan_actuel: planRestore };
   try {
+    localStorage.setItem("SAH_ECOLE_" + ecoleId, JSON.stringify(ecMaj));
     localStorage.setItem("SAH_ABONNEMENT_" + ecoleId, JSON.stringify({ ...abo, plan: planRestore, statut: "actif" }));
+    if (typeof window !== "undefined") {
+      [window.SAH_ECOLES_CACHE, window.ECOLES_ADMIN, window.ECOLES_RESEAU_DASHBOARD].forEach(arr => {
+        if (Array.isArray(arr)) {
+          const i = arr.findIndex(e => e && e.id === ecoleId);
+          if (i !== -1) arr[i] = { ...arr[i], ...ecMaj };
+        }
+      });
+    }
   } catch (_) {}
   return true;
 }
@@ -2657,3 +2761,40 @@ function rafraichirBadgeAbonnementSidebar(ecoleSpecifique = null) {
     }
   }
 }
+
+async function mettreAJourPayeurPaiement(paiementId, ecoleId, nouveauNomPayeur) {
+  const profil = (typeof MON_PROFIL !== 'undefined' ? MON_PROFIL : null) || (typeof window !== 'undefined' ? window.MON_PROFIL_ACTIF : null);
+  if (profil?.role !== "super_admin") {
+    throw new Error("Action réservée au Super Administrateur.");
+  }
+  if (!ecoleId && !paiementId) throw new Error("Identifiant manquant.");
+  
+  if (paiementId) {
+    try {
+      await supabaseClient
+        .from("paiements_abonnements")
+        .update({ telephone_payeur: nouveauNomPayeur })
+        .eq("id", paiementId);
+    } catch (e) {
+      console.warn("Notice maj payeur paiements_abonnements:", e);
+    }
+  }
+  if (ecoleId) {
+    try {
+      const { data: ec } = await supabaseClient.from("ecoles").select("*").eq("id", ecoleId).single();
+      if (ec) {
+        const abo = getAbonnementEcole(ec);
+        if (abo && abo.paiement_en_attente) {
+          abo.paiement_en_attente.demandeur_nom = nouveauNomPayeur;
+          const nouvelleDevise = encoderDeviseAbonnement(ec.devise, abo);
+          await supabaseClient.from("ecoles").update({ devise: nouvelleDevise }).eq("id", ecoleId);
+        }
+      }
+    } catch (e) {
+      console.warn("Notice maj payeur ecole:", e);
+    }
+  }
+  return true;
+}
+window.mettreAJourPayeurPaiement = mettreAJourPayeurPaiement;
+

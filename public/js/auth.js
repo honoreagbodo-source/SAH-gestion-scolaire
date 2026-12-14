@@ -156,30 +156,29 @@ async function seConnecter(emailOuIdentifiant, motDePasse, ecoleId = null) {
   } catch (_) {}
   purgerSessionLocale();
 
-  // 2. RÉCUPÉRATION IMMÉDIATE DE L'ÉCOLE CHOISIE (uniquement si une école est ciblée)
+  // 2. RÉCUPÉRATION EN LIGNE DE L'ÉCOLE CHOISIE (toujours prioritaire sur le cache local)
   let ecoleChoisie = null;
+  const estConnecteServeurEcole = typeof supabaseClient?.estConnecteASupabase === "function" && supabaseClient.estConnecteASupabase();
   if (ecoleSelectionnee) {
-    try {
-      if (typeof localStorage !== "undefined") {
-        const cacheEc = localStorage.getItem("SAH_ECOLE_" + ecoleSelectionnee);
-        if (cacheEc) ecoleChoisie = JSON.parse(cacheEc);
-        if (!ecoleChoisie) {
-          const ecolesCache = JSON.parse(localStorage.getItem("SAH_ECOLES_CACHE") || "[]");
-          ecoleChoisie = ecolesCache.find(e => e && String(e.id) === String(ecoleSelectionnee));
-        }
-      }
-      if (!ecoleChoisie && typeof window !== "undefined" && Array.isArray(window.SAH_ECOLES_CACHE)) {
-        ecoleChoisie = window.SAH_ECOLES_CACHE.find(e => e && String(e.id) === String(ecoleSelectionnee));
-      }
-    } catch (_) {}
-
-    if (!ecoleChoisie || (!ecoleChoisie.statut_abonnement && !ecoleChoisie.plan_actuel)) {
+    if (estConnecteServeurEcole) {
       try {
-        if (typeof supabaseClient !== "undefined") {
-          const { data: ecDb } = await supabaseClient.from("ecoles").select("*").eq("id", ecoleSelectionnee).maybeSingle();
-          if (ecDb) {
-            ecoleChoisie = { ...(ecoleChoisie || {}), ...ecDb };
+        const { data: ecDb } = await supabaseClient.from("ecoles").select("*").eq("id", ecoleSelectionnee).maybeSingle();
+        if (ecDb) ecoleChoisie = ecDb;
+      } catch (_) {}
+    }
+
+    if (!ecoleChoisie) {
+      try {
+        if (typeof localStorage !== "undefined") {
+          const cacheEc = localStorage.getItem("SAH_ECOLE_" + ecoleSelectionnee);
+          if (cacheEc) ecoleChoisie = JSON.parse(cacheEc);
+          if (!ecoleChoisie) {
+            const ecolesCache = JSON.parse(localStorage.getItem("SAH_ECOLES_CACHE") || "[]");
+            ecoleChoisie = ecolesCache.find(e => e && String(e.id) === String(ecoleSelectionnee));
           }
+        }
+        if (!ecoleChoisie && typeof window !== "undefined" && Array.isArray(window.SAH_ECOLES_CACHE)) {
+          ecoleChoisie = window.SAH_ECOLES_CACHE.find(e => e && String(e.id) === String(ecoleSelectionnee));
         }
       } catch (_) {}
     }
@@ -193,6 +192,10 @@ async function seConnecter(emailOuIdentifiant, motDePasse, ecoleId = null) {
       };
     }
 
+    if (typeof normaliserEcole === "function") {
+      ecoleChoisie = normaliserEcole(ecoleChoisie, ecoleSelectionnee);
+    }
+
     try {
       localStorage.setItem("SAH_ECOLE_" + ecoleSelectionnee, JSON.stringify(ecoleChoisie));
       if (typeof getAbonnementEcole === "function") {
@@ -200,25 +203,16 @@ async function seConnecter(emailOuIdentifiant, motDePasse, ecoleId = null) {
         localStorage.setItem("SAH_ABONNEMENT_" + ecoleSelectionnee, JSON.stringify(aboReel));
       }
     } catch (_) {}
-
-    if (typeof normaliserEcole === "function") {
-      ecoleChoisie = normaliserEcole(ecoleChoisie, ecoleSelectionnee);
-    }
   }
 
   const nomPropreEcole = ecoleChoisie
     ? (typeof extraireNomEcole === "function" ? extraireNomEcole(ecoleChoisie, "ÉTABLISSEMENT SCOLAIRE") : (ecoleChoisie.nom || "ÉTABLISSEMENT SCOLAIRE"))
     : "Réseau Scolaire Global (Fondateur)";
 
-  // 3. RECHERCHE CIBLÉE DU PROFIL
+  // 3. RECHERCHE CIBLÉE DU PROFIL (Supabase prioritaire quand connecté, cache local uniquement hors-ligne)
   let profilTrouve = null;
 
-  const store = typeof getLocalStore === "function" ? getLocalStore() : null;
-  if (store && Array.isArray(store.profiles)) {
-    profilTrouve = store.profiles.find(p => correspondProfil(p, saisie, targetEmail));
-  }
-
-  if (!profilTrouve || !profilTrouve.mot_de_passe) {
+  if (estConnecteServeurEcole) {
     try {
       const { data: dbByIdent } = await supabaseClient.from("profiles")
         .select("*")
@@ -260,6 +254,13 @@ async function seConnecter(emailOuIdentifiant, motDePasse, ecoleId = null) {
           if (rec.a_mot_de_passe === true) profilTrouve._aMotDePasseServeur = true;
         }
       } catch (_) {}
+    }
+  }
+
+  if (!profilTrouve) {
+    const store = typeof getLocalStore === "function" ? getLocalStore() : null;
+    if (store && Array.isArray(store.profiles)) {
+      profilTrouve = store.profiles.find(p => correspondProfil(p, saisie, targetEmail));
     }
   }
 
@@ -479,6 +480,23 @@ async function seConnecter(emailOuIdentifiant, motDePasse, ecoleId = null) {
     }
   } catch (_) {}
 
+  try {
+    if (typeof enregistrerActiviteUtilisateur === "function") {
+      await Promise.race([
+        enregistrerActiviteUtilisateur({
+          actionCode: "connexion",
+          actionLabel: "S'est connecté à la plateforme",
+          page: "connexion.html",
+          details: finalEcoleId ? (`Établissement : ${nomPropreEcole}`) : "Accès global Fondateur",
+          profil: profilFinal,
+          ecole: ecoleChoisie,
+          ecoleIdOverride: finalEcoleId || null
+        }),
+        new Promise(resolve => setTimeout(resolve, 1200))
+      ]);
+    }
+  } catch (_) {}
+
   return profilFinal;
 }
 
@@ -504,85 +522,155 @@ async function seDeconnecter() {
  * - Aucune inférence de rôle par motif d'adresse e-mail
  * - Ne retourne jamais le mot de passe ou son empreinte
  */
-async function getMonProfil() {
+let _promesseProfilEnCours = null;
+
+async function _synchroniserProfilDepuisServeur(profilStocke) {
+  let fusion = { ...profilStocke };
   try {
-    const sessionLocale = localStorage.getItem(SAH_PROFIL_SESSION_KEY);
-    if (sessionLocale) {
-      const profilStocke = _nettoyerProfilSession(JSON.parse(sessionLocale));
-      if (profilStocke && profilStocke.id) {
-        const emailStocke = String(profilStocke.email || "").toLowerCase();
-        if (profilStocke.role === "super_admin" && emailStocke !== "honoreagbodo@gmail.com") {
-          profilStocke.role = "en_attente";
-        }
+    const reqTimeout = (prom) => Promise.race([
+      prom,
+      new Promise(resolve => setTimeout(() => resolve(null), 3500))
+    ]);
 
-        // Pour le Créateur en ligne, vérifier que la session Supabase Auth JWT est bien active (sinon RLS bloque tout à 0)
-        if ((profilStocke.role === "super_admin" || emailStocke === "honoreagbodo@gmail.com")
-            && typeof supabaseClient?.estConnecteASupabase === "function"
-            && supabaseClient.estConnecteASupabase()
-            && supabaseClient.realClient) {
-          try {
-            const realSess = await supabaseClient.realClient.auth.getSession();
-            const realUser = realSess?.data?.session?.user || null;
-            if (!realUser) {
-              purgerSessionLocale();
-              return null;
-            }
-            if (realUser.id && profilStocke.id !== realUser.id) {
-              profilStocke.id = realUser.id;
-              const majLocal = _nettoyerProfilSession(profilStocke);
-              localStorage.setItem(SAH_PROFIL_SESSION_KEY, JSON.stringify(majLocal));
-              localStorage.setItem("SAH_ACTIVE_USER_PROFILE", JSON.stringify(majLocal));
-            }
-          } catch (_) {}
-        }
+    const resDb = await reqTimeout(
+      supabaseClient.from("profiles")
+        .select("id, email, identifiant, nom_complet, role, demande_role, titre, telephone, ecole_id, classe_id, matiere, created_at")
+        .eq("id", profilStocke.id)
+        .maybeSingle()
+    );
+    const safeDb = resDb?.data ? _nettoyerProfilSession(resDb.data) : null;
+    if (safeDb) {
+      fusion = { ...profilStocke, ...safeDb };
+    }
 
-        setTimeout(async () => {
-          try {
-            const resDb = await supabaseClient.from("profiles").select("*").eq("id", profilStocke.id).maybeSingle();
-            const safeDb = resDb?.data ? _nettoyerProfilSession(resDb.data) : null;
-            const fusion = safeDb ? { ...profilStocke, ...safeDb } : { ...profilStocke };
-            const estSuper = String(fusion.email || "").toLowerCase() === "honoreagbodo@gmail.com";
-            if (fusion.role === "super_admin" && !estSuper) {
-              fusion.role = "en_attente";
-            }
-            if (estSuper && (!safeDb || safeDb.role !== "super_admin" || safeDb.ecole_id)) {
-              fusion.role = "super_admin";
-              fusion.demande_role = "super_admin";
-              try {
-                await supabaseClient.from("profiles").upsert({
-                  id: profilStocke.id,
-                  email: "honoreagbodo@gmail.com",
-                  identifiant: "honore",
-                  nom_complet: fusion.nom_complet || "HONORÉ AGBODO",
-                  role: "super_admin",
-                  demande_role: "super_admin",
-                  ecole_id: null
-                });
-              } catch (_) {}
-            }
-            if (fusion.ecole_id) {
-              const resEc = await supabaseClient.from("ecoles").select("*").eq("id", fusion.ecole_id).maybeSingle();
-              if (resEc?.data) {
-                fusion.ecoles = typeof normaliserEcole === "function" ? normaliserEcole(resEc.data, fusion.ecole_id) : resEc.data;
-                localStorage.setItem("SAH_ECOLE_" + fusion.ecole_id, JSON.stringify(fusion.ecoles));
-                if (typeof getAbonnementEcole === "function") {
-                  localStorage.setItem("SAH_ABONNEMENT_" + fusion.ecole_id, JSON.stringify(getAbonnementEcole(fusion.ecoles)));
-                }
-                if (typeof window.rafraichirBadgeAbonnementSidebar === "function") {
-                  window.rafraichirBadgeAbonnementSidebar(fusion.ecoles);
-                }
-              }
-            }
-            const cleanFusion = _nettoyerProfilSession(fusion);
-            localStorage.setItem(SAH_PROFIL_SESSION_KEY, JSON.stringify(cleanFusion));
-            localStorage.setItem("SAH_ACTIVE_USER_PROFILE", JSON.stringify(cleanFusion));
-          } catch (_) {}
-        }, 800);
-
-        return profilStocke;
+    const estSuper = String(fusion.email || "").toLowerCase() === "honoreagbodo@gmail.com";
+    if (fusion.role === "super_admin" && !estSuper) {
+      fusion.role = "en_attente";
+    }
+    if (estSuper) {
+      const rawVue = typeof localStorage !== "undefined" ? (localStorage.getItem("vue_superadmin_ecole_id") || localStorage.getItem("SAH_ECOLE_ACTIVE_ID")) : null;
+      const ecolePiloteId = (rawVue && rawVue !== "toutes" && rawVue !== "null" && rawVue !== "undefined") ? rawVue : null;
+      fusion.role = "super_admin";
+      fusion.demande_role = "super_admin";
+      fusion.ecole_id = ecolePiloteId;
+      if (!ecolePiloteId) fusion.ecoles = null;
+      if (!safeDb || safeDb.role !== "super_admin" || safeDb.ecole_id) {
+        try {
+          supabaseClient.from("profiles").upsert({
+            id: profilStocke.id,
+            email: "honoreagbodo@gmail.com",
+            identifiant: "honore",
+            nom_complet: fusion.nom_complet || "HONORÉ AGBODO",
+            role: "super_admin",
+            demande_role: "super_admin",
+            ecole_id: null
+          }).then(() => {}).catch(() => {});
+        } catch (_) {}
       }
     }
-  } catch (_) {}
+
+    if (fusion.ecole_id) {
+      const resEc = await reqTimeout(
+        supabaseClient.from("ecoles").select("*").eq("id", fusion.ecole_id).maybeSingle()
+      );
+      if (resEc?.data) {
+        fusion.ecoles = typeof normaliserEcole === "function" ? normaliserEcole(resEc.data, fusion.ecole_id) : resEc.data;
+        if (typeof window !== "undefined") window.ECOLE_ACTIVE_CONFIG = fusion.ecoles;
+        try {
+          localStorage.setItem("SAH_ECOLE_" + fusion.ecole_id, JSON.stringify(fusion.ecoles));
+          if (typeof getAbonnementEcole === "function") {
+            localStorage.setItem("SAH_ABONNEMENT_" + fusion.ecole_id, JSON.stringify(getAbonnementEcole(fusion.ecoles)));
+          }
+          if (fusion.ecoles.bareme_config) {
+            const bStr = typeof fusion.ecoles.bareme_config === "string" ? fusion.ecoles.bareme_config : JSON.stringify(fusion.ecoles.bareme_config);
+            localStorage.setItem("SAH_BAREME_CONFIG", bStr);
+            localStorage.setItem("SAH_BAREME_CONFIG_" + fusion.ecole_id, bStr);
+          }
+          const nomPropre = typeof extraireNomEcole === "function" ? extraireNomEcole(fusion.ecoles, "ÉTABLISSEMENT SCOLAIRE") : (fusion.ecoles.nom || "ÉTABLISSEMENT SCOLAIRE");
+          if (nomPropre && nomPropre !== "undefined" && !nomPropre.toLowerCase().startsWith("undefined")) {
+            localStorage.setItem("SAH_ECOLE_ACTIVE_NOM", nomPropre);
+          }
+        } catch (_) {}
+        if (typeof window !== "undefined" && typeof window.rafraichirBadgeAbonnementSidebar === "function") {
+          window.rafraichirBadgeAbonnementSidebar(fusion.ecoles);
+        }
+      }
+    }
+
+    if (fusion.classe_id) {
+      const resCl = await reqTimeout(
+        supabaseClient.from("classes").select("id, nom, niveau_base, annee_scolaire").eq("id", fusion.classe_id).maybeSingle()
+      );
+      if (resCl?.data) fusion.classes = resCl.data;
+    }
+
+    const cleanFusion = _nettoyerProfilSession(fusion);
+    try {
+      localStorage.setItem(SAH_PROFIL_SESSION_KEY, JSON.stringify(cleanFusion));
+      localStorage.setItem("SAH_ACTIVE_USER_PROFILE", JSON.stringify(cleanFusion));
+    } catch (_) {}
+    return cleanFusion;
+  } catch (_) {
+    return fusion;
+  }
+}
+
+async function getMonProfil(options = {}) {
+  if (_promesseProfilEnCours && !options?.forcer) {
+    return await _promesseProfilEnCours;
+  }
+
+  const executer = async () => {
+    try {
+      const sessionLocale = localStorage.getItem(SAH_PROFIL_SESSION_KEY);
+      if (sessionLocale) {
+        const profilStocke = _nettoyerProfilSession(JSON.parse(sessionLocale));
+        if (profilStocke && profilStocke.id) {
+          const emailStocke = String(profilStocke.email || "").toLowerCase();
+          if (profilStocke.role === "super_admin" && emailStocke !== "honoreagbodo@gmail.com") {
+            profilStocke.role = "en_attente";
+          }
+
+          const estConnecteServeur = typeof supabaseClient?.estConnecteASupabase === "function" && supabaseClient.estConnecteASupabase();
+          const estSuper = (profilStocke.role === "super_admin" || emailStocke === "honoreagbodo@gmail.com");
+
+          if (estConnecteServeur && supabaseClient.realClient) {
+            // Vérifier / rafraîchir le JWT Auth pour TOUS les comptes (corrige JWT expired + décalage horloge PC)
+            try {
+              const realSess = typeof supabaseClient.verifierOuRafraichirSession === "function"
+                ? await supabaseClient.verifierOuRafraichirSession()
+                : (await supabaseClient.realClient.auth.getSession())?.data?.session;
+              const realUser = realSess?.user || null;
+
+              if (estSuper && !realUser) {
+                purgerSessionLocale();
+                return null;
+              }
+              if (realUser?.id && profilStocke.id !== realUser.id) {
+                profilStocke.id = realUser.id;
+                const majLocal = _nettoyerProfilSession(profilStocke);
+                localStorage.setItem(SAH_PROFIL_SESSION_KEY, JSON.stringify(majLocal));
+                localStorage.setItem("SAH_ACTIVE_USER_PROFILE", JSON.stringify(majLocal));
+              }
+            } catch (_) {}
+
+            // Toujours synchroniser profil & école avec Supabase avant de rendre la page
+            return await _synchroniserProfilDepuisServeur(profilStocke);
+          }
+
+          return profilStocke;
+        }
+      }
+    } catch (_) {}
+    return null;
+  };
+
+  _promesseProfilEnCours = executer().finally(() => {
+    setTimeout(() => { _promesseProfilEnCours = null; }, 250);
+  });
+
+  const profilDepuisCacheSync = await _promesseProfilEnCours;
+  if (profilDepuisCacheSync) return profilDepuisCacheSync;
 
   let user = null;
   try {
@@ -594,7 +682,7 @@ async function getMonProfil() {
 
   let data = null;
   try {
-    const resP = await supabaseClient.from("profiles").select("*").eq("id", user.id).maybeSingle();
+    const resP = await supabaseClient.from("profiles").select("id, email, identifiant, nom_complet, role, demande_role, titre, telephone, ecole_id, classe_id, matiere, created_at").eq("id", user.id).maybeSingle();
     data = resP?.data;
   } catch (_) {}
   if (!data) {
@@ -755,14 +843,16 @@ async function getSessionActuelle() {
     if (sessionLocale) {
       const p = _nettoyerProfilSession(JSON.parse(sessionLocale));
       const estSuper = p && (p.role === "super_admin" || String(p.email || "").toLowerCase() === "honoreagbodo@gmail.com");
-      if (estSuper && typeof supabaseClient?.estConnecteASupabase === "function" && supabaseClient.estConnecteASupabase() && supabaseClient.realClient) {
-        const realSess = await supabaseClient.realClient.auth.getSession();
-        if (!realSess?.data?.session?.user) {
+      if (typeof supabaseClient?.estConnecteASupabase === "function" && supabaseClient.estConnecteASupabase() && supabaseClient.realClient) {
+        const realSess = typeof supabaseClient.verifierOuRafraichirSession === "function"
+          ? await supabaseClient.verifierOuRafraichirSession()
+          : (await supabaseClient.realClient.auth.getSession())?.data?.session;
+        if (estSuper && !realSess?.user) {
           purgerSessionLocale();
           return null;
         }
-        if (realSess.data.session.user.id && p.id !== realSess.data.session.user.id) {
-          p.id = realSess.data.session.user.id;
+        if (realSess?.user?.id && p.id !== realSess.user.id) {
+          p.id = realSess.user.id;
         }
       }
       return { user: p, profil: p };
@@ -865,35 +955,39 @@ async function rechercherCompteParEmail(emailRaw) {
     return clean;
   };
 
+  const estConnecteServeur = typeof supabaseClient?.estConnecteASupabase === "function" && supabaseClient.estConnecteASupabase();
+
+  if (estConnecteServeur) {
+    try {
+      const { data: dbByEmail } = await supabaseClient.from("profiles").select("id, email, identifiant, nom_complet, role, ecole_id, classe_id, titre").eq("email", email).maybeSingle();
+      if (dbByEmail) return { existe: true, profil: preparerApercu(dbByEmail) };
+    } catch (_) {}
+
+    const prefix = email.split("@")[0];
+    try {
+      const { data: dbByIdent } = await supabaseClient.from("profiles").select("id, email, identifiant, nom_complet, role, ecole_id, classe_id, titre").eq("identifiant", prefix).maybeSingle();
+      if (dbByIdent && correspondProfil(dbByIdent, email, email)) {
+        return { existe: true, profil: preparerApercu(dbByIdent) };
+      }
+    } catch (_) {}
+
+    // RPC sécurisée si la lecture anonyme directe de profiles est bloquée par RLS
+    try {
+      if (supabaseClient && typeof supabaseClient.rpc === "function") {
+        const { data: rpcMatch } = await supabaseClient.rpc("rechercher_profil_connexion", { p_email: email });
+        if (rpcMatch) {
+          const rec = Array.isArray(rpcMatch) ? rpcMatch[0] : rpcMatch;
+          if (rec && rec.id) return { existe: true, profil: preparerApercu(rec) };
+        }
+      }
+    } catch (_) {}
+  }
+
   const store = typeof getLocalStore === "function" ? getLocalStore() : null;
   if (store && Array.isArray(store.profiles)) {
     const localMatch = store.profiles.find(p => correspondProfil(p, email, email));
     if (localMatch) return { existe: true, profil: preparerApercu(localMatch) };
   }
-
-  try {
-    const { data: dbByEmail } = await supabaseClient.from("profiles").select("*").eq("email", email).maybeSingle();
-    if (dbByEmail) return { existe: true, profil: preparerApercu(dbByEmail) };
-  } catch (_) {}
-
-  const prefix = email.split("@")[0];
-  try {
-    const { data: dbByIdent } = await supabaseClient.from("profiles").select("*").eq("identifiant", prefix).maybeSingle();
-    if (dbByIdent && correspondProfil(dbByIdent, email, email)) {
-      return { existe: true, profil: preparerApercu(dbByIdent) };
-    }
-  } catch (_) {}
-
-  // RPC sécurisée si la lecture anonyme directe de profiles est bloquée par RLS
-  try {
-    if (supabaseClient && typeof supabaseClient.rpc === "function") {
-      const { data: rpcMatch } = await supabaseClient.rpc("rechercher_profil_connexion", { p_email: email });
-      if (rpcMatch) {
-        const rec = Array.isArray(rpcMatch) ? rpcMatch[0] : rpcMatch;
-        if (rec && rec.id) return { existe: true, profil: preparerApercu(rec) };
-      }
-    }
-  } catch (_) {}
 
   if (email === "honoreagbodo@gmail.com") {
     return {
@@ -941,14 +1035,17 @@ async function connecterProfilDirectement(profilSource, ecoleIdChoisie, options 
 
   let ecoleChoisie = null;
   if (ecoleId) {
-    try {
-      const cacheEc = typeof localStorage !== "undefined" ? localStorage.getItem("SAH_ECOLE_" + ecoleId) : null;
-      if (cacheEc) ecoleChoisie = JSON.parse(cacheEc);
-    } catch (_) {}
-    if (!ecoleChoisie) {
+    const estConnecteServeurDir = typeof supabaseClient?.estConnecteASupabase === "function" && supabaseClient.estConnecteASupabase();
+    if (estConnecteServeurDir) {
       try {
         const { data: ecDb } = await supabaseClient.from("ecoles").select("*").eq("id", ecoleId).maybeSingle();
         if (ecDb) ecoleChoisie = ecDb;
+      } catch (_) {}
+    }
+    if (!ecoleChoisie) {
+      try {
+        const cacheEc = typeof localStorage !== "undefined" ? localStorage.getItem("SAH_ECOLE_" + ecoleId) : null;
+        if (cacheEc) ecoleChoisie = JSON.parse(cacheEc);
       } catch (_) {}
     }
     if (!ecoleChoisie) {
@@ -993,6 +1090,23 @@ async function connecterProfilDirectement(profilSource, ecoleIdChoisie, options 
       localStorage.removeItem("SAH_ECOLE_ACTIVE_ID");
       localStorage.setItem("SAH_ECOLE_ACTIVE_NOM", "Réseau Scolaire Global (Fondateur)");
       localStorage.setItem("vue_superadmin_ecole_id", "toutes");
+    }
+  } catch (_) {}
+
+  try {
+    if (typeof enregistrerActiviteUtilisateur === "function") {
+      await Promise.race([
+        enregistrerActiviteUtilisateur({
+          actionCode: "connexion",
+          actionLabel: "S'est connecté / inscrit sur la plateforme",
+          page: "connexion.html",
+          details: ecoleId ? (`Établissement : ${ecoleChoisie?.nom || "École"}`) : "Accès global Fondateur",
+          profil: profilFinal,
+          ecole: ecoleChoisie,
+          ecoleIdOverride: ecoleId || null
+        }),
+        new Promise(resolve => setTimeout(resolve, 1200))
+      ]);
     }
   } catch (_) {}
 

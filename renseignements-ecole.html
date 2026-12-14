@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-title" content="SAH École">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/icon.svg">
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="js/supabase.umd.min.js?v=20261217"></script>
 <link rel="stylesheet" href="css/style.css?v=2.2">
 <style>
   .renseignements-wrap {
@@ -283,12 +283,13 @@
 </head>
 <body>
 
-<script src="js/supabaseClient.js"></script>
-<script src="js/auth.js"></script>
-<script src="js/constantes.js"></script>
-<script src="js/db.js"></script>
-<script src="js/abonnements.js"></script>
-<script src="js/layout.js"></script>
+<script src="js/supabaseClient.js?v=20261217"></script>
+<script src="js/auth.js?v=20261217"></script>
+<script src="js/constantes.js?v=20261217"></script>
+<script src="js/db.js?v=20261217"></script>
+<script src="js/abonnements.js?v=20261217"></script>
+<script src="js/layout.js?v=20261217"></script>
+<script src="js/pwa.js?v=20261217"></script>
 
 <script>
 let MON_PROFIL = null;
@@ -299,6 +300,7 @@ let LISTE_TELEPHONES_TEMP = [];
 let BAREME_CONFIG_TEMP = { points_max: {}, coefficients: {}, matieres_par_niveau: {} };
 let NIVEAU_BAREME_ACTIF = "CM2";
 let EST_ENSEIGNANT_SOLO = false;
+let MA_CLASSE_SOLO = null;
 let MATIERE_EN_EDITION = null;
 let MATIERE_A_SUPPRIMER = null;
 
@@ -374,17 +376,26 @@ async function init() {
     }
   }
 
-  // Pré-sélectionner le niveau de la classe du compte (idéal pour Enseignant Solo)
+  // Pré-sélectionner le niveau de la classe du compte (verrouillé pour Enseignant Solo)
   if (MON_PROFIL.classe_id && ECOLE_ACTUELLE?.id) {
     try {
       const clsListe = await listerClasses(ECOLE_ACTUELLE.id);
       const maClasse = (clsListe || []).find(c => String(c.id) === String(MON_PROFIL.classe_id));
-      if (maClasse?.niveau_base && typeof CLASSES_DE_BASE !== "undefined" && CLASSES_DE_BASE.includes(maClasse.niveau_base)) {
-        NIVEAU_BAREME_ACTIF = maClasse.niveau_base;
+      if (maClasse) {
+        MA_CLASSE_SOLO = maClasse;
+        if (maClasse.niveau_base && typeof CLASSES_DE_BASE !== "undefined" && CLASSES_DE_BASE.includes(maClasse.niveau_base)) {
+          NIVEAU_BAREME_ACTIF = maClasse.niveau_base;
+        }
       }
     } catch (_) {}
-  } else if (MON_PROFIL.classes?.niveau_base && typeof CLASSES_DE_BASE !== "undefined" && CLASSES_DE_BASE.includes(MON_PROFIL.classes.niveau_base)) {
-    NIVEAU_BAREME_ACTIF = MON_PROFIL.classes.niveau_base;
+  } else if (MON_PROFIL.classes) {
+    MA_CLASSE_SOLO = MON_PROFIL.classes;
+    if (MON_PROFIL.classes.niveau_base && typeof CLASSES_DE_BASE !== "undefined" && CLASSES_DE_BASE.includes(MON_PROFIL.classes.niveau_base)) {
+      NIVEAU_BAREME_ACTIF = MON_PROFIL.classes.niveau_base;
+    }
+  }
+  if (EST_ENSEIGNANT_SOLO && typeof estCollege === "function" && estCollege(NIVEAU_BAREME_ACTIF)) {
+    NIVEAU_BAREME_ACTIF = "CM2";
   }
 
   // Initialiser les configurations temporaires
@@ -422,12 +433,16 @@ function initialiserDonneesEcole(ecole) {
 }
 
 function actualiserTitreSectionRenseignements(onglet) {
-  const titres = {
+  const titres = EST_ENSEIGNANT_SOLO ? {
+    info: ["En-tête de ma classe", "Identification et coordonnées affichées sur les relevés PDF de votre classe"],
+    bareme: ["Matières & Barème de ma classe", "Ajoutez, renommez ou modifiez les matières et points max de votre classe"],
+    logo: ["Logo de ma classe", "Blason officiel affiché sur les documents PDF de votre classe"]
+  } : {
     info: ["Informations sur l'école", "Coordonnées officielles et identification de l'établissement"],
     bareme: ["Matières, Barème & Coefficients", "Ajoutez ou modifiez vos matières, points maximum et coefficients par niveau"],
     logo: ["Logo de l'école", "Blason officiel affiché sur vos bulletins et documents"]
   };
-  const [titre, sousTitre] = titres[onglet] || titres.info;
+  const [titre, sousTitre] = titres[onglet] || (EST_ENSEIGNANT_SOLO ? titres.bareme : titres.info);
   definirEnTete(titre, sousTitre);
 }
 
@@ -466,9 +481,9 @@ function afficherInterface() {
     <div class="renseignements-wrap">
       <div class="tabs-rens-rapides">
         ${EST_ENSEIGNANT_SOLO ? `
-          <button type="button" class="tab-rens-btn ${ONGLET_ACTIF === 'bareme' ? 'actif' : ''}" data-tab-btn="bareme" onclick="changerOnglet('bareme')">⚖️ Matières, Barème &amp; Coefficients</button>
-          <button type="button" class="tab-rens-btn ${ONGLET_ACTIF === 'info' ? 'actif' : ''}" data-tab-btn="info" onclick="changerOnglet('info')">📋 Informations de la classe / école</button>
-          <button type="button" class="tab-rens-btn ${ONGLET_ACTIF === 'logo' ? 'actif' : ''}" data-tab-btn="logo" onclick="changerOnglet('logo')">🖼️ Logo</button>
+          <button type="button" class="tab-rens-btn ${ONGLET_ACTIF === 'bareme' ? 'actif' : ''}" data-tab-btn="bareme" onclick="changerOnglet('bareme')">⚖️ Matières &amp; Barème de ma classe</button>
+          <button type="button" class="tab-rens-btn ${ONGLET_ACTIF === 'info' ? 'actif' : ''}" data-tab-btn="info" onclick="changerOnglet('info')">📋 En-tête de ma classe</button>
+          <button type="button" class="tab-rens-btn ${ONGLET_ACTIF === 'logo' ? 'actif' : ''}" data-tab-btn="logo" onclick="changerOnglet('logo')">🖼️ Logo de ma classe</button>
         ` : `
           <button type="button" class="tab-rens-btn ${ONGLET_ACTIF === 'info' ? 'actif' : ''}" data-tab-btn="info" onclick="changerOnglet('info')">📋 Informations sur l'école</button>
           <button type="button" class="tab-rens-btn ${ONGLET_ACTIF === 'bareme' ? 'actif' : ''}" data-tab-btn="bareme" onclick="changerOnglet('bareme')">⚖️ Matières, Barème &amp; Coefficients</button>
@@ -492,18 +507,20 @@ function afficherInterface() {
         </div>
       ` : ''}
 
-      <!-- ONGLET 1 : INFORMATIONS SUR L'ÉCOLE -->
+      <!-- ONGLET 1 : INFORMATIONS -->
       <div id="panneau-info" class="panneau-onglet ${ONGLET_ACTIF === 'info' ? 'actif' : ''}">
         <div class="carte">
           <div class="section-titre-bloc">
-            <h3>🏛️ Coordonnées & Identification officielle</h3>
-            <p>Ces informations figurent sur l'en-tête de tous les documents administratifs et académiques générés (bulletins, relevés de notes, listes officielles).</p>
+            <h3>${EST_ENSEIGNANT_SOLO ? '📋 En-tête &amp; Identification de ma classe' : '🏛️ Coordonnées &amp; Identification officielle'}</h3>
+            <p>${EST_ENSEIGNANT_SOLO
+              ? 'Ces informations concernent uniquement l\'en-tête des relevés de notes, ordres de mérite et listes PDF de votre classe.'
+              : 'Ces informations figurent sur l\'en-tête de tous les documents administratifs et académiques générés (bulletins, relevés de notes, listes officielles).'}</p>
           </div>
 
           <div class="row">
             <div style="flex:2;">
-              <label>Nom officiel de l'école *</label>
-              <input type="text" id="infoNomEcole" value="${escapeHtml(ECOLE_ACTUELLE.nom || '')}" placeholder="Ex: CS LES CHAMPIONS">
+              <label>${EST_ENSEIGNANT_SOLO ? 'Nom affiché en en-tête de votre classe *' : 'Nom officiel de l\'école *'}</label>
+              <input type="text" id="infoNomEcole" value="${escapeHtml(ECOLE_ACTUELLE.nom || '')}" placeholder="${EST_ENSEIGNANT_SOLO ? 'Ex: EPP Baguida — Classe CM2 A' : 'Ex: CS LES CHAMPIONS'}">
             </div>
             <div style="flex:1;">
               <label>Pays ou République *</label>
@@ -511,29 +528,35 @@ function afficherInterface() {
             </div>
           </div>
 
-          <div class="row">
-            <div>
-              <label>Région administrative</label>
-              <input type="text" id="infoRegionEcole" value="${escapeHtml(ECOLE_ACTUELLE.region || '')}" placeholder="Ex: Région Maritime">
+          ${EST_ENSEIGNANT_SOLO ? `
+            <input type="hidden" id="infoRegionEcole" value="${escapeHtml(ECOLE_ACTUELLE.region || '')}">
+            <input type="hidden" id="infoDreEcole" value="${escapeHtml(ECOLE_ACTUELLE.dre || '')}">
+            <input type="hidden" id="infoIeppEcole" value="${escapeHtml(ECOLE_ACTUELLE.iepp || '')}">
+          ` : `
+            <div class="row">
+              <div>
+                <label>Région administrative</label>
+                <input type="text" id="infoRegionEcole" value="${escapeHtml(ECOLE_ACTUELLE.region || '')}" placeholder="Ex: Région Maritime">
+              </div>
+              <div>
+                <label>DRE (Direction Régionale de l'Éducation)</label>
+                <input type="text" id="infoDreEcole" value="${escapeHtml(ECOLE_ACTUELLE.dre || '')}" placeholder="Ex: DRE Grand Lomé">
+              </div>
+              <div>
+                <label>IEPP (Inspection de l'Enseignement)</label>
+                <input type="text" id="infoIeppEcole" value="${escapeHtml(ECOLE_ACTUELLE.iepp || '')}" placeholder="Ex: IEPP Lomé Ouest">
+              </div>
             </div>
-            <div>
-              <label>DRE (Direction Régionale de l'Éducation)</label>
-              <input type="text" id="infoDreEcole" value="${escapeHtml(ECOLE_ACTUELLE.dre || '')}" placeholder="Ex: DRE Grand Lomé">
-            </div>
-            <div>
-              <label>IEPP (Inspection de l'Enseignement)</label>
-              <input type="text" id="infoIeppEcole" value="${escapeHtml(ECOLE_ACTUELLE.iepp || '')}" placeholder="Ex: IEPP Lomé Ouest">
-            </div>
-          </div>
+          `}
 
           <div class="row">
             <div style="flex:2;">
-              <label>Devise de l'école (optionnel)</label>
+              <label>${EST_ENSEIGNANT_SOLO ? 'Devise ou sous-titre de la classe (optionnel)' : 'Devise de l\'école (optionnel)'}</label>
               <input type="text" id="infoDeviseEcole" value="${escapeHtml(typeof extraireDevisePropre === 'function' ? extraireDevisePropre(ECOLE_ACTUELLE.devise, '') : '')}" placeholder="Ex: Travail - Discipline - Succès">
             </div>
             <div style="flex:2;">
-              <label>Gmail / Adresse e-mail de l'école</label>
-              <input type="email" id="infoEmailEcole" value="${escapeHtml(ECOLE_ACTUELLE.email || '')}" placeholder="Ex: contact.ecole@gmail.com">
+              <label>${EST_ENSEIGNANT_SOLO ? 'Votre Gmail / E-mail de contact' : 'Gmail / Adresse e-mail de l\'école'}</label>
+              <input type="email" id="infoEmailEcole" value="${escapeHtml(ECOLE_ACTUELLE.email || '')}" placeholder="Ex: nom@gmail.com">
             </div>
           </div>
 
@@ -545,15 +568,15 @@ function afficherInterface() {
           <!-- Section Téléphones multiples -->
           <div style="background:#FAF8F4; border:1px solid #E2D9C8; border-radius:10px; padding:16px; margin-bottom:20px;">
             <label style="font-weight:700; color:var(--navy); font-size:14px; margin-bottom:4px; display:block;">
-              📞 Numéro(s) de téléphone de l'école (un ou plusieurs)
+              📞 ${EST_ENSEIGNANT_SOLO ? 'Numéro(s) de téléphone affiché(s) sur les documents de votre classe' : 'Numéro(s) de téléphone de l\'école (un ou plusieurs)'}
             </label>
             <p style="font-size:12.5px; color:var(--muted); margin:0 0 10px 0;">
-              Vous pouvez enregistrer plusieurs lignes (Standard, Direction, Secrétariat).
+              ${EST_ENSEIGNANT_SOLO ? 'Ajoutez votre numéro de contact pour vos relevés et listes de classe.' : 'Vous pouvez enregistrer plusieurs lignes (Standard, Direction, Secrétariat).'}
             </p>
 
             <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
               <input type="text" id="inputNouvTelNumero" placeholder="Ex: +228 90 00 00 00" style="width:200px; flex-grow:1;">
-              <input type="text" id="inputNouvTelLabel" placeholder="Libellé (ex: Standard, Direction)" style="width:180px;">
+              <input type="text" id="inputNouvTelLabel" placeholder="${EST_ENSEIGNANT_SOLO ? 'Libellé (ex: Enseignant)' : 'Libellé (ex: Standard, Direction)'}" style="width:180px;">
               <button type="button" class="btn btn-sm btn-fantome" onclick="ajouterTelephoneEcole()" style="margin:0;">
                 ➕ Ajouter ce numéro
               </button>
@@ -566,44 +589,52 @@ function afficherInterface() {
 
           <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
             <button class="btn btn-or" onclick="enregistrerInformationsEcole()">
-              💾 Enregistrer les informations de l'école
+              💾 ${EST_ENSEIGNANT_SOLO ? 'Enregistrer les informations de ma classe' : 'Enregistrer les informations de l\'école'}
             </button>
             <div id="msgInfoEcole" class="msg" style="margin:0;"></div>
           </div>
         </div>
       </div>
 
-      <!-- ONGLET 2 : MATIÈRES, BARÈME & COEFFICIENTS -->
+      <!-- ONGLET 2 : MATIÈRES & BARÈME -->
       <div id="panneau-bareme" class="panneau-onglet ${ONGLET_ACTIF === 'bareme' ? 'actif' : ''}">
         <div class="carte">
           <div class="section-titre-bloc">
-            <h3>⚖️ Matières, Barèmes & Coefficients</h3>
-            <p>Ajoutez, renommez ou supprimez des matières pour chaque niveau, réglez les points maximum (Maternelle & Primaire) et ajustez les coefficients (Collège).</p>
+            <h3>${EST_ENSEIGNANT_SOLO ? '⚖️ Matières &amp; Barème de ma classe' : '⚖️ Matières, Barèmes &amp; Coefficients'}</h3>
+            <p>${EST_ENSEIGNANT_SOLO
+              ? 'Ajoutez, renommez ou supprimez des matières uniquement pour votre classe du Primaire et réglez leurs points maximum.'
+              : 'Ajoutez, renommez ou supprimez des matières pour chaque niveau, réglez les points maximum (Maternelle & Primaire) et ajustez les coefficients (Collège).'}</p>
           </div>
 
           <div class="barre-filtre-bareme">
             <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-              <label style="margin:0; font-weight:700; color:var(--navy);">Sélectionner le niveau :</label>
-              <select id="selNiveauBareme" onchange="surChangementNiveauBareme(this.value)" style="font-weight:700; color:var(--navy); padding:6px 12px; border-radius:6px;">
-                <optgroup label="Maternelle">
-                  <option value="MATERNELLE 1" ${NIVEAU_BAREME_ACTIF === 'MATERNELLE 1' ? 'selected' : ''}>Maternelle 1</option>
-                  <option value="MATERNELLE 2" ${NIVEAU_BAREME_ACTIF === 'MATERNELLE 2' ? 'selected' : ''}>Maternelle 2</option>
-                </optgroup>
-                <optgroup label="Primaire">
-                  <option value="CP1" ${NIVEAU_BAREME_ACTIF === 'CP1' ? 'selected' : ''}>CP1</option>
-                  <option value="CP2" ${NIVEAU_BAREME_ACTIF === 'CP2' ? 'selected' : ''}>CP2</option>
-                  <option value="CE1" ${NIVEAU_BAREME_ACTIF === 'CE1' ? 'selected' : ''}>CE1</option>
-                  <option value="CE2" ${NIVEAU_BAREME_ACTIF === 'CE2' ? 'selected' : ''}>CE2</option>
-                  <option value="CM1" ${NIVEAU_BAREME_ACTIF === 'CM1' ? 'selected' : ''}>CM1</option>
-                  <option value="CM2" ${NIVEAU_BAREME_ACTIF === 'CM2' ? 'selected' : ''}>CM2</option>
-                </optgroup>
-                <optgroup label="Collège (avec Coefficients)">
-                  <option value="6 EME" ${NIVEAU_BAREME_ACTIF === '6 EME' ? 'selected' : ''}>6ème</option>
-                  <option value="5 EME" ${NIVEAU_BAREME_ACTIF === '5 EME' ? 'selected' : ''}>5ème</option>
-                  <option value="4 EME" ${NIVEAU_BAREME_ACTIF === '4 EME' ? 'selected' : ''}>4ème</option>
-                  <option value="3 EME" ${NIVEAU_BAREME_ACTIF === '3 EME' ? 'selected' : ''}>3ème</option>
-                </optgroup>
-              </select>
+              ${EST_ENSEIGNANT_SOLO ? `
+                <span style="background:#EFF6FF;color:#1D4ED8;border:1px solid #BFDBFE;padding:7px 12px;border-radius:8px;font-weight:800;font-size:13px;">
+                  📚 Classe gérée : ${escapeHtml(MA_CLASSE_SOLO?.nom || NIVEAU_BAREME_ACTIF)} (Primaire · ${escapeHtml(NIVEAU_BAREME_ACTIF)})
+                </span>
+              ` : `
+                <label style="margin:0; font-weight:700; color:var(--navy);">Sélectionner le niveau :</label>
+                <select id="selNiveauBareme" onchange="surChangementNiveauBareme(this.value)" style="font-weight:700; color:var(--navy); padding:6px 12px; border-radius:6px;">
+                  <optgroup label="Maternelle">
+                    <option value="MATERNELLE 1" ${NIVEAU_BAREME_ACTIF === 'MATERNELLE 1' ? 'selected' : ''}>Maternelle 1</option>
+                    <option value="MATERNELLE 2" ${NIVEAU_BAREME_ACTIF === 'MATERNELLE 2' ? 'selected' : ''}>Maternelle 2</option>
+                  </optgroup>
+                  <optgroup label="Primaire">
+                    <option value="CP1" ${NIVEAU_BAREME_ACTIF === 'CP1' ? 'selected' : ''}>CP1</option>
+                    <option value="CP2" ${NIVEAU_BAREME_ACTIF === 'CP2' ? 'selected' : ''}>CP2</option>
+                    <option value="CE1" ${NIVEAU_BAREME_ACTIF === 'CE1' ? 'selected' : ''}>CE1</option>
+                    <option value="CE2" ${NIVEAU_BAREME_ACTIF === 'CE2' ? 'selected' : ''}>CE2</option>
+                    <option value="CM1" ${NIVEAU_BAREME_ACTIF === 'CM1' ? 'selected' : ''}>CM1</option>
+                    <option value="CM2" ${NIVEAU_BAREME_ACTIF === 'CM2' ? 'selected' : ''}>CM2</option>
+                  </optgroup>
+                  <optgroup label="Collège (avec Coefficients)">
+                    <option value="6 EME" ${NIVEAU_BAREME_ACTIF === '6 EME' ? 'selected' : ''}>6ème</option>
+                    <option value="5 EME" ${NIVEAU_BAREME_ACTIF === '5 EME' ? 'selected' : ''}>5ème</option>
+                    <option value="4 EME" ${NIVEAU_BAREME_ACTIF === '4 EME' ? 'selected' : ''}>4ème</option>
+                    <option value="3 EME" ${NIVEAU_BAREME_ACTIF === '3 EME' ? 'selected' : ''}>3ème</option>
+                  </optgroup>
+                </select>
+              `}
             </div>
 
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
@@ -625,19 +656,21 @@ function afficherInterface() {
 
           <div style="margin-top:20px; display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
             <button type="button" class="btn btn-or" onclick="enregistrerBaremeConfig()">
-              💾 Enregistrer les réglages de matières, barème &amp; coefficients
+              💾 ${EST_ENSEIGNANT_SOLO ? 'Enregistrer les matières et le barème de ma classe' : 'Enregistrer les réglages de matières, barème &amp; coefficients'}
             </button>
             <div id="msgBareme" class="msg" style="margin:0;"></div>
           </div>
         </div>
       </div>
 
-      <!-- ONGLET 3 : LOGO DE L'ÉCOLE -->
+      <!-- ONGLET 3 : LOGO -->
       <div id="panneau-logo" class="panneau-onglet ${ONGLET_ACTIF === 'logo' ? 'actif' : ''}">
         <div class="carte">
           <div class="section-titre-bloc">
-            <h3>🖼️ Logo officiel de l'établissement</h3>
-            <p>Renseignez ou modifiez ici le logo de votre école. Dès qu'il est renseigné, il se fait voir directement sur cette page et sera automatiquement intégré en haut centré et en filigrane discret sur tous vos documents officiels.</p>
+            <h3>${EST_ENSEIGNANT_SOLO ? '🖼️ Logo de votre classe' : '🖼️ Logo officiel de l\'établissement'}</h3>
+            <p>${EST_ENSEIGNANT_SOLO
+              ? 'Renseignez ici un logo personnalisé pour vos relevés de notes et listes PDF de classe (un rond « LOGO » s\'affiche par défaut sinon).'
+              : 'Renseignez ou modifiez ici le logo de votre école. Dès qu\'il est renseigné, il se fait voir directement sur cette page et sera automatiquement intégré en haut centré et en filigrane discret sur tous vos documents officiels.'}</p>
           </div>
 
           <!-- Affichage direct du logo dans la page de renseignement -->
@@ -850,6 +883,7 @@ function rafraichirZoneTableauBareme() {
 }
 
 function surChangementNiveauBareme(niveau) {
+  if (EST_ENSEIGNANT_SOLO) return;
   NIVEAU_BAREME_ACTIF = niveau;
   MATIERE_EN_EDITION = null;
   MATIERE_A_SUPPRIMER = null;
@@ -1130,7 +1164,10 @@ async function enregistrerBaremeConfig(silencieux = false, messageSuccesPerso = 
 // ════════════════════════════════════════════════════════════
 let NOUVEAU_LOGO_DATA_URL = null;
 
-function genererSceauEcoleApercu(nomEcole) {
+function genererSceauEcoleApercu() {
+  if (typeof genererLogoRondDefaut === "function") {
+    return genererLogoRondDefaut();
+  }
   try {
     const canvas = document.createElement("canvas");
     canvas.width = 300;
@@ -1142,46 +1179,24 @@ function genererSceauEcoleApercu(nomEcole) {
     const cx = 150, cy = 150;
 
     ctx.beginPath();
-    ctx.arc(cx, cy, 138, 0, Math.PI * 2);
+    ctx.arc(cx, cy, 134, 0, Math.PI * 2);
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fill();
     ctx.strokeStyle = "#0F172A";
-    ctx.lineWidth = 4;
+    ctx.lineWidth = 8;
     ctx.stroke();
 
     ctx.beginPath();
-    ctx.arc(cx, cy, 130, 0, Math.PI * 2);
-    ctx.strokeStyle = "#B45309";
+    ctx.arc(cx, cy, 120, 0, Math.PI * 2);
+    ctx.strokeStyle = "#CBD5E1";
     ctx.lineWidth = 2;
     ctx.stroke();
 
-    ctx.beginPath();
-    ctx.arc(cx, cy, 100, 0, Math.PI * 2);
-    ctx.strokeStyle = "#0F172A";
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    ctx.font = "bold 16px sans-serif";
-    ctx.fillStyle = "#B45309";
+    ctx.font = "900 54px 'Helvetica Neue', Arial, sans-serif";
+    ctx.fillStyle = "#0F172A";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText("★", 35, cy);
-    ctx.fillText("★", 265, cy);
-
-    const mots = (nomEcole || "ÉTABLISSEMENT SCOLAIRE").replace(/[^a-zA-ZÀ-ÿ0-9\s]/g, "").split(/\s+/).filter(Boolean);
-    const init = mots.length === 1
-      ? mots[0].slice(0, 3).toUpperCase()
-      : (mots.slice(0, 3).map(m => m[0]).join("").toUpperCase() || "SAH");
-
-    ctx.font = "bold 11px 'Helvetica Neue', Arial, sans-serif";
-    ctx.fillStyle = "#0F172A";
-    ctx.fillText("RÉPUBLIQUE · FORMATION", cx, 88);
-
-    ctx.font = "900 44px 'Helvetica Neue', Arial, sans-serif";
-    ctx.fillStyle = "#0F172A";
-    ctx.fillText(init, cx, cy + 2);
-
-    ctx.font = "bold 12px 'Helvetica Neue', Arial, sans-serif";
-    ctx.fillStyle = "#B45309";
-    ctx.fillText("EXCELLENCE", cx, 212);
+    ctx.fillText("LOGO", cx, cy + 2);
 
     return canvas.toDataURL("image/png");
   } catch (_) {
@@ -1201,29 +1216,29 @@ function genererHtmlAffichageLogoPage() {
   const rawLogoVisible = NOUVEAU_LOGO_DATA_URL || logoPerso;
   const logoVisible = typeof sanitizeImageUrl === "function" ? sanitizeImageUrl(rawLogoVisible) : "";
   const nomEcole = (typeof extraireNomEcole === "function")
-    ? extraireNomEcole(ECOLE_ACTUELLE, "CS LA MISSION DE DIEU")
-    : (ECOLE_ACTUELLE?.nom || "CS LA MISSION DE DIEU");
+    ? extraireNomEcole(ECOLE_ACTUELLE, "ÉTABLISSEMENT SCOLAIRE")
+    : (ECOLE_ACTUELLE?.nom || "ÉTABLISSEMENT SCOLAIRE");
   const deviseAffichee = typeof extraireDevisePropre === "function"
     ? extraireDevisePropre(ECOLE_ACTUELLE?.devise, "")
     : "";
 
   if (!logoVisible) {
-    const sceauDefaut = typeof sanitizeImageUrl === "function" ? sanitizeImageUrl(genererSceauEcoleApercu(nomEcole)) : "";
+    const logoDefaut = typeof sanitizeImageUrl === "function" ? sanitizeImageUrl(genererSceauEcoleApercu()) : "";
     return `
       <div class="bloc-visuel-logo" style="background:#FFFDF9;">
         <div class="cadre-logo-grand">
-          ${sceauDefaut
-            ? `<img id="imageLogoVisible" src="${escapeHtml(sceauDefaut)}" alt="Sceau officiel de l'école">`
-            : `<span style="font-size:48px;">🏫</span>`}
+          ${logoDefaut
+            ? `<img id="imageLogoVisible" src="${escapeHtml(logoDefaut)}" alt="Logo par défaut de l'école">`
+            : `<div style="width:110px;height:110px;border-radius:50%;border:3px solid #0F172A;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:20px;color:#0F172A;background:#fff;">LOGO</div>`}
         </div>
         <div class="details-logo-ecole">
           <div class="badge-statut-logo actif">
-            <span>🛡️</span> Sceau officiel actif par défaut
+            <span>⭕</span> Logo par défaut (cercle « LOGO »)
           </div>
           <h4 style="margin:0 0 4px 0; font-size:17px; color:var(--navy); font-weight:700;">${escapeHtml(nomEcole)}</h4>
           ${deviseAffichee ? `<p style="margin:0 0 6px 0; font-size:13px; color:var(--muted);">Devise : <b style="font-style:italic;">« ${escapeHtml(deviseAffichee)} »</b></p>` : ""}
           <p style="margin:0; font-size:12.5px; color:#475569;">
-            C'est ce sceau officiel qui figure actuellement sur vos bulletins, relevés et documents imprimés. Vous pouvez importer ci-dessous le logo personnalisé de votre école pour le remplacer.
+            Aucun logo personnalisé n'est encore renseigné pour cette école : un rond avec « LOGO » à l'intérieur est utilisé par défaut sur vos documents et rapports PDF. Importez ci-dessous le logo propre à cet établissement.
           </p>
         </div>
       </div>
@@ -1231,7 +1246,7 @@ function genererHtmlAffichageLogoPage() {
   }
 
   const estEnAttente = !!NOUVEAU_LOGO_DATA_URL;
-  const sceauSecours = typeof sanitizeImageUrl === "function" ? sanitizeImageUrl(genererSceauEcoleApercu(nomEcole)) : "";
+  const sceauSecours = typeof sanitizeImageUrl === "function" ? sanitizeImageUrl(genererSceauEcoleApercu()) : "";
 
   return `
     <div class="bloc-visuel-logo">
@@ -1241,7 +1256,7 @@ function genererHtmlAffichageLogoPage() {
       <div class="details-logo-ecole">
         <div class="badge-statut-logo ${estEnAttente ? 'en-attente' : 'actif'}">
           <span>${estEnAttente ? '⏳' : '✓'}</span>
-          ${estEnAttente ? 'Nouvelle image chargée — En attente d’enregistrement' : 'Logo officiel renseigné & actif'}
+          ${estEnAttente ? 'Nouvelle image chargée — En attente d’enregistrement' : 'Logo personnalisé actif pour cette école'}
         </div>
         <h4 style="margin:0 0 4px 0; font-size:17px; color:var(--navy); font-weight:700;">${escapeHtml(nomEcole)}</h4>
         ${deviseAffichee ? `<p style="margin:0 0 6px 0; font-size:13px; color:var(--muted);">Devise : <b style="font-style:italic;">« ${escapeHtml(deviseAffichee)} »</b></p>` : ""}

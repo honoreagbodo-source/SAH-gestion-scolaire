@@ -95,6 +95,24 @@ function sauvegarderDocumentPdf(doc, nomFichier) {
   // 3. Afficher la notification avec boutons d'accès direct et téléchargement manuel de secours
   afficherNotificationSuccesPdf(nomFichier, blobUrl);
 
+  if (typeof enregistrerActiviteUtilisateur === "function") {
+    const fLow = String(nomFichier || "").toLowerCase();
+    let lib = "A téléchargé un document PDF";
+    if (fLow.includes("rapport_general") || fLow.includes("rapport-general")) lib = "A téléchargé le rapport général (PDF)";
+    else if (fLow.includes("bulletin")) lib = "A téléchargé des bulletins (PDF)";
+    else if (fLow.includes("merite")) lib = "A téléchargé l'ordre de mérite (PDF)";
+    else if (fLow.includes("releve")) lib = "A téléchargé un relevé de notes (PDF)";
+    else if (fLow.includes("rapport")) lib = "A téléchargé un rapport d'évaluation (PDF)";
+    else if (fLow.includes("liste")) lib = "A téléchargé une liste d'élèves (PDF)";
+    enregistrerActiviteUtilisateur({
+      actionCode: "export_pdf",
+      actionLabel: lib,
+      details: String(nomFichier || "Document PDF"),
+      throttleKey: "pdf:" + String(nomFichier || ""),
+      throttleMs: 5000
+    }).catch(() => {});
+  }
+
   return { success: true, blobUrl, blob, nomFichier };
 }
 
@@ -362,7 +380,7 @@ async function getInfosPersonnelPdf(classe, ecole) {
  * Téléchargement direct non-bloquant
  */
 async function executerAvecControleQuota(ecole, nbDocs, actionPdf) {
-  await actionPdf();
+  return await actionPdf();
 }
 
 /**
@@ -379,11 +397,17 @@ async function verifierLogoEcoleAvantAction(ecole) {
 }
 
 /**
- * Génère un sceau / blason officiel avec les armoiries et initiales de l'école
- * garantissant que chaque document PDF possède toujours un logo et filigrane officiel.
+ * Génère le logo par défaut : un cercle net avec « LOGO » au centre.
  */
-function genererSceauOfficielSecours(nomEcole) {
-  if (typeof document === "undefined") return null;
+function genererSceauOfficielSecours() {
+  if (typeof genererLogoRondDefaut === "function") {
+    const def = genererLogoRondDefaut();
+    if (def) return def;
+  }
+  if (typeof document === "undefined") {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300"><circle cx="150" cy="150" r="134" fill="#FFFFFF" stroke="#0F172A" stroke-width="8"/><circle cx="150" cy="150" r="120" fill="none" stroke="#CBD5E1" stroke-width="2"/><text x="150" y="168" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-weight="900" font-size="54" fill="#0F172A">LOGO</text></svg>`;
+    return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  }
   try {
     const canvas = document.createElement("canvas");
     canvas.width = 300;
@@ -392,109 +416,82 @@ function genererSceauOfficielSecours(nomEcole) {
     if (!ctx) return null;
 
     ctx.clearRect(0, 0, 300, 300);
-
     const cx = 150;
     const cy = 150;
 
-    // Double cercle extérieur officiel
     ctx.beginPath();
-    ctx.arc(cx, cy, 138, 0, Math.PI * 2);
+    ctx.arc(cx, cy, 134, 0, Math.PI * 2);
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fill();
     ctx.strokeStyle = "#0F172A";
-    ctx.lineWidth = 4;
+    ctx.lineWidth = 8;
     ctx.stroke();
 
     ctx.beginPath();
-    ctx.arc(cx, cy, 130, 0, Math.PI * 2);
-    ctx.strokeStyle = "#B45309";
+    ctx.arc(cx, cy, 120, 0, Math.PI * 2);
+    ctx.strokeStyle = "#CBD5E1";
     ctx.lineWidth = 2;
     ctx.stroke();
 
-    ctx.beginPath();
-    ctx.arc(cx, cy, 100, 0, Math.PI * 2);
-    ctx.strokeStyle = "#0F172A";
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    // Étoiles latérales
-    ctx.font = "bold 16px sans-serif";
-    ctx.fillStyle = "#B45309";
+    ctx.font = "900 54px 'Helvetica Neue', Arial, sans-serif";
+    ctx.fillStyle = "#0F172A";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText("★", 35, cy);
-    ctx.fillText("★", 265, cy);
-
-    // Initiales au centre
-    const mots = (nomEcole || "ÉTABLISSEMENT SCOLAIRE").replace(/[^a-zA-ZÀ-ÿ0-9\s]/g, "").split(/\s+/).filter(Boolean);
-    let init = "";
-    if (mots.length === 1) {
-      init = mots[0].slice(0, 3).toUpperCase();
-    } else {
-      init = mots.slice(0, 3).map(m => m[0]).join("").toUpperCase();
-    }
-    if (!init) init = "SAH";
-
-    ctx.font = "bold 11px 'Helvetica Neue', Arial, sans-serif";
-    ctx.fillStyle = "#0F172A";
-    ctx.fillText("RÉPUBLIQUE · FORMATION", cx, 88);
-
-    ctx.font = "900 44px 'Helvetica Neue', Arial, sans-serif";
-    ctx.fillStyle = "#0F172A";
-    ctx.fillText(init, cx, cy + 2);
-
-    ctx.font = "bold 12px 'Helvetica Neue', Arial, sans-serif";
-    ctx.fillStyle = "#B45309";
-    ctx.fillText("EXCELLENCE", cx, 212);
+    ctx.fillText("LOGO", cx, cy + 2);
 
     return canvas.toDataURL("image/png");
   } catch (e) {
-    console.warn("Notice sceau officiel de secours :", e);
+    console.warn("Notice logo rond par défaut :", e);
     return null;
   }
 }
 
 /**
- * Récupère de façon universelle le logo de l'école ou le sceau officiel
+ * Récupère STRICTEMENT le logo de l'école ciblée ou, si absent, le rond par défaut « LOGO ».
+ * Ne lit jamais le cache d'une autre école.
  */
 function recupererLogoOuSceauPdf(ecole) {
-  let logo = ecole?.logo_url || ecole?.logo;
-  if (!logo && typeof recupererLogoEcole === "function") {
+  let logo = ecole?._pdfLogoDataUrl || ecole?.logo_url || ecole?.logo;
+  if (!logo && ecole?.id && typeof recupererLogoEcole === "function") {
     logo = recupererLogoEcole(ecole);
   }
-  if (!logo && typeof localStorage !== "undefined") {
+  if (!logo && ecole?.id && typeof localStorage !== "undefined") {
     try {
-      logo = localStorage.getItem("SAH_LOGO_ECOLE_ACTIVE") || (ecole?.id ? localStorage.getItem("SAH_LOGO_ECOLE_" + ecole.id) : null);
-      if (!logo) {
-        for (let i = 0; i < localStorage.length; i++) {
-          const k = localStorage.key(i);
-          if (k && (k.startsWith("SAH_LOGO_ECOLE_") || k === "sah_logo_ecole")) {
-            const v = localStorage.getItem(k);
-            if (v && v.trim().length > 20) {
-              logo = v;
-              break;
-            }
-          }
-        }
+      const spec = localStorage.getItem("SAH_LOGO_ECOLE_" + ecole.id);
+      if (spec && spec.trim().length > 0 && spec !== "null" && spec !== "undefined") {
+        logo = spec;
       }
     } catch (_) {}
   }
-  if (!logo) {
-    logo = genererSceauOfficielSecours(ecole?.nom);
+  if (!logo || String(logo).trim().length === 0 || logo === "null" || logo === "undefined") {
+    logo = genererSceauOfficielSecours();
   }
   return logo;
 }
 
 /**
- * Prépare et précharge le logo de l'école (conversion des URLs distantes en DataURL si nécessaire)
+ * Prépare et précharge le logo de l'école (conversion des URLs distantes / SVG en PNG DataURL)
+ * sans polluer ecole.logo_url lorsqu'aucun logo personnalisé n'est défini.
  */
 async function preparerEcoleLogoPourPdf(ecole) {
   if (!ecole) return null;
-  if (typeof enrichirEcoleAvecLogo === "function") {
+  if (typeof enrichirEcoleAvecLogo === "function" && ecole.id) {
     try { enrichirEcoleAvecLogo(ecole, ecole.id); } catch (_) {}
   }
-  let logo = recupererLogoOuSceauPdf(ecole);
+
+  let logoPerso = ecole.logo_url || ecole.logo;
+  if (!logoPerso && ecole.id && typeof recupererLogoEcole === "function") {
+    logoPerso = recupererLogoEcole(ecole);
+  }
+  const aLogoPerso = Boolean(logoPerso && String(logoPerso).trim().length > 0 && logoPerso !== "null" && logoPerso !== "undefined");
+  let logo = aLogoPerso ? logoPerso : genererSceauOfficielSecours();
   if (!logo) return null;
 
   const convertirEnPngDataUrl = (src) => new Promise((resolve) => {
+    if (typeof Image === "undefined" || typeof document === "undefined") {
+      resolve(src);
+      return;
+    }
     try {
       const img = new Image();
       img.crossOrigin = "Anonymous";
@@ -524,33 +521,30 @@ async function preparerEcoleLogoPourPdf(ecole) {
     }
   });
 
-  // Si c'est un SVG en Data URL, le convertir en PNG haute résolution pour préserver les dimensions sous jsPDF
   if (typeof logo === "string" && logo.startsWith("data:image/svg")) {
     const pngUrl = await convertirEnPngDataUrl(logo);
-    ecole.logo_url = pngUrl;
-    ecole.logo = pngUrl;
+    ecole._pdfLogoDataUrl = pngUrl;
+    if (aLogoPerso) { ecole.logo_url = pngUrl; ecole.logo = pngUrl; }
     return pngUrl;
   }
 
-  // Si c'est déjà un data:image bitmap (PNG/JPEG/WEBP), le conserver tel quel
   if (typeof logo === "string" && logo.startsWith("data:image/")) {
-    ecole.logo_url = logo;
-    ecole.logo = logo;
+    ecole._pdfLogoDataUrl = logo;
+    if (aLogoPerso) { ecole.logo_url = logo; ecole.logo = logo; }
     return logo;
   }
 
-  // Si c'est une URL HTTP/HTTPS ou un chemin relatif, le convertir en Data URL PNG
   if (typeof logo === "string" && (logo.startsWith("http") || logo.startsWith("/") || logo.startsWith("./"))) {
     const dataUrl = await convertirEnPngDataUrl(logo);
     if (dataUrl) {
-      ecole.logo_url = dataUrl;
-      ecole.logo = dataUrl;
+      ecole._pdfLogoDataUrl = dataUrl;
+      if (aLogoPerso) { ecole.logo_url = dataUrl; ecole.logo = dataUrl; }
       return dataUrl;
     }
   }
 
-  ecole.logo_url = logo;
-  ecole.logo = logo;
+  ecole._pdfLogoDataUrl = logo;
+  if (aLogoPerso) { ecole.logo_url = logo; ecole.logo = logo; }
   return logo;
 }
 
@@ -2828,13 +2822,697 @@ async function telechargerPdfCouponAcces(coupon, ecole = null) {
   }
 }
 
+// -------------------------------------------------------------
+// 8. RAPPORT GÉNÉRAL MULTI-CLASSES DE L'ÉCOLE (Format Portrait A4)
+// -------------------------------------------------------------
+function trierClassesLogiquePdf(classes) {
+  const ordre = [
+    "MATERNELLE 1", "MATERNELLE 2", "MATERNELLE", "CI", "CP1", "CP2",
+    "CE1", "CE2", "CM1", "CM2", "6EME", "6ÈME", "5EME", "5ÈME", "4EME", "4ÈME", "3EME", "3ÈME"
+  ];
+  const score = (c) => {
+    const niv = String(c?.niveau_base || c?.nom || "").toUpperCase().trim();
+    const idx = ordre.findIndex(o => niv === o || niv.startsWith(o));
+    return idx === -1 ? 999 : idx;
+  };
+  return [...(classes || [])].sort((a, b) => {
+    const d = score(a) - score(b);
+    if (d !== 0) return d;
+    return String(a?.nom || "").localeCompare(String(b?.nom || ""), "fr");
+  });
+}
+
+function calculerSyntheseRapportGeneral({ ecole, periode, classes = [], eleves = [], notes = [] }) {
+  const ecoleId = ecole?.id ? String(ecole.id) : null;
+  const classesEcole = trierClassesLogiquePdf(
+    (classes || []).filter(c => c && (!ecoleId || !c.ecole_id || String(c.ecole_id) === ecoleId))
+  );
+  const elevesEcole = (eleves || []).filter(e => e && (!ecoleId || !e.ecole_id || String(e.ecole_id) === ecoleId));
+  const notesEcole = (notes || []).filter(n => {
+    if (!n) return false;
+    if (ecoleId && n.ecole_id && String(n.ecole_id) !== ecoleId) return false;
+    if (periode && n.periode && String(n.periode) !== String(periode)) return false;
+    return true;
+  });
+
+  const classesData = [];
+  const totaux = {
+    nbClasses: classesEcole.length,
+    nbClassesEvaluees: 0,
+    garcons: 0,
+    filles: 0,
+    totalInscrits: 0,
+    garconsComposants: 0,
+    fillesComposantes: 0,
+    composants: 0,
+    absents: 0,
+    garconsAdmis: 0,
+    fillesAdmis: 0,
+    admis: 0,
+    garconsAjournes: 0,
+    fillesAjournees: 0,
+    ajournes: 0,
+    sommeMoyennesPonderees: 0,
+    pourcentage: "0.00",
+    pourcentageGarcons: "0.00",
+    pourcentageFilles: "0.00",
+    moyenneGeneraleEcole: "0.00",
+    tauxParticipation: "0.0",
+    meilleureClasse: null,
+    meilleurEleve: null,
+    plusFaibleEleve: null
+  };
+
+  classesEcole.forEach(cls => {
+    const elevesClasse = elevesEcole.filter(e => String(e.classe_id) === String(cls.id));
+    const notesClasse = notesEcole.filter(n => String(n.classe_id) === String(cls.id));
+    const rapport = typeof calculerRapportClasse === "function"
+      ? calculerRapportClasse(elevesClasse, notesClasse, cls.niveau_base, ecole)
+      : { resultats: [], stats: { garcons: 0, filles: 0, totalInscrits: 0, garconsComposants: 0, fillesComposantes: 0, composants: 0, garconsAdmis: 0, fillesAdmis: 0, admis: 0, garconsAjournes: 0, fillesAjournees: 0, ajournes: 0, pourcentage: "0.00", pourcentageGarcons: "0.00", pourcentageFilles: "0.00", moyenneClasse: "0.00", moyenneMax: "0.00", moyenneMin: "0.00", eleveMax: "-", eleveMin: "-" }, statsMatieres: [] };
+
+    const st = rapport.stats || {};
+    const nbComp = Number(st.composants || 0);
+    const moyClsNum = Number(st.moyenneClasse || 0);
+    if (nbComp > 0) {
+      totaux.nbClassesEvaluees++;
+      totaux.sommeMoyennesPonderees += moyClsNum * nbComp;
+    }
+
+    totaux.garcons += Number(st.garcons || 0);
+    totaux.filles += Number(st.filles || 0);
+    totaux.totalInscrits += Number(st.totalInscrits || 0);
+    totaux.garconsComposants += Number(st.garconsComposants || 0);
+    totaux.fillesComposantes += Number(st.fillesComposantes || 0);
+    totaux.composants += nbComp;
+    totaux.garconsAdmis += Number(st.garconsAdmis || 0);
+    totaux.fillesAdmis += Number(st.fillesAdmis || 0);
+    totaux.admis += Number(st.admis || 0);
+    totaux.garconsAjournes += Number(st.garconsAjournes || 0);
+    totaux.fillesAjournees += Number(st.fillesAjournees || 0);
+    totaux.ajournes += Number(st.ajournes || 0);
+
+    if (nbComp > 0) {
+      if (!totaux.meilleureClasse || moyClsNum > totaux.meilleureClasse.moyenne) {
+        totaux.meilleureClasse = {
+          nom: cls.nom || "-",
+          moyenne: moyClsNum,
+          pourcentage: st.pourcentage || "0.00",
+          composants: nbComp
+        };
+      }
+      const resTries = rapport.resultats || [];
+      if (resTries.length > 0) {
+        const premier = resTries[0];
+        const dernier = resTries[resTries.length - 1];
+        if (!totaux.meilleurEleve || premier.moyenneGenerale > totaux.meilleurEleve.moyenne) {
+          totaux.meilleurEleve = {
+            nom: premier.nom || "-",
+            classe: cls.nom || "-",
+            moyenne: Number(premier.moyenneGenerale || 0)
+          };
+        }
+        if (!totaux.plusFaibleEleve || dernier.moyenneGenerale < totaux.plusFaibleEleve.moyenne) {
+          totaux.plusFaibleEleve = {
+            nom: dernier.nom || "-",
+            classe: cls.nom || "-",
+            moyenne: Number(dernier.moyenneGenerale || 0)
+          };
+        }
+      }
+    }
+
+    classesData.push({
+      classe: { ...cls, ecoles: ecole },
+      eleves: elevesClasse,
+      rapport
+    });
+  });
+
+  totaux.absents = Math.max(0, totaux.totalInscrits - totaux.composants);
+  totaux.pourcentage = totaux.composants > 0 ? ((totaux.admis / totaux.composants) * 100).toFixed(2) : "0.00";
+  totaux.pourcentageGarcons = totaux.garconsComposants > 0 ? ((totaux.garconsAdmis / totaux.garconsComposants) * 100).toFixed(2) : "0.00";
+  totaux.pourcentageFilles = totaux.fillesComposantes > 0 ? ((totaux.fillesAdmis / totaux.fillesComposantes) * 100).toFixed(2) : "0.00";
+  totaux.moyenneGeneraleEcole = totaux.composants > 0 ? (totaux.sommeMoyennesPonderees / totaux.composants).toFixed(2) : "0.00";
+  totaux.tauxParticipation = totaux.totalInscrits > 0 ? ((totaux.composants / totaux.totalInscrits) * 100).toFixed(1) : "0.0";
+
+  return { ecole, periode, classesData, totaux };
+}
+
+async function telechargerPdfRapportGeneral(params = {}) {
+  let { ecole, periode, classesData, totaux, classes, eleves, notes } = params;
+  if (!ecole) ecole = {};
+  if (typeof enrichirEcoleAvecLogo === "function" && ecole.id) {
+    enrichirEcoleAvecLogo(ecole, ecole.id);
+  }
+  const okLogo = await verifierLogoEcoleAvantAction(ecole);
+  if (!okLogo) return;
+
+  if (!Array.isArray(classesData) || !totaux) {
+    const calc = calculerSyntheseRapportGeneral({ ecole, periode, classes: classes || [], eleves: eleves || [], notes: notes || [] });
+    classesData = calc.classesData;
+    totaux = calc.totaux;
+  }
+
+  if (!classesData || classesData.length === 0) {
+    afficherNotificationPdf("⚠️ Aucune classe trouvée pour cet établissement.", "erreur");
+    return;
+  }
+
+  return await executerAvecControleQuota(ecole, 1, async () => {
+    afficherNotificationPdf(`⏳ Génération du rapport général (${classesData.length} classe${classesData.length > 1 ? "s" : ""})...`, "chargement");
+    try {
+      await chargerJsPdf();
+      const doc = creerInstanceJsPdf({ orientation: "portrait", unit: "mm", format: "a4" });
+
+      // ─── Chargement du directeur & titulaires depuis Supabase/store si disponible ───
+      let directeurAffiche = ecole?.directeur_nom || "";
+      const titulairesMap = {};
+      if (typeof supabaseClient !== "undefined" && ecole?.id) {
+        try {
+          const { data: profsDb } = await supabaseClient
+            .from("profiles")
+            .select("role, nom_complet, titre, classe_id")
+            .eq("ecole_id", ecole.id);
+          if (Array.isArray(profsDb)) {
+            profsDb.forEach(p => {
+              if (!p || !p.nom_complet) return;
+              const nomFmt = `${p.titre || "M."} ${p.nom_complet}`.trim();
+              if (p.role === "directeur" && !directeurAffiche) directeurAffiche = nomFmt;
+              if (p.role === "enseignant" && p.classe_id) {
+                titulairesMap[p.classe_id] = titulairesMap[p.classe_id]
+                  ? (titulairesMap[p.classe_id].includes(nomFmt) ? titulairesMap[p.classe_id] : `${titulairesMap[p.classe_id]} / ${nomFmt}`)
+                  : nomFmt;
+              }
+            });
+          }
+        } catch (_) {}
+      }
+      if (!directeurAffiche) directeurAffiche = "La Direction";
+
+      const nomEcoleAffiche = typeof extraireNomEcole === "function"
+        ? extraireNomEcole(ecole, "ÉTABLISSEMENT SCOLAIRE")
+        : (ecole.nom || "ÉTABLISSEMENT SCOLAIRE");
+      const anneeScolaire = classesData[0]?.classe?.annee_scolaire || (typeof anneeScolaireDeDate === "function" ? anneeScolaireDeDate(new Date()) : "");
+      const lieuTel = `${ecole.lieu ? "Lieu : " + ecole.lieu : ""}${ecole.telephone ? (ecole.lieu ? "  |  " : "") + "Tél : " + ecole.telephone : ""}`.trim();
+
+      // ═════════════════════════════════════════════════════════════════
+      // PAGE 1 : SYNTHÈSE GÉNÉRALE DE L'ÉTABLISSEMENT (TOUTES LES CLASSES)
+      // ═════════════════════════════════════════════════════════════════
+      dessinerLogoEtFiligranePdf(doc, ecole, { orientation: "portrait" });
+
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(12.5);
+      doc.setTextColor(0, 0, 0);
+      doc.text(nomEcoleAffiche.toUpperCase(), 12, 13, { maxWidth: 74 });
+
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(9);
+      if (lieuTel) doc.text(lieuTel, 12, 19, { maxWidth: 74 });
+      doc.setFont("helvetica", "bold");
+      doc.text(`Direction : ${directeurAffiche}`, 12, 24, { maxWidth: 74 });
+
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(9.5);
+      doc.text(`Année scolaire : ${anneeScolaire || "-"}`, 198, 13, { align: "right" });
+      doc.text(`Classes : ${totaux.nbClasses} (${totaux.nbClassesEvaluees} évaluée${totaux.nbClassesEvaluees > 1 ? "s" : ""})`, 198, 18.5, { align: "right" });
+      doc.setFont("helvetica", "normal");
+      doc.text(`Effectif total : ${totaux.totalInscrits} élève${totaux.totalInscrits > 1 ? "s" : ""}`, 198, 24, { align: "right" });
+
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(13.5);
+      doc.text("RAPPORT GÉNÉRAL D'ÉVALUATION — TOUTES LES CLASSES", 105, 33, { align: "center" });
+      doc.setFontSize(10.5);
+      doc.text(String(periode || "ÉVALUATION").toUpperCase(), 105, 38.5, { align: "center" });
+
+      // 1. Synthèse globale par sexe
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(9.8);
+      doc.text("1. SYNTHÈSE GLOBALE DE L'ÉTABLISSEMENT PAR SEXE", 12, 45);
+
+      appliquerAutoTable(doc, {
+        startY: 47.5,
+        margin: { left: 12, right: 12 },
+        head: [["Désignation", "Garçons (M)", "Filles (F)", "Total École"]],
+        body: [
+          ["Effectif total inscrit", totaux.garcons, totaux.filles, totaux.totalInscrits],
+          ["Effectif ayant composé", totaux.garconsComposants, totaux.fillesComposantes, totaux.composants],
+          ["Absents / Non-composants", totaux.garcons - totaux.garconsComposants, totaux.filles - totaux.fillesComposantes, totaux.absents],
+          ["Admis", totaux.garconsAdmis, totaux.fillesAdmis, totaux.admis],
+          ["Ajournés", totaux.garconsAjournes, totaux.fillesAjournees, totaux.ajournes],
+          ["Taux de réussite global", `${totaux.pourcentageGarcons} %`, `${totaux.pourcentageFilles} %`, `${totaux.pourcentage} %`]
+        ],
+        theme: "grid",
+        styles: { fontSize: 8.6, cellPadding: 1.8, halign: "center", textColor: [0, 0, 0], lineColor: [0, 0, 0], lineWidth: 0.25, fillColor: [255, 255, 255] },
+        alternateRowStyles: { fillColor: [255, 255, 255] },
+        headStyles: { fillColor: [241, 245, 249], textColor: [0, 0, 0], fontStyle: "bold", lineWidth: 0.35, lineColor: [0, 0, 0], fontSize: 8.6 },
+        columnStyles: {
+          0: { halign: "left", fontStyle: "bold", cellWidth: 66 },
+          3: { fontStyle: "bold" }
+        }
+      });
+
+      let yCourant = (doc.lastAutoTable ? doc.lastAutoTable.finalY : 100) + 7;
+
+      // 2. Tableau comparatif de toutes les classes
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(9.8);
+      doc.text("2. BILAN COMPARATIF PAR CLASSE", 12, yCourant);
+
+      const lignesComparatif = classesData.map((item, idx) => {
+        const cls = item.classe;
+        const st = item.rapport?.stats || {};
+        const titNom = cls.enseignant_nom
+          ? `${cls.enseignant_titre || "M."} ${cls.enseignant_nom}`.trim()
+          : (titulairesMap[cls.id] || "—");
+        const comp = Number(st.composants || 0);
+        return [
+          idx + 1,
+          cls.nom || "-",
+          titNom,
+          st.totalInscrits || 0,
+          comp,
+          st.admis || 0,
+          st.ajournes || 0,
+          comp > 0 ? `${st.pourcentage} %` : "—",
+          comp > 0 ? `${st.moyenneClasse}` : "—",
+          comp > 0 ? `${st.moyenneMax} / ${st.moyenneMin}` : "—"
+        ];
+      });
+
+      lignesComparatif.push([
+        "",
+        "TOTAL ÉCOLE",
+        `${totaux.nbClasses} classe(s)`,
+        totaux.totalInscrits,
+        totaux.composants,
+        totaux.admis,
+        totaux.ajournes,
+        `${totaux.pourcentage} %`,
+        totaux.moyenneGeneraleEcole,
+        totaux.meilleurEleve ? `${totaux.meilleurEleve.moyenne.toFixed(2)}` : "—"
+      ]);
+
+      appliquerAutoTable(doc, {
+        startY: yCourant + 2.5,
+        margin: { left: 12, right: 12 },
+        head: [["N°", "Classe", "Titulaire", "Inscr.", "Comp.", "Admis", "Ajourn.", "% Réuss.", "Moy./20", "Max / Min"]],
+        body: lignesComparatif,
+        theme: "grid",
+        styles: { fontSize: 8, cellPadding: 1.7, halign: "center", textColor: [0, 0, 0], lineColor: [0, 0, 0], lineWidth: 0.25, fillColor: [255, 255, 255] },
+        alternateRowStyles: { fillColor: [255, 255, 255] },
+        headStyles: { fillColor: [241, 245, 249], textColor: [0, 0, 0], fontStyle: "bold", lineWidth: 0.35, lineColor: [0, 0, 0], fontSize: 7.8 },
+        columnStyles: {
+          0: { cellWidth: 8 },
+          1: { halign: "left", fontStyle: "bold", cellWidth: 26 },
+          2: { halign: "left", cellWidth: 40 },
+          3: { cellWidth: 13 },
+          4: { cellWidth: 13 },
+          5: { cellWidth: 14 },
+          6: { cellWidth: 14 },
+          7: { cellWidth: 18, fontStyle: "bold" },
+          8: { cellWidth: 17, fontStyle: "bold" },
+          9: { cellWidth: 23 }
+        },
+        didParseCell: (data) => {
+          if (data.section === "body" && data.row.index === lignesComparatif.length - 1) {
+            data.cell.styles.fillColor = [241, 245, 249];
+            data.cell.styles.fontStyle = "bold";
+          }
+        }
+      });
+
+      yCourant = (doc.lastAutoTable ? doc.lastAutoTable.finalY : yCourant + 40) + 7;
+      if (yCourant + 42 > 282) {
+        doc.addPage();
+        dessinerLogoEtFiligranePdf(doc, ecole, { orientation: "portrait" });
+        yCourant = 34;
+      }
+
+      // 3. Indicateurs clés de l'établissement
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(9.8);
+      doc.text("3. INDICATEURS CLÉS DE L'ÉTABLISSEMENT", 12, yCourant);
+
+      const txtMeilleureClasse = totaux.meilleureClasse
+        ? `${totaux.meilleureClasse.nom} (${totaux.meilleureClasse.moyenne.toFixed(2)}/20 · ${totaux.meilleureClasse.pourcentage}%)`
+        : "Aucune note enregistrée";
+      const txtMeilleurEleve = totaux.meilleurEleve
+        ? `${totaux.meilleurEleve.nom} [${totaux.meilleurEleve.classe}] : ${totaux.meilleurEleve.moyenne.toFixed(2)}/20`
+        : "—";
+
+      appliquerAutoTable(doc, {
+        startY: yCourant + 2.5,
+        margin: { left: 12, right: 12 },
+        body: [
+          [`Moyenne générale de l'école : ${totaux.moyenneGeneraleEcole} / 20`, `Taux de participation : ${totaux.tauxParticipation} % (${totaux.composants}/${totaux.totalInscrits})`],
+          [`Classe la plus performante : ${txtMeilleureClasse}`, `Meilleur(e) élève : ${txtMeilleurEleve}`]
+        ],
+        theme: "grid",
+        styles: { fontSize: 8.4, cellPadding: 2, halign: "left", textColor: [0, 0, 0], lineColor: [0, 0, 0], lineWidth: 0.25, fillColor: [255, 255, 255] },
+        alternateRowStyles: { fillColor: [255, 255, 255] }
+      });
+
+      let ySignGen = (doc.lastAutoTable ? doc.lastAutoTable.finalY : yCourant + 22) + 10;
+      if (ySignGen + 22 > 285) {
+        doc.addPage();
+        ySignGen = 22;
+      }
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(10.5);
+      doc.text(`Fait à ${ecole.lieu || "................"}, le ${new Date().toLocaleDateString("fr-FR")}`, 45, ySignGen, { align: "center" });
+      doc.text("Visa de la Direction (Date et Cachet)", 160, ySignGen, { align: "center" });
+      doc.setFontSize(9.8);
+      doc.text(directeurAffiche, 160, ySignGen + 6, { align: "center" });
+
+      // ═════════════════════════════════════════════════════════════════
+      // PAGES SUIVANTES : RAPPORT DÉTAILLÉ POUR CHAQUE CLASSE DE L'ÉCOLE
+      // ═════════════════════════════════════════════════════════════════
+      for (let i = 0; i < classesData.length; i++) {
+        const item = classesData[i];
+        const cls = item.classe;
+        const rap = item.rapport || { stats: {}, statsMatieres: [] };
+        const st = rap.stats || {};
+        const matStats = rap.statsMatieres || [];
+        const titNom = cls.enseignant_nom
+          ? `${cls.enseignant_titre || "M."} ${cls.enseignant_nom}`.trim()
+          : (titulairesMap[cls.id] || "Enseignant non assigné");
+
+        doc.addPage();
+        dessinerLogoEtFiligranePdf(doc, ecole, { orientation: "portrait" });
+
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(12);
+        doc.setTextColor(0, 0, 0);
+        doc.text(nomEcoleAffiche.toUpperCase(), 12, 13, { maxWidth: 74 });
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(9);
+        if (lieuTel) doc.text(lieuTel, 12, 19, { maxWidth: 74 });
+        doc.setFont("helvetica", "bold");
+        doc.text(`Direction : ${directeurAffiche}`, 12, 24, { maxWidth: 74 });
+
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(10);
+        doc.text(`Classe : ${cls.nom || "-"}`, 198, 13, { align: "right" });
+        doc.text(`Titulaire : ${titNom}`, 198, 18.5, { align: "right" });
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(9.2);
+        doc.text(`Inscrits : ${st.totalInscrits || 0}  |  Composants : ${st.composants || 0}`, 198, 24, { align: "right" });
+
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(12.5);
+        doc.text(`RAPPORT D'ÉVALUATION — ${(cls.nom || "CLASSE").toUpperCase()} (${i + 1}/${classesData.length})`, 105, 32, { align: "center" });
+        doc.setFontSize(10);
+        doc.text(String(periode || "").toUpperCase(), 105, 37, { align: "center" });
+
+        // 1. Synthèse par sexe de la classe
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(9.5);
+        doc.text("1. SYNTHÈSE DES RÉSULTATS PAR SEXE", 12, 43);
+
+        appliquerAutoTable(doc, {
+          startY: 45.5,
+          margin: { left: 12, right: 12 },
+          head: [["Désignation", "Garçons", "Filles", "Total Classe"]],
+          body: [
+            ["Inscrits", st.garcons || 0, st.filles || 0, st.totalInscrits || 0],
+            ["Ayant composé", st.garconsComposants || 0, st.fillesComposantes || 0, st.composants || 0],
+            ["Absents / Non-composants", (st.garcons || 0) - (st.garconsComposants || 0), (st.filles || 0) - (st.fillesComposantes || 0), (st.totalInscrits || 0) - (st.composants || 0)],
+            ["Admis", st.garconsAdmis || 0, st.fillesAdmis || 0, st.admis || 0],
+            ["Ajournés", st.garconsAjournes || 0, st.fillesAjournees || 0, st.ajournes || 0],
+            ["Taux de réussite", `${st.pourcentageGarcons || "0.00"} %`, `${st.pourcentageFilles || "0.00"} %`, `${st.pourcentage || "0.00"} %`]
+          ],
+          theme: "grid",
+          styles: { fontSize: 8.6, cellPadding: 1.8, halign: "center", textColor: [0, 0, 0], lineColor: [0, 0, 0], lineWidth: 0.25, fillColor: [255, 255, 255] },
+          alternateRowStyles: { fillColor: [255, 255, 255] },
+          headStyles: { fillColor: [241, 245, 249], textColor: [0, 0, 0], fontStyle: "bold", lineWidth: 0.35, lineColor: [0, 0, 0], fontSize: 8.6 },
+          columnStyles: { 0: { halign: "left", fontStyle: "bold", cellWidth: 62 }, 3: { fontStyle: "bold" } }
+        });
+
+        let yCls = (doc.lastAutoTable ? doc.lastAutoTable.finalY : 95) + 6.5;
+
+        // 2. Indicateurs de la classe
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(9.5);
+        doc.text("2. INDICATEURS CLÉS DE LA CLASSE", 12, yCls);
+
+        const tauxPartCls = Number(st.totalInscrits || 0) > 0
+          ? ((Number(st.composants || 0) / Number(st.totalInscrits || 0)) * 100).toFixed(1)
+          : "0.0";
+        const barCls = Number(st.totalMaxPoints || 0) > 0 ? ` / ${st.totalMaxPoints}` : "";
+        const ptForteCls = st.pointMax !== undefined ? st.pointMax : "-";
+        const ptFaibleCls = st.pointMin !== undefined ? st.pointMin : "-";
+
+        appliquerAutoTable(doc, {
+          startY: yCls + 2.5,
+          margin: { left: 12, right: 12 },
+          body: [
+            [
+              `Plus fort point : ${ptForteCls}${barCls} (${st.elevePointMax || st.eleveMax || "—"})`,
+              `Plus faible point : ${ptFaibleCls}${barCls} (${st.elevePointMin || st.eleveMin || "—"})`
+            ],
+            [
+              `Plus forte moyenne : ${st.moyenneMax || "0.00"} / 20 (${st.eleveMax || "—"})`,
+              `Plus faible moyenne : ${st.moyenneMin || "0.00"} / 20 (${st.eleveMin || "—"})`
+            ],
+            [
+              `Moyenne générale de la classe : ${st.moyenneClasse || "0.00"} / 20`,
+              `Taux de participation : ${tauxPartCls} %`
+            ]
+          ],
+          theme: "grid",
+          styles: { fontSize: 8.4, cellPadding: 1.8, halign: "left", textColor: [0, 0, 0], lineColor: [0, 0, 0], lineWidth: 0.25, fillColor: [255, 255, 255] },
+          alternateRowStyles: { fillColor: [255, 255, 255] }
+        });
+
+        yCls = (doc.lastAutoTable ? doc.lastAutoTable.finalY : yCls + 24) + 6.5;
+
+        // 3. Bilan par matière
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(9.5);
+        doc.text("3. BILAN PAR MATIÈRE / DISCIPLINE", 12, yCls);
+
+        if (matStats.length > 0) {
+          const estColCls = typeof estCollege === "function" ? estCollege(cls.niveau_base) : false;
+          appliquerAutoTable(doc, {
+            startY: yCls + 2.5,
+            margin: { left: 12, right: 12 },
+            head: [["Matière", "Coeff / Barème", "Note Forte", "Note Faible", "Moyenne", "Admis", "% Réussite"]],
+            body: matStats.map(m => [
+              m.matiere,
+              estColCls ? "Coeff. " + m.coeff : "/" + m.maxNote,
+              m.noteForte,
+              m.noteFaible,
+              m.moyenne,
+              `${m.nbAdmis} / ${m.nbNotes}`,
+              `${m.pourcentage} %`
+            ]),
+            theme: "grid",
+            styles: { fontSize: 8.2, cellPadding: 1.7, halign: "center", textColor: [0, 0, 0], lineColor: [0, 0, 0], lineWidth: 0.25, fillColor: [255, 255, 255] },
+            alternateRowStyles: { fillColor: [255, 255, 255] },
+            headStyles: { fillColor: [241, 245, 249], textColor: [0, 0, 0], fontStyle: "bold", lineWidth: 0.35, lineColor: [0, 0, 0], fontSize: 8.2 },
+            columnStyles: { 0: { halign: "left", fontStyle: "bold", cellWidth: 50 } }
+          });
+          yCls = doc.lastAutoTable ? doc.lastAutoTable.finalY : yCls + 30;
+        } else {
+          doc.setFont("helvetica", "italic");
+          doc.setFontSize(9);
+          doc.text("Aucune note enregistrée pour cette classe sur la période sélectionnée.", 12, yCls + 7);
+          yCls += 14;
+        }
+
+        let ySignCls = yCls + 9;
+        if (ySignCls + 22 > 285) {
+          doc.addPage();
+          ySignCls = 22;
+        }
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(10.5);
+        doc.text("L'Enseignant(e) Titulaire", 45, ySignCls, { align: "center" });
+        doc.setFontSize(9.5);
+        doc.text(titNom, 45, ySignCls + 6, { align: "center" });
+
+        doc.setFontSize(10.5);
+        doc.text("Visa de la Direction (Date et Cachet)", 165, ySignCls, { align: "center" });
+        doc.setFontSize(9.5);
+        doc.text(directeurAffiche, 165, ySignCls + 6, { align: "center" });
+      }
+
+      const nomFichier = `Rapport_General_Toutes_Classes_${nettoyerNomFichier(nomEcoleAffiche)}_${nettoyerNomFichier(periode)}.pdf`;
+      appliquerFiligranePremierPlanPdf(doc, ecole, { orientation: "portrait" });
+      const resSave = sauvegarderDocumentPdf(doc, nomFichier);
+      afficherNotificationPdf(`✅ <b>${nomFichier}</b> téléchargé avec succès !`, "succes");
+      return resSave;
+    } catch (err) {
+      console.error("Erreur rapport général PDF :", err);
+      afficherNotificationPdf(`❌ Erreur lors de la création du rapport général PDF : ${err.message || err}`, "erreur");
+      throw err;
+    }
+  });
+}
+
+async function telechargerRecuAbonnementPdf(paiement) {
+  if (!paiement) return;
+  return chargerJsPdf().then(async () => {
+    try {
+      const doc = creerInstanceJsPdf({ orientation: "portrait", unit: "mm", format: "a4" });
+      const pageWidth = 210;
+      const pageHeight = 297;
+      const margin = 15;
+      let y = 15;
+
+      let ecoleObj = { 
+        id: paiement.ecole_id, 
+        nom: paiement.ecole_nom,
+        logo_url: "/assets/aistudio/file_00000000140881f48d2d88ce9c256d22_bb6b3bc1.png",
+        logo: "/assets/aistudio/file_00000000140881f48d2d88ce9c256d22_bb6b3bc1.png"
+      };
+      if (paiement.ecole_id && typeof localStorage !== "undefined") {
+        try {
+          const cached = JSON.parse(localStorage.getItem("SAH_ECOLE_" + paiement.ecole_id) || "null");
+          if (cached) {
+            ecoleObj = cached;
+            if (!ecoleObj.logo_url && !ecoleObj.logo) {
+              ecoleObj.logo_url = "/assets/aistudio/file_00000000140881f48d2d88ce9c256d22_bb6b3bc1.png";
+            }
+          }
+        } catch (_) {}
+      }
+      const logoData = await preparerEcoleLogoPourPdf(ecoleObj).catch(() => null) || "/assets/aistudio/file_00000000140881f48d2d88ce9c256d22_bb6b3bc1.png";
+
+      if (logoData) {
+        try {
+          appliquerFiligranePremierPlanPdf(doc, ecoleObj, { orientation: "portrait", opacity: 0.12 });
+        } catch (_) {}
+      }
+
+      // Header banner (Blue theme professional)
+      doc.setFillColor(2, 132, 199);
+      doc.rect(margin, y, pageWidth - (margin * 2), 30, "F");
+      
+      if (logoData) {
+        try {
+          dessinerImagePdfSecurisee(doc, logoData, margin + 4, y + 3, 24, 24);
+        } catch (_) {}
+      }
+
+      doc.setTextColor(255, 255, 255);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(15);
+      doc.text("SAH GESTION SCOLAIRE", margin + 32, y + 9);
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(10);
+      doc.text("Fondateur : SOSSOU AGBODO Honoré · Email : honoreagbodo@gmail.com", margin + 32, y + 16.5);
+      doc.text("Tél : +228 97293961 / +228 91990026 · https://sah-ecole.com", margin + 32, y + 23);
+      
+      y += 36;
+
+      // Title box / Receipt badge
+      doc.setFillColor(240, 249, 255);
+      doc.setDrawColor(186, 230, 253);
+      doc.roundedRect(margin, y, pageWidth - (margin * 2), 18, 2, 2, "FD");
+      doc.setTextColor(0, 0, 0);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(13);
+      doc.text("REÇU OFFICIEL DE PAIEMENT D'ABONNEMENT", margin + 6, y + 11.5);
+      
+      const refTxt = `Réf : ${paiement.reference_transaction || paiement.id || 'SAH-' + Date.now()}`;
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(10.5);
+      doc.text(refTxt, pageWidth - margin - 6, y + 11.5, { align: "right" });
+
+      y += 24;
+
+      const dateStr = paiement.created_at ? new Date(paiement.created_at).toLocaleString("fr-FR") : new Date().toLocaleString("fr-FR");
+      const ecoleNom = paiement.ecole_nom || "Établissement Scolaire";
+      const planNom = paiement.nom_plan || paiement.plan || "Abonnement Annuel";
+      const montantFmt = (typeof formaterMontantFcfa === "function") ? formaterMontantFcfa(paiement.montant) : `${paiement.montant || 0} F CFA`;
+      const moyenPaiement = paiement.moyen_paiement || "Espèces / Mobile";
+      const payeurNom = paiement.telephone_payeur || paiement.demandeur_nom || "Directeur / Payeur";
+
+      const dataLignes = [
+        ["Date et Heure du Paiement", dateStr],
+        ["Établissement Bénéficiaire", ecoleNom],
+        ["Formule d'Abonnement (9 mois)", planNom],
+        ["Nom du Payeur", payeurNom],
+        ["Moyen de Paiement", moyenPaiement],
+        ["Montant Total Réglé", montantFmt],
+        ["Statut de la Transaction", (paiement.statut === "valide" || paiement.statut === "actif") ? "VALIDÉ ET ACTIVÉ" : "EN ATTENTE"]
+      ];
+
+      appliquerAutoTable(doc, {
+        startY: y,
+        head: [["Information Clé", "Détail de la Transaction (Abonnement Officiel)"]],
+        body: dataLignes,
+        theme: "grid",
+        headStyles: { fillColor: [2, 132, 199], textColor: [255, 255, 255], fontStyle: "bold", fontSize: 11 },
+        bodyStyles: { textColor: [0, 0, 0], fontSize: 11, fontStyle: "bold" },
+        columnStyles: { 0: { cellWidth: 75, fontStyle: "bold", textColor: [0, 0, 0] }, 1: { cellWidth: 105, fontStyle: "bold", textColor: [0, 0, 0] } },
+        margin: { left: margin, right: margin }
+      });
+
+      y = doc.lastAutoTable.finalY + 14;
+
+      // Validity note box
+      doc.setFillColor(240, 249, 255);
+      doc.setDrawColor(186, 230, 253);
+      doc.roundedRect(margin, y, pageWidth - (margin * 2), 22, 2, 2, "FD");
+      doc.setTextColor(0, 0, 0);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(9.5);
+      doc.text("Ce reçu officiel certifie le règlement complet de l'abonnement annuel (9 mois) par le payeur désigné.", margin + 6, y + 9);
+      doc.text("Émis par le Fondateur SOSSOU AGBODO Honoré pour servir et valoir ce que de droit.", margin + 6, y + 16);
+
+      y += 28;
+
+      // Signature box
+      const sigBoxWidth = 85;
+      const sigBoxHeight = 40;
+      const sigX = pageWidth - margin - sigBoxWidth;
+
+      doc.setDrawColor(2, 132, 199);
+      doc.setFillColor(255, 255, 255);
+      doc.roundedRect(sigX, y, sigBoxWidth, sigBoxHeight, 2, 2, "FD");
+      
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(10.5);
+      doc.setTextColor(0, 0, 0);
+      doc.text("SOSSOU AGBODO Honoré", sigX + (sigBoxWidth / 2), y + 8, { align: "center" });
+      doc.setFontSize(9.5);
+      doc.text("Fondateur & Créateur (SAH)", sigX + (sigBoxWidth / 2), y + 14, { align: "center" });
+
+      doc.setFont("helvetica", "italic");
+      doc.setFontSize(8.5);
+      doc.setTextColor(0, 0, 0);
+      doc.text("(Espace réservé à votre signature manuscrite)", sigX + (sigBoxWidth / 2), y + sigBoxHeight - 8, { align: "center" });
+
+      // Footer
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(8.5);
+      doc.setTextColor(0, 0, 0);
+      doc.text("SAH Gestion Scolaire — Email : honoreagbodo@gmail.com — Tél : +228 97293961 / +228 91990026", pageWidth / 2, pageHeight - 12, { align: "center" });
+
+      const nomFich = `Recu_Abonnement_${nettoyerNomFichier(ecoleNom)}_${nettoyerNomFichier(paiement.plan || 'abn')}.pdf`;
+      const resSave = sauvegarderDocumentPdf(doc, nomFich);
+      afficherNotificationPdf(`✅ <b>${nomFich}</b> téléchargé avec succès !`, "succes");
+      return resSave;
+    } catch (err) {
+      console.error("Erreur reçu PDF :", err);
+      afficherNotificationPdf(`❌ Erreur lors de la création du reçu PDF : ${err.message || err}`, "erreur");
+      throw err;
+    }
+  });
+}
+
 // Exposer sur l'objet window global pour tous les modules
 if (typeof window !== "undefined") {
   window.telechargerPdfListeClasse = telechargerPdfListeClasse;
   window.telechargerPdfReleve = telechargerPdfReleve;
   window.telechargerPdfMerite = telechargerPdfMerite;
   window.telechargerPdfRapport = telechargerPdfRapport;
+  window.calculerSyntheseRapportGeneral = calculerSyntheseRapportGeneral;
+  window.telechargerPdfRapportGeneral = telechargerPdfRapportGeneral;
   window.telechargerPdfBulletin = telechargerPdfBulletin;
   window.telechargerPdfTousBulletins = telechargerPdfTousBulletins;
   window.telechargerPdfCouponAcces = telechargerPdfCouponAcces;
+  window.telechargerRecuAbonnementPdf = telechargerRecuAbonnementPdf;
 }

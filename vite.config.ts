@@ -61,7 +61,7 @@ export default defineConfig(({ mode }) => {
           ],
         },
         workbox: {
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+          globPatterns: ['**/*.{css,ico,png,svg,woff,woff2}'],
           globIgnores: ['**/aistudio/**'],
           navigateFallback: null,
           ignoreURLParametersMatching: [/.*/],
@@ -70,6 +70,40 @@ export default defineConfig(({ mode }) => {
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           cleanupOutdatedCaches: true,
           runtimeCaching: [
+            {
+              urlPattern: ({ request, url }) =>
+                request.mode === 'navigate' ||
+                url.pathname.endsWith('.html') ||
+                url.pathname === '/',
+              handler: 'NetworkFirst',
+              options: {
+                cacheName: 'sah-pages-html',
+                networkTimeoutSeconds: 4,
+                expiration: {
+                  maxEntries: 30,
+                  maxAgeSeconds: 60 * 60 * 24 * 7,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
+            {
+              urlPattern: ({ url }) =>
+                url.pathname.startsWith('/js/') || url.pathname.endsWith('.js'),
+              handler: 'NetworkFirst',
+              options: {
+                cacheName: 'sah-scripts-js',
+                networkTimeoutSeconds: 4,
+                expiration: {
+                  maxEntries: 40,
+                  maxAgeSeconds: 60 * 60 * 24 * 7,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
             {
               urlPattern: /^https:\/\/[a-z0-9-]+\.supabase\.co\/.*/i,
               handler: 'NetworkOnly',
@@ -119,8 +153,7 @@ export default defineConfig(({ mode }) => {
           ],
         },
         devOptions: {
-          enabled: true,
-          type: 'classic',
+          enabled: false,
         },
       }),
     ],

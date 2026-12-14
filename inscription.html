@@ -17,7 +17,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Playfair+Display:ital,wght@0,600;0,700;0,800;1,400&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="js/supabase.umd.min.js?v=20261217"></script>
 <link rel="stylesheet" href="css/style.css?v=2.2">
 <style>
   body {
@@ -215,7 +215,7 @@
             </div>
             <div class="font-extrabold text-slate-950 text-base mb-1">Directeur / École</div>
             <p class="text-xs text-slate-600 leading-relaxed">
-              Créez votre établissement, configurez vos classes (Maternelle, Primaire, Collège) et gérez vos enseignants.
+              Créez votre établissement (Primaire ou Collège), configurez les classes et fournissez les accès à vos enseignants.
             </p>
           </div>
           <div class="mt-4 pt-3 border-t border-slate-100 text-xs font-bold text-orange-600 flex items-center justify-between">
@@ -229,13 +229,13 @@
             <div class="w-10 h-10 rounded-xl bg-sky-50 text-sky-700 flex items-center justify-center text-lg mb-3">
               <i class="fas fa-chalkboard-teacher"></i>
             </div>
-            <div class="font-extrabold text-slate-950 text-base mb-1">Enseignant Solo</div>
+            <div class="font-extrabold text-slate-950 text-base mb-1">Enseignant Solo (Primaire)</div>
             <p class="text-xs text-slate-600 leading-relaxed">
-              Une seule classe (titulaire ou répétiteur) : élèves, saisie des notes, relevés et ordre de mérite (sans bulletin).
+              Réservé uniquement au Primaire · 1 seule classe : élèves, saisie des notes, relevés et mérite (sans bulletin, pas de Collège).
             </p>
           </div>
           <div class="mt-4 pt-3 border-t border-slate-100 text-xs font-bold text-sky-700 flex items-center justify-between">
-            <span>Gérer 1 classe</span>
+            <span>Gérer 1 classe Primaire</span>
             <i class="fas fa-arrow-right"></i>
           </div>
         </button>
@@ -245,9 +245,9 @@
             <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center text-lg mb-3">
               <i class="fas fa-user-tie"></i>
             </div>
-            <div class="font-extrabold text-slate-950 text-base mb-1">Personnel d'école</div>
+            <div class="font-extrabold text-slate-950 text-base mb-1">Personnel d'école (Primaire / Collège)</div>
             <p class="text-xs text-slate-600 leading-relaxed">
-              Enseignant ou secrétaire : rejoignez un établissement déjà inscrit sur SAH (aucun paiement requis pour vous).
+              Enseignant (Primaire ou Collège) ou secrétaire : rejoignez l'école créée par votre directeur après qu'il vous a fourni ou validé votre accès.
             </p>
           </div>
           <div class="mt-4 pt-3 border-t border-slate-100 text-xs font-bold text-emerald-700 flex items-center justify-between">
@@ -333,10 +333,10 @@
               </div>
             </div>
 
-            <div class="plan-radio-card" data-plan="primaire_avec_bulletin" data-classes="12" onclick="selectionnerPlanDir('primaire_avec_bulletin', 12)">
+            <div class="plan-radio-card" data-plan="primaire_avec_bulletin" data-classes="15" onclick="selectionnerPlanDir('primaire_avec_bulletin', 15)">
               <div>
                 <div class="font-bold text-sm text-slate-950">École Primaire (Avec bulletins)</div>
-                <div class="text-xs text-slate-600 mt-0.5">Limite 12 classes Primaire · Bulletins PDF officiels inclus</div>
+                <div class="text-xs text-slate-600 mt-0.5">Limite 15 classes Primaire · Bulletins PDF officiels inclus</div>
               </div>
               <div class="text-right shrink-0">
                 <div class="font-extrabold text-sm text-orange-600">10 000 F</div>
@@ -518,16 +518,19 @@
       <span class="text-xs font-bold uppercase tracking-wider text-sky-700">Enseignant Solo</span>
     </div>
 
-    <!-- Sous-étape 1 : Formulaire Enseignant Solo + Choix formule clair -->
+    <!-- Sous-étape 1 : Formulaire Enseignant Solo (Primaire uniquement) -->
     <div id="soloEtape1" class="grid lg:grid-cols-12 gap-6 items-start">
       <div class="lg:col-span-7 bg-white border border-slate-200 rounded-2xl p-6 sm:p-7 shadow-sm">
-        <h2 class="text-xl sm:text-2xl font-extrabold text-slate-950 mb-1">Gérer ma classe unique</h2>
-        <p class="text-xs sm:text-sm text-slate-600 mb-5">Pour un seul enseignant et une seule classe : élèves, notes, relevés et ordre de mérite (sans bulletin).</p>
+        <h2 class="text-xl sm:text-2xl font-extrabold text-slate-950 mb-1">Gérer ma classe unique (Primaire)</h2>
+        <p class="text-xs sm:text-sm text-slate-600 mb-3">Réservé uniquement aux enseignants du Primaire : gérez uniquement votre classe (élèves, notes, relevés et ordre de mérite, sans bulletin).</p>
+        <div style="background:#EFF6FF;border:1px solid #BFDBFE;border-radius:10px;padding:10px 12px;font-size:12px;color:#1E3A8A;margin-bottom:16px;line-height:1.5;">
+          🎓 <b>Vous enseignez au Collège ?</b> Aucun compte Solo n'est autorisé au Collège. Le <b>directeur</b> doit d'abord créer l'école et vous fournir votre accès (ou validez votre demande dans <button type="button" onclick="choisirParcours('rejoindre')" style="background:none;border:none;padding:0;color:#1D4ED8;font-weight:800;text-decoration:underline;cursor:pointer;font-size:inherit;">Personnel d'école</button>).
+        </div>
 
         <div class="ligne-double">
           <div>
-            <label>Nom de votre école / établissement *</label>
-            <input id="soloEcoleNom" placeholder="Ex: EPP Baguida ou Répétiteur indépendant">
+            <label>Nom de votre école / classe *</label>
+            <input id="soloEcoleNom" placeholder="Ex: EPP Baguida ou Classe CM2 A">
           </div>
           <div>
             <label>Ville / Quartier *</label>
@@ -552,10 +555,10 @@
         <div class="ligne-double">
           <div>
             <label>Nom de votre classe *</label>
-            <input id="soloNomClasse" placeholder="Ex: CM2 A ou 3e A">
+            <input id="soloNomClasse" placeholder="Ex: CM2 A">
           </div>
           <div>
-            <label>Niveau *</label>
+            <label>Niveau (Primaire uniquement) *</label>
             <select id="soloNiveau">
               <option value="CM2">CM2 (Primaire)</option>
               <option value="CM1">CM1 (Primaire)</option>
@@ -563,10 +566,8 @@
               <option value="CE1">CE1 (Primaire)</option>
               <option value="CP2">CP2 (Primaire)</option>
               <option value="CP1">CP1 (Primaire)</option>
-              <option value="6 EME">6e (Collège)</option>
-              <option value="5 EME">5e (Collège)</option>
-              <option value="4 EME">4e (Collège)</option>
-              <option value="3 EME">3e (Collège)</option>
+              <option value="MATERNELLE 2">Maternelle 2</option>
+              <option value="MATERNELLE 1">Maternelle 1</option>
             </select>
           </div>
         </div>
@@ -589,7 +590,7 @@
             <div class="plan-radio-card plan-gratuit selectionne" data-plansolo="gratuit" onclick="selectionnerPlanSolo('gratuit')">
               <div>
                 <div class="font-bold text-sm text-slate-950">Inscription Gratuite (Découverte)</div>
-                <div class="text-xs text-slate-600 mt-0.5">Ouvrez votre classe et explorez librement · Abonnement au démarrage</div>
+                <div class="text-xs text-slate-600 mt-0.5">Ouvrez votre classe Primaire et explorez librement · Abonnement au démarrage</div>
               </div>
               <div class="text-right shrink-0">
                 <div class="font-extrabold text-sm text-emerald-700">0 F CFA</div>
@@ -598,8 +599,8 @@
 
             <div class="plan-radio-card" data-plansolo="basique" onclick="selectionnerPlanSolo('basique')">
               <div>
-                <div class="font-bold text-sm text-slate-950">Basique (Enseignant seul)</div>
-                <div class="text-xs text-slate-600 mt-0.5">1 enseignant · 1 classe · Élèves, notes, relevés (sans bulletin)</div>
+                <div class="font-bold text-sm text-slate-950">Basique (Enseignant Primaire seul)</div>
+                <div class="text-xs text-slate-600 mt-0.5">1 enseignant Primaire · 1 classe · Élèves, notes, relevés (sans bulletin)</div>
               </div>
               <div class="text-right shrink-0">
                 <div class="font-extrabold text-sm text-orange-600">2 500 F</div>
@@ -638,14 +639,14 @@
 
       <!-- Résumé Solo -->
       <aside class="lg:col-span-5 bg-white border border-slate-200 rounded-2xl p-6 shadow-sm lg:sticky lg:top-24">
-        <div class="text-xs font-extrabold uppercase tracking-wider text-slate-500 mb-2">Résumé Enseignant Solo</div>
+        <div class="text-xs font-extrabold uppercase tracking-wider text-slate-500 mb-2">Résumé Enseignant Solo (Primaire)</div>
         <div class="flex items-baseline justify-between gap-3 pb-4 border-b border-slate-100">
           <h3 id="resumeSoloTitre" class="text-lg font-extrabold text-slate-950">Inscription Gratuite</h3>
           <span id="resumeSoloPrix" class="text-xl font-extrabold text-emerald-700 whitespace-nowrap">0 F CFA</span>
         </div>
         <ul id="resumeSoloFeatures" class="py-4 space-y-2 text-xs sm:text-sm text-slate-700"></ul>
         <div class="pt-4 border-t border-slate-100 text-xs text-slate-500 leading-relaxed">
-          Note : La formule Enseignant seul n'inclut pas les bulletins PDF. Pour les bulletins officiels, créez une école avec la formule Primaire + Bulletins, Collège ou VIP.
+          Note : Le compte Enseignant Solo est réservé uniquement au Primaire (1 seule classe, sans bulletin PDF). Pour le Collège ou les bulletins officiels, le directeur crée l'établissement (Primaire + Bulletins, Collège ou VIP).
         </div>
       </aside>
     </div>
@@ -730,7 +731,10 @@
 
       <div class="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 shadow-sm">
         <h2 class="text-xl sm:text-2xl font-extrabold text-slate-950 mb-1">Rejoindre une école existante</h2>
-        <p class="text-xs sm:text-sm text-slate-600 mb-5">Sélectionnez votre établissement pour rattacher votre compte enseignant ou secrétaire (aucun abonnement à payer de votre côté).</p>
+        <p class="text-xs sm:text-sm text-slate-600 mb-4">Sélectionnez l'établissement créé par votre directeur pour demander votre rattachement (aucun abonnement à payer de votre côté).</p>
+        <div style="background:#FFFBEB;border:1px solid #FDE68A;border-radius:10px;padding:10px 12px;font-size:12px;color:#78350F;margin-bottom:16px;line-height:1.5;">
+          🎓 <b>Enseignant au Collège ou Primaire :</b> votre directeur doit d'abord créer l'école. Si votre directeur vous a déjà remis votre coupon d'accès (identifiant + mot de passe), <a href="connexion.html" style="color:#0A192F;font-weight:800;text-decoration:underline;">connectez-vous directement ici →</a>. Sinon, envoyez votre demande ci-dessous pour qu'il la valide.
+        </div>
 
         <div class="ligne-double">
           <div>
@@ -749,7 +753,8 @@
         <label>Nom complet *</label>
         <input id="rejNom" placeholder="Nom et prénom(s)">
 
-        <label>École *</label>
+        <label>École * <span id="compteurRejEcole" style="font-weight:600;color:var(--muted);font-size:11px;margin-left:6px;"></span></label>
+        <input type="search" id="rechercheRejEcole" autocomplete="off" oninput="filtrerEcolesRejoindre(this.value)" placeholder="🔍 Rechercher votre école par nom ou ville..." style="margin-bottom:8px;">
         <select id="rejEcole" onchange="onRejEcoleChange()"><option value="">-- Choisir votre école --</option></select>
 
         <div id="zoneRejClasse">
@@ -760,6 +765,9 @@
         <div id="zoneRejMatiere" style="display:none;">
           <label>Matière enseignée (Collège)</label>
           <select id="rejMatiere"></select>
+          <p id="noteRejCollege" style="font-size:11.5px;color:#1E40AF;background:#EFF6FF;border:1px solid #BFDBFE;border-radius:8px;padding:7px 10px;margin:6px 0 0 0;">
+            📌 Au Collège, votre demande reste en attente jusqu'à ce que le directeur vous accorde l'accès (ou utilisez le coupon fourni par le directeur).
+          </p>
         </div>
 
         <div class="ligne-double">
@@ -816,12 +824,12 @@
   </div>
 </div>
 
-<script src="js/supabaseClient.js?v=20261201"></script>
-<script src="js/auth.js?v=20261201"></script>
-<script src="js/constantes.js?v=20261201"></script>
-<script src="js/abonnements.js?v=20261201"></script>
-<script src="js/db.js?v=20261201"></script>
-<script src="js/pwa.js?v=20261212"></script>
+<script src="js/supabaseClient.js?v=20261217"></script>
+<script src="js/auth.js?v=20261217"></script>
+<script src="js/constantes.js?v=20261217"></script>
+<script src="js/abonnements.js?v=20261217"></script>
+<script src="js/db.js?v=20261217"></script>
+<script src="js/pwa.js?v=20261217"></script>
 <script>
 let ECOLES_LISTE = [];
 let PLAN_DIR_CHOISI = "gratuit";
@@ -896,10 +904,10 @@ const DETAILS_PLANS_DIR = {
     prix: "10 000 F / 9 mois",
     prixColor: "text-orange-600",
     cycles: "Primaire (Maternelle – CM2)",
-    classes: "Limite 12 classes",
+    classes: "Limite 15 classes",
     bulletins: "Bulletins PDF inclus",
     features: [
-      "Jusqu'à 12 classes de Maternelle et Primaire",
+      "Jusqu'à 15 classes de Maternelle et Primaire",
       "Inscription des élèves & comptes enseignants",
       "Relevés de notes, ordre de mérite & rapports PDF",
       "Bulletins scolaires officiels PDF avec logo inclus"
@@ -964,17 +972,17 @@ function mettreAJourResumeSolo() {
   const elP = document.getElementById("resumeSoloPrix");
   const elF = document.getElementById("resumeSoloFeatures");
   const features = estBasique ? [
+    "Réservé au Primaire uniquement (Maternelle à CM2)",
     "1 seul enseignant · 1 seule classe pendant 9 mois",
-    "Inscription des élèves et gestion de la classe",
-    "Saisie des notes et calcul automatique des moyennes",
-    "Relevés de notes et ordre de mérite (sans bulletin)"
+    "Gestion limitée uniquement à votre classe (élèves, notes, barème)",
+    "Relevés de notes et ordre de mérite (sans bulletin PDF)"
   ] : [
-    "Ouverture gratuite immédiate sans payer",
-    "Visite de votre espace classe unique",
-    "Forfait Basique (2 500 F / 9 mois) demandé au démarrage",
-    "Sans bulletin PDF (réservé aux formules École / VIP)"
+    "Réservé au Primaire uniquement (pas de Collège)",
+    "Ouverture gratuite immédiate pour 1 seule classe",
+    "Gestion strictement centrée sur votre classe",
+    "Forfait Basique (2 500 F / 9 mois) demandé au démarrage"
   ];
-  if (elT) elT.textContent = estBasique ? "Basique (Enseignant seul)" : "Inscription Gratuite";
+  if (elT) elT.textContent = estBasique ? "Basique (Enseignant Primaire seul)" : "Inscription Gratuite";
   if (elP) {
     elP.textContent = estBasique ? "2 500 F / 9 mois" : "0 F CFA";
     elP.className = "text-xl font-extrabold whitespace-nowrap " + (estBasique ? "text-orange-600" : "text-emerald-700");
@@ -1202,6 +1210,7 @@ function rendreInstructionsDir() {
 function passerAuPaiementSolo() {
   const ecoleNom = (document.getElementById("soloEcoleNom")?.value || "").trim();
   const ecoleLieu = (document.getElementById("soloEcoleLieu")?.value || "").trim();
+  const niveauSolo = document.getElementById("soloNiveau")?.value || "";
   const nom = document.getElementById("soloNom").value.trim();
   const nomClasse = document.getElementById("soloNomClasse").value.trim();
   const identifiant = document.getElementById("soloIdentifiant").value.trim();
@@ -1209,6 +1218,12 @@ function passerAuPaiementSolo() {
   const msg = document.getElementById("msgSoloEtape1");
 
   msg.style.display = "none";
+  if (typeof estCollege === "function" && estCollege(niveauSolo)) {
+    msg.className = "msg msg-error";
+    msg.textContent = "⛔ Pas de compte Enseignant Solo pour le Collège : seul un enseignant du Primaire peut créer un compte Solo. Pour le Collège, le directeur crée l'établissement et fournit l'accès à ses enseignants.";
+    msg.style.display = "block";
+    return;
+  }
   if (!ecoleNom || !ecoleLieu || !nom || !nomClasse || !identifiant || !mdp) {
     msg.className = "msg msg-error";
     msg.textContent = "Veuillez remplir le nom de votre école, la ville, votre nom, la classe, votre adresse Gmail et le mot de passe.";
@@ -1590,6 +1605,12 @@ async function soumettreSolo() {
     : (document.getElementById("btnSoloEtape1Suivant") || document.getElementById("btnCreerSolo"));
 
   msg.style.display = "none";
+  if (typeof estCollege === "function" && estCollege(niveau)) {
+    msg.className = "msg msg-error";
+    msg.textContent = "⛔ Pas d'enseignant Solo pour le Collège : seul un enseignant du Primaire peut créer un compte Solo. Pour le Collège, le directeur crée l'établissement et vous fournit votre accès.";
+    msg.style.display = "block";
+    return;
+  }
   if (!ecoleNom || !ecoleLieu || !nom || !nomClasse || !identifiant || !mdp) {
     msg.className = "msg msg-error";
     msg.textContent = "Veuillez remplir le nom de votre école, la ville, votre nom, la classe, votre adresse Gmail et le mot de passe.";
@@ -1662,9 +1683,9 @@ async function soumettreSolo() {
     const deviseSolo = encoderDeviseAbonnement("", {
       plan: "gratuit",
       nom_plan: estBasique ? "Paiement en attente de vérification" : "Inscription Gratuite",
-      nb_classes_max: 999,
+      nb_classes_max: 1,
       bulletins_inclus: false,
-      cycle_autorise: "tous",
+      cycle_autorise: "primaire",
       prix: 0,
       modules: modulesSolo,
       statut: estBasique ? "en_attente" : "actif",
@@ -1921,7 +1942,7 @@ async function soumettreRejoindre() {
           ecole_id: ecoleId,
           classe_id: classeId || null,
           matiere: matiere,
-          role: role,
+          role: "en_attente",
           demande_role: role,
           identifiant: identifiant
         }
@@ -1946,7 +1967,8 @@ async function soumettreRejoindre() {
           ecole_id: ecoleId,
           classe_id: classeId || null,
           matiere: matiere,
-          role: role,
+          role: "en_attente",
+          demande_role: role,
           identifiant: identifiant
         });
       } catch (errProfile) {
@@ -1954,12 +1976,15 @@ async function soumettreRejoindre() {
       }
     }
 
+    // Ne jamais laisser un compte en attente connecté en session active
+    try { await supabaseClient?.auth?.signOut?.(); } catch (_) {}
+
     try { localStorage.setItem("SAH_CONDITIONS_ACCEPTEES_V1", "true"); } catch (_) {}
     msg.className = "msg msg-success";
-    msg.textContent = "✅ Compte enregistré avec succès ! Vous pouvez dès à présent vous connecter.";
+    msg.textContent = "⏳ Demande envoyée ! Le directeur de votre établissement doit valider votre accès avant votre première connexion (ou utilisez directement les identifiants fournis par votre directeur).";
     msg.style.display = "block";
-    btn.textContent = "Demande validée";
-    setTimeout(() => { window.location.href = "connexion.html"; }, 1500);
+    btn.textContent = "Demande envoyée — En attente du directeur";
+    setTimeout(() => { window.location.href = "connexion.html"; }, 2400);
   } catch(e) {
     msg.className = "msg msg-error";
     msg.textContent = "❌ " + e.message;
@@ -1969,15 +1994,54 @@ async function soumettreRejoindre() {
   }
 }
 
+function normaliserTexteRechercheEcole(v) {
+  return String(v || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+}
+
+function filtrerEcolesRejoindre(terme = "") {
+  const selRej = document.getElementById("rejEcole");
+  const badge = document.getElementById("compteurRejEcole");
+  if (!selRej) return;
+  const valeurAvant = selRej.value || "";
+  const q = normaliserTexteRechercheEcole(terme);
+  const liste = Array.isArray(ECOLES_LISTE) ? ECOLES_LISTE : [];
+  const matches = q
+    ? liste.filter(e => {
+        const nomP = (typeof extraireNomEcole === "function") ? extraireNomEcole(e, "CS LA MISSION DE DIEU") : (e.nom || "");
+        const lieu = e.lieu || "";
+        return normaliserTexteRechercheEcole(`${nomP} ${lieu}`).includes(q);
+      })
+    : liste;
+
+  selRej.innerHTML = matches.length === 0 && q
+    ? `<option value="">-- Aucune école trouvée pour "${escapeHtml(String(terme).trim())}" --</option>`
+    : `<option value="">${q ? `-- ${matches.length} école${matches.length > 1 ? "s" : ""} trouvée${matches.length > 1 ? "s" : ""} --` : "-- Choisir votre école --"}</option>`;
+
+  matches.forEach(e => {
+    const nomP = (typeof extraireNomEcole === "function") ? extraireNomEcole(e, "CS LA MISSION DE DIEU") : (e.nom || "CS LA MISSION DE DIEU");
+    selRej.innerHTML += `<option value="${escapeHtml(e.id)}">${escapeHtml(nomP)} (${escapeHtml(e.lieu || "Togo")})</option>`;
+  });
+
+  if (valeurAvant && matches.some(e => String(e.id) === String(valeurAvant))) {
+    selRej.value = valeurAvant;
+  } else if (q && matches.length === 1) {
+    selRej.value = matches[0].id;
+    onRejEcoleChange();
+  } else if (valeurAvant) {
+    selRej.value = "";
+    onRejEcoleChange();
+  }
+
+  if (badge) {
+    badge.textContent = liste.length ? (q ? `(${matches.length} / ${liste.length})` : `(${liste.length} disponible${liste.length > 1 ? "s" : ""})`) : "";
+  }
+}
+
 // Initialisation au chargement
 async function init() {
   try {
     ECOLES_LISTE = await listerEcoles();
-    const selRej = document.getElementById("rejEcole");
-    ECOLES_LISTE.forEach(e => {
-      const nomP = (typeof extraireNomEcole === 'function') ? extraireNomEcole(e, 'CS LA MISSION DE DIEU') : (e.nom || 'CS LA MISSION DE DIEU');
-      if (selRej) selRej.innerHTML += `<option value="${escapeHtml(e.id)}">${escapeHtml(nomP)} (${escapeHtml(e.lieu || 'Togo')})</option>`;
-    });
+    filtrerEcolesRejoindre(document.getElementById("rechercheRejEcole")?.value || "");
   } catch(e) {
     console.warn("Erreur chargement écoles:", e);
   }

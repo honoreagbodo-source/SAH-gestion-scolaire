@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-title" content="SAH École">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/icon.svg">
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="js/supabase.umd.min.js?v=20261217"></script>
 <link rel="stylesheet" href="css/style.css?v=2.2">
 <style>
   .onglets-resultats {
@@ -171,15 +171,16 @@
 </style>
 </head>
 <body>
-<script src="js/supabaseClient.js"></script>
-<script src="js/auth.js"></script>
-<script src="js/constantes.js"></script>
-<script src="js/db.js"></script>
-<script src="js/abonnements.js"></script>
-<script src="js/layout.js"></script>
+<script src="js/supabaseClient.js?v=20261217"></script>
+<script src="js/auth.js?v=20261217"></script>
+<script src="js/constantes.js?v=20261217"></script>
+<script src="js/db.js?v=20261217"></script>
+<script src="js/abonnements.js?v=20261217"></script>
+<script src="js/layout.js?v=20261217"></script>
+<script src="js/pwa.js?v=20261217"></script>
 <script src="js/jspdf.umd.min.js"></script>
 <script src="js/jspdf.plugin.autotable.min.js"></script>
-<script src="js/pdfExport.js"></script>
+<script src="js/pdfExport.js?v=20261217"></script>
 <script>
 let MON_PROFIL = null;
 let CLASSE_ACTUELLE = null;
@@ -187,13 +188,18 @@ let ECOLE_ACTUELLE = null;
 let PERIODE_ACTUELLE = "";
 let DONNEES_CLASSE = null;
 let DONNEES_RAPPORT = null;
-let ONGLET_ACTIF = "releve"; // "releve" | "merite" | "rapport"
+let DONNEES_RAPPORT_GENERAL = null;
+let ONGLET_ACTIF = "releve"; // "releve" | "merite" | "rapport" | "rapport_general"
 let TOUS_LES_ELEVES = [];
 let NOTES_BRUTES = [];
 let FILTRE_TEXTE = "";
 let EST_MAITRE_COLLEGE = false;
 let MATIERES_MAITRE_COLLEGE = [];
 let MATIERE_RESULTAT_ACTIVE = "";
+
+function estRoleRapportGeneralAutorise() {
+  return Boolean(MON_PROFIL && ["super_admin", "directeur", "secretaire"].includes(MON_PROFIL.role));
+}
 
 function actualiserTitreSectionResultats(onglet) {
   if (EST_MAITRE_COLLEGE) {
@@ -208,9 +214,10 @@ function actualiserTitreSectionResultats(onglet) {
     return;
   }
   const titres = {
-    releve:  ["Relevé de notes", "Tableau complet des notes et totaux par élève"],
-    merite:  ["Ordre de mérite", "Classement général et mentions des élèves"],
-    rapport: ["Rapport d'évaluation", "Statistiques par sexe, moyennes et taux de réussite"]
+    releve:          ["Relevé de notes", "Tableau complet des notes et totaux par élève"],
+    merite:          ["Ordre de mérite", "Classement général et mentions des élèves"],
+    rapport:         ["Rapport d'évaluation", "Statistiques par sexe, moyennes et taux de réussite"],
+    rapport_general: ["Rapport général de l'école", "Bilan consolidé et PDF de toutes les classes de l'établissement"]
   };
   const [titre, sousTitre] = titres[onglet] || titres.releve;
   definirEnTete(titre, sousTitre);
@@ -224,7 +231,10 @@ async function init() {
   const urlParams = new URLSearchParams(window.location.search);
   const hashVal = window.location.hash ? window.location.hash.replace("#", "") : "";
   const ongletParam = urlParams.get("onglet") || urlParams.get("tab") || hashVal || "releve";
-  ONGLET_ACTIF = ["releve", "merite", "rapport"].includes(ongletParam) ? ongletParam : "releve";
+  const ongletsValides = estRoleRapportGeneralAutorise()
+    ? ["releve", "merite", "rapport", "rapport_general"]
+    : ["releve", "merite", "rapport"];
+  ONGLET_ACTIF = ongletsValides.includes(ongletParam) ? ongletParam : "releve";
 
   montageLayout(MON_PROFIL, "resultats");
   actualiserTitreSectionResultats(ONGLET_ACTIF);
@@ -255,7 +265,14 @@ async function init() {
     }
   } else {
     ECOLE_ACTUELLE = isSuperAdmin ? (ecoleMemorisee || MON_PROFIL.ecole_id) : MON_PROFIL.ecole_id;
-    if (classeMemorisee && periodeMemorisee) {
+    if (ONGLET_ACTIF === "rapport_general") {
+      CLASSE_ACTUELLE = "__TOUTES__";
+      if (periodeMemorisee) PERIODE_ACTUELLE = periodeMemorisee;
+    } else if (classeMemorisee === "__TOUTES__") {
+      CLASSE_ACTUELLE = "__TOUTES__";
+      ONGLET_ACTIF = "rapport_general";
+      if (periodeMemorisee) PERIODE_ACTUELLE = periodeMemorisee;
+    } else if (classeMemorisee && periodeMemorisee) {
       CLASSE_ACTUELLE = classeMemorisee;
       PERIODE_ACTUELLE = periodeMemorisee;
     }
@@ -377,7 +394,11 @@ async function onChangeEcole() {
     ? (document.getElementById("selEcole").value || "")
     : (MON_PROFIL?.ecole_id || "");
   const selClasse = document.getElementById("selClasse");
-  selClasse.innerHTML = '<option value="">-- Choisir la classe --</option>';
+  let optHtml = '<option value="">-- Choisir la classe --</option>';
+  if (estRoleRapportGeneralAutorise()) {
+    optHtml += `<option value="__TOUTES__" ${CLASSE_ACTUELLE === "__TOUTES__" ? "selected" : ""}>📚 Toutes les classes (Rapport général PDF)</option>`;
+  }
+  selClasse.innerHTML = optHtml;
   if (!ECOLE_ACTUELLE) { selClasse.disabled = true; return; }
   const classes = await listerClasses(ECOLE_ACTUELLE);
   classes.forEach(c => {
@@ -389,11 +410,23 @@ async function onChangeEcole() {
 function onChangeClasse() {
   const sel = document.getElementById("selClasse");
   CLASSE_ACTUELLE = sel.value;
+  if (CLASSE_ACTUELLE === "__TOUTES__" && estRoleRapportGeneralAutorise()) {
+    ONGLET_ACTIF = "rapport_general";
+    synchroniserOngletSidebarEtUrl("rapport_general");
+  } else if (CLASSE_ACTUELLE && CLASSE_ACTUELLE !== "__TOUTES__" && ONGLET_ACTIF === "rapport_general") {
+    ONGLET_ACTIF = "rapport";
+    synchroniserOngletSidebarEtUrl("rapport");
+  }
   if (PERIODE_ACTUELLE && CLASSE_ACTUELLE) chargerResultats();
 }
 
 async function onChangePeriode() {
   PERIODE_ACTUELLE = document.getElementById("selPeriode").value;
+  if (!CLASSE_ACTUELLE && ONGLET_ACTIF === "rapport_general" && estRoleRapportGeneralAutorise()) {
+    CLASSE_ACTUELLE = "__TOUTES__";
+    const selC = document.getElementById("selClasse");
+    if (selC) selC.value = "__TOUTES__";
+  }
   if (!CLASSE_ACTUELLE) {
     const zone = document.getElementById("zoneResultats");
     if (zone) zone.innerHTML = '<div class="carte msg-error">⚠️ Veuillez d\'abord choisir une classe.</div>';
@@ -409,13 +442,34 @@ function basculerSelecteurs(ouvrir) {
   if (banniere) banniere.style.display = ouvrir ? "none" : "flex";
 }
 
+function synchroniserOngletSidebarEtUrl(onglet) {
+  document.querySelectorAll("#sidebarSousMenuResultats [data-res-onglet]").forEach(lien => {
+    lien.classList.toggle("actif", lien.dataset.resOnglet === onglet);
+  });
+  actualiserTitreSectionResultats(onglet);
+  try {
+    const url = new URL(window.location.href);
+    url.searchParams.set("onglet", onglet);
+    window.history.replaceState(null, "", url.pathname + url.search);
+  } catch (_) {}
+}
+
 async function chargerResultats() {
   if (!CLASSE_ACTUELLE || !PERIODE_ACTUELLE) return;
   if (MON_PROFIL.role === "enseignant") {
     CLASSE_ACTUELLE = MON_PROFIL.classe_id;
     ECOLE_ACTUELLE = MON_PROFIL.ecole_id;
+    if (ONGLET_ACTIF === "rapport_general") ONGLET_ACTIF = "rapport";
   } else if (MON_PROFIL.role !== "super_admin") {
     ECOLE_ACTUELLE = MON_PROFIL.ecole_id;
+  }
+
+  if ((CLASSE_ACTUELLE === "__TOUTES__" || ONGLET_ACTIF === "rapport_general") && estRoleRapportGeneralAutorise()) {
+    CLASSE_ACTUELLE = "__TOUTES__";
+    ONGLET_ACTIF = "rapport_general";
+    synchroniserOngletSidebarEtUrl("rapport_general");
+    await chargerRapportGeneralToutesClasses();
+    return;
   }
 
   // 1. Sauvegarder dans la session pour ne plus redemander sur les autres pages
@@ -563,23 +617,215 @@ function changerMatiereResultatCollege(nouvelleMatiere) {
   afficherVueComplete();
 }
 
-function changerOnglet(nouvelOnglet) {
-  ONGLET_ACTIF = ["releve", "merite", "rapport"].includes(nouvelOnglet) ? nouvelOnglet : "releve";
-  document.querySelectorAll("#sidebarSousMenuResultats [data-res-onglet]").forEach(lien => {
-    lien.classList.toggle("actif", lien.dataset.resOnglet === ONGLET_ACTIF);
-  });
-  actualiserTitreSectionResultats(ONGLET_ACTIF);
-  try {
-    const url = new URL(window.location.href);
-    url.searchParams.set("onglet", ONGLET_ACTIF);
-    window.history.replaceState(null, "", url.pathname + url.search);
-  } catch (_) {}
+async function changerOnglet(nouvelOnglet) {
+  const autoriseGen = estRoleRapportGeneralAutorise();
+  const ongletsValides = autoriseGen ? ["releve", "merite", "rapport", "rapport_general"] : ["releve", "merite", "rapport"];
+  ONGLET_ACTIF = ongletsValides.includes(nouvelOnglet) ? nouvelOnglet : "releve";
+  synchroniserOngletSidebarEtUrl(ONGLET_ACTIF);
+
+  if (ONGLET_ACTIF === "rapport_general" && autoriseGen) {
+    CLASSE_ACTUELLE = "__TOUTES__";
+    const selC = document.getElementById("selClasse");
+    if (selC) selC.value = "__TOUTES__";
+    if (PERIODE_ACTUELLE) {
+      await chargerRapportGeneralToutesClasses();
+    } else {
+      basculerSelecteurs(true);
+      const zone = document.getElementById("zoneResultats");
+      if (zone) zone.innerHTML = '<div class="carte empty">📅 Choisissez la <b>Période / Type d\'évaluation</b> ci-dessus pour générer le rapport général de toutes les classes.</div>';
+    }
+    return;
+  }
+
+  // Si on quitte "rapport_general" pour un onglet mono-classe, basculer sur la 1ère vraie classe si besoin
+  if (CLASSE_ACTUELLE === "__TOUTES__") {
+    const selC = document.getElementById("selClasse");
+    const premiereClasse = selC ? Array.from(selC.options).find(o => o.value && o.value !== "__TOUTES__")?.value : "";
+    if (premiereClasse) {
+      CLASSE_ACTUELLE = premiereClasse;
+      if (selC) selC.value = premiereClasse;
+      if (PERIODE_ACTUELLE) {
+        await chargerResultats();
+        return;
+      }
+    } else {
+      CLASSE_ACTUELLE = "";
+      if (selC) selC.value = "";
+      basculerSelecteurs(true);
+      const zone = document.getElementById("zoneResultats");
+      if (zone) zone.innerHTML = '<div class="carte empty">Veuillez sélectionner une classe et une évaluation.</div>';
+      return;
+    }
+  }
+
   if (DONNEES_RAPPORT) {
     afficherVueComplete();
   }
 }
 
+async function chargerRapportGeneralToutesClasses() {
+  if (!estRoleRapportGeneralAutorise()) {
+    ONGLET_ACTIF = "rapport";
+    return;
+  }
+  const ecoleId = MON_PROFIL.role === "super_admin"
+    ? (ECOLE_ACTUELLE || MON_PROFIL.ecole_id)
+    : MON_PROFIL.ecole_id;
+  ECOLE_ACTUELLE = ecoleId;
+
+  if (!ecoleId || !PERIODE_ACTUELLE) return;
+
+  sessionStorage.setItem("sah_eval_periode", PERIODE_ACTUELLE);
+  sessionStorage.setItem("sah_eval_classe", "__TOUTES__");
+  sessionStorage.setItem("sah_eval_ecole", ecoleId);
+
+  const zone = document.getElementById("zoneResultats");
+  zone.innerHTML = '<div class="carte empty">⏳ Chargement et consolidation des résultats de toutes les classes de l\'établissement...</div>';
+
+  let ecoleObj = typeof getEcoleById === "function" ? await getEcoleById(ecoleId) : null;
+  if (!ecoleObj) {
+    ecoleObj = typeof normaliserEcole === "function"
+      ? normaliserEcole(MON_PROFIL.ecoles || { id: ecoleId }, ecoleId)
+      : { id: ecoleId, nom: MON_PROFIL.ecoles?.nom || "ÉTABLISSEMENT SCOLAIRE" };
+  }
+  if (typeof enrichirEcoleAvecLogo === "function") {
+    enrichirEcoleAvecLogo(ecoleObj, ecoleId);
+  }
+
+  const classesEcole = await listerClasses(ecoleId);
+  const classIds = (classesEcole || []).map(c => c.id).filter(Boolean);
+
+  let elevesEcole = [];
+  let notesEcole = [];
+
+  if (classIds.length > 0) {
+    try {
+      const { data: elRows, error: elErr } = await supabaseClient
+        .from("eleves")
+        .select("*")
+        .in("classe_id", classIds);
+      if (!elErr && Array.isArray(elRows)) {
+        elevesEcole = elRows;
+      }
+    } catch (_) {}
+
+    if (elevesEcole.length === 0 && typeof getLocalStore === "function") {
+      try {
+        const st = getLocalStore();
+        if (st && Array.isArray(st.eleves)) {
+          elevesEcole = st.eleves.filter(e => e && classIds.includes(e.classe_id));
+        }
+      } catch (_) {}
+    }
+
+    try {
+      const { data: nRows, error: nErr } = await supabaseClient
+        .from("notes")
+        .select("eleve_id, classe_id, matiere, type_note, valeur, periode")
+        .in("classe_id", classIds)
+        .eq("periode", PERIODE_ACTUELLE);
+      if (!nErr && Array.isArray(nRows)) {
+        notesEcole = nRows;
+      }
+    } catch (_) {}
+
+    if (notesEcole.length === 0 && typeof getLocalStore === "function") {
+      try {
+        const st = getLocalStore();
+        if (st && Array.isArray(st.notes)) {
+          notesEcole = st.notes.filter(n => n && classIds.includes(n.classe_id) && n.periode === PERIODE_ACTUELLE);
+        }
+      } catch (_) {}
+    }
+  }
+
+  // Isolement strict par ecoleId avant synthèse
+  const nomEc = typeof extraireNomEcole === "function" ? extraireNomEcole(ecoleObj, "ÉTABLISSEMENT SCOLAIRE") : (ecoleObj.nom || "ÉTABLISSEMENT SCOLAIRE");
+  DONNEES_RAPPORT_GENERAL = typeof calculerSyntheseRapportGeneral === "function"
+    ? calculerSyntheseRapportGeneral({
+        ecole: ecoleObj,
+        periode: PERIODE_ACTUELLE,
+        classes: classesEcole,
+        eleves: elevesEcole,
+        notes: notesEcole
+      })
+    : { ecole: ecoleObj, periode: PERIODE_ACTUELLE, classesData: [], totaux: {} };
+
+  const boite = document.getElementById("boiteSelecteurs");
+  if (boite) boite.style.display = "none";
+
+  const banniere = document.getElementById("banniereSelection");
+  if (banniere) {
+    banniere.style.display = "flex";
+    banniere.innerHTML = `
+      <div class="banniere-selection-texte">
+        <span>Rapport général actif</span>
+        <b>${escapeHtml(PERIODE_ACTUELLE)}</b>
+        <span style="color:var(--muted); font-size:13px; font-weight:normal; margin-top:2px;">
+          Périmètre : <strong style="color:var(--navy);">Toutes les classes (${classesEcole.length})</strong> · ${escapeHtml(nomEc)}
+        </span>
+      </div>
+      <button class="btn btn-sm btn-fantome" onclick="basculerSelecteurs(true)" style="margin:0;">
+        ✏️ Modifier le choix
+      </button>
+    `;
+  }
+
+  EST_MAITRE_COLLEGE = false;
+  actualiserTitreSectionResultats("rapport_general");
+  zone.innerHTML = genererVueRapportGeneral();
+}
+
+async function ouvrirClasseDepuisRapportGeneral(classeId) {
+  if (!classeId) return;
+  CLASSE_ACTUELLE = classeId;
+  ONGLET_ACTIF = "rapport";
+  synchroniserOngletSidebarEtUrl("rapport");
+  const selC = document.getElementById("selClasse");
+  if (selC) selC.value = classeId;
+  await chargerResultats();
+}
+
+async function lancerTelechargementPdfGeneral() {
+  if (!estRoleRapportGeneralAutorise()) return;
+  if (!DONNEES_RAPPORT_GENERAL || !PERIODE_ACTUELLE) return;
+  const ecole = DONNEES_RAPPORT_GENERAL.ecole || {};
+  if (typeof enrichirEcoleAvecLogo === "function" && ecole.id) {
+    enrichirEcoleAvecLogo(ecole, ecole.id);
+  }
+
+  if (MON_PROFIL?.role !== "super_admin" && typeof verifierDroitTelechargement === "function") {
+    const droit = verifierDroitTelechargement(ecole, 1, "rapport_general");
+    if (!droit.autorise) {
+      if (typeof ouvrirModalPaiementExpress === "function") {
+        ouvrirModalPaiementExpress({
+          motif: droit.motif,
+          message: droit.message,
+          ecole,
+          nbDemandes: 1,
+          besoinBulletins: Boolean(droit.besoinBulletins),
+          onSucces: () => lancerTelechargementPdfGeneral()
+        });
+      } else {
+        const zoneAl = document.getElementById("zoneAlerteImpression");
+        if (zoneAl) {
+          zoneAl.innerHTML = `<div class="carte msg-error" style="margin-bottom:14px;">⛔ ${escapeHtml(droit.message)}</div>`;
+        }
+      }
+      return;
+    }
+  }
+
+  if (typeof telechargerPdfRapportGeneral === "function") {
+    await telechargerPdfRapportGeneral(DONNEES_RAPPORT_GENERAL);
+  }
+}
+
 async function lancerTelechargementPdf(typeDoc, eleveId = null) {
+  if (typeDoc === "rapport_general") {
+    await lancerTelechargementPdfGeneral();
+    return;
+  }
   if (!DONNEES_CLASSE || !PERIODE_ACTUELLE || !DONNEES_RAPPORT) return;
   if (!DONNEES_CLASSE.ecoles) DONNEES_CLASSE.ecoles = {};
   if (typeof enrichirEcoleAvecLogo === "function") {
@@ -664,7 +910,9 @@ function afficherVueComplete() {
     `;
   }
 
-  if (ONGLET_ACTIF === "releve") {
+  if (ONGLET_ACTIF === "rapport_general" && estRoleRapportGeneralAutorise()) {
+    html += genererVueRapportGeneral();
+  } else if (ONGLET_ACTIF === "releve") {
     html += genererVueReleve();
   } else if (ONGLET_ACTIF === "merite") {
     html += genererVueMerite();
@@ -979,9 +1227,16 @@ function genererVueRapportEvaluation() {
           <h3 style="margin:0; color:var(--navy);">📈 ${EST_MAITRE_COLLEGE ? `Rapport statistique (${escapeHtml(MATIERE_RESULTAT_ACTIVE)})` : "Rapport statistique de l'évaluation"} — ${escapeHtml(PERIODE_ACTUELLE)}</h3>
           <p style="margin:3px 0 0; color:var(--muted); font-size:13px;">${EST_MAITRE_COLLEGE ? `Bilan analytique des résultats de votre matière (${escapeHtml(MATIERE_RESULTAT_ACTIVE)})` : "Bilan analytique complet des résultats de la classe"}</p>
         </div>
-        <button class="btn btn-or no-print" onclick="lancerTelechargementPdf('rapport')">
-          📥 Télécharger le rapport (PDF)
-        </button>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;" class="no-print">
+          ${estRoleRapportGeneralAutorise() ? `
+            <button class="btn btn-primaire" onclick="changerOnglet('rapport_general')" style="margin:0;">
+              📑 Rapport général (Toutes les classes)
+            </button>
+          ` : ""}
+          <button class="btn btn-or" onclick="lancerTelechargementPdf('rapport')" style="margin:0;">
+            📥 Télécharger le rapport (PDF)
+          </button>
+        </div>
       </div>
 
       <h4 style="margin:16px 0 8px; color:var(--navy); border-bottom:1px solid var(--border); padding-bottom:4px;">
@@ -1121,6 +1376,177 @@ function genererVueRapportEvaluation() {
           Visa de la Direction de l'Établissement
           <p style="margin-top:30px; font-weight:normal; font-size:12px; color:var(--muted);">(Date, Signature et Cachet)</p>
         </div>
+      </div>
+    </div>
+  `;
+}
+
+// ============================================================
+// 4. VUE RAPPORT GÉNÉRAL DE TOUTES LES CLASSES DE L'ÉCOLE
+// ============================================================
+function genererVueRapportGeneral() {
+  if (!DONNEES_RAPPORT_GENERAL) {
+    return `<div class="carte empty">Aucune donnée de synthèse disponible.</div>`;
+  }
+  const { ecole, periode, classesData = [], totaux = {} } = DONNEES_RAPPORT_GENERAL;
+  const nomEc = typeof extraireNomEcole === "function" ? extraireNomEcole(ecole, "ÉTABLISSEMENT SCOLAIRE") : (ecole?.nom || "ÉTABLISSEMENT SCOLAIRE");
+
+  if (!classesData.length) {
+    return `<div class="carte empty">Aucune classe enregistrée pour <b>${escapeHtml(nomEc)}</b>.</div>`;
+  }
+
+  return `
+    <div class="stats-cartes-grille no-print">
+      <div class="stat-carte">
+        <span>🏫 Classes de l'école</span>
+        <strong>${escapeHtml(totaux.nbClasses)}</strong>
+        <small>${escapeHtml(totaux.nbClassesEvaluees)} classe(s) évaluée(s)</small>
+      </div>
+      <div class="stat-carte">
+        <span>👥 Participation globale</span>
+        <strong>${escapeHtml(totaux.composants)} <span>/ ${escapeHtml(totaux.totalInscrits)}</span></strong>
+        <small>${escapeHtml(totaux.tauxParticipation)} % d'élèves présents</small>
+      </div>
+      <div class="stat-carte">
+        <span>✅ Taux de réussite école</span>
+        <strong style="color:var(--green);">${escapeHtml(totaux.pourcentage)} %</strong>
+        <small>${escapeHtml(totaux.admis)} admis · ${escapeHtml(totaux.ajournes)} ajourné(s)</small>
+      </div>
+      <div class="stat-carte">
+        <span>📊 Moyenne générale école</span>
+        <strong>${escapeHtml(totaux.moyenneGeneraleEcole)} <span>/ 20</span></strong>
+        <small>${totaux.meilleureClasse ? `1ère classe : ${escapeHtml(totaux.meilleureClasse.nom)} (${totaux.meilleureClasse.moyenne.toFixed(2)}/20)` : "Aucune note saisie"}</small>
+      </div>
+    </div>
+
+    <div class="carte">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:16px;">
+        <div>
+          <h3 style="margin:0; color:var(--navy);">📑 Rapport général d'évaluation — Toutes les classes</h3>
+          <p style="margin:4px 0 0; color:var(--muted); font-size:13px;">
+            <b>${escapeHtml(nomEc)}</b> · ${escapeHtml(periode)} · Inclut la synthèse école et le détail de chacune des ${escapeHtml(classesData.length)} classe(s)
+          </p>
+        </div>
+        <button class="btn btn-or no-print" onclick="lancerTelechargementPdfGeneral()" style="font-weight:800; padding:10px 18px;">
+          📥 Télécharger le Rapport Général (PDF)
+        </button>
+      </div>
+
+      <h4 style="margin:16px 0 8px; color:var(--navy); border-bottom:1px solid var(--border); padding-bottom:4px;">
+        1. Synthèse globale de l'établissement par sexe
+      </h4>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th style="text-align:left;">Désignation / Indicateur</th>
+              <th style="text-align:center; width:120px;">Garçons (M)</th>
+              <th style="text-align:center; width:120px;">Filles (F)</th>
+              <th style="text-align:center; width:150px; background:#e2ebf7;">Total École</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><b>Effectif total inscrit</b></td>
+              <td style="text-align:center;">${escapeHtml(totaux.garcons)}</td>
+              <td style="text-align:center;">${escapeHtml(totaux.filles)}</td>
+              <td style="text-align:center; font-weight:bold; background:#f9fafb;">${escapeHtml(totaux.totalInscrits)}</td>
+            </tr>
+            <tr>
+              <td><b>Effectif ayant composé</b></td>
+              <td style="text-align:center;">${escapeHtml(totaux.garconsComposants)}</td>
+              <td style="text-align:center;">${escapeHtml(totaux.fillesComposantes)}</td>
+              <td style="text-align:center; font-weight:bold; background:#f9fafb;">${escapeHtml(totaux.composants)}</td>
+            </tr>
+            <tr>
+              <td><b>Absents / Non-composants</b></td>
+              <td style="text-align:center;">${escapeHtml((totaux.garcons || 0) - (totaux.garconsComposants || 0))}</td>
+              <td style="text-align:center;">${escapeHtml((totaux.filles || 0) - (totaux.fillesComposantes || 0))}</td>
+              <td style="text-align:center; font-weight:bold; background:#f9fafb;">${escapeHtml(totaux.absents)}</td>
+            </tr>
+            <tr>
+              <td style="color:var(--green); font-weight:600;">Admis</td>
+              <td style="text-align:center;">${escapeHtml(totaux.garconsAdmis)}</td>
+              <td style="text-align:center;">${escapeHtml(totaux.fillesAdmis)}</td>
+              <td style="text-align:center; font-weight:bold; background:#f9fafb; color:var(--green);">${escapeHtml(totaux.admis)}</td>
+            </tr>
+            <tr>
+              <td style="color:var(--red); font-weight:600;">Ajournés</td>
+              <td style="text-align:center;">${escapeHtml(totaux.garconsAjournes)}</td>
+              <td style="text-align:center;">${escapeHtml(totaux.fillesAjournees)}</td>
+              <td style="text-align:center; font-weight:bold; background:#f9fafb; color:var(--red);">${escapeHtml(totaux.ajournes)}</td>
+            </tr>
+            <tr style="background:#faf7ef; font-weight:bold;">
+              <td>Taux de réussite global (%)</td>
+              <td style="text-align:center;">${escapeHtml(totaux.pourcentageGarcons)} %</td>
+              <td style="text-align:center;">${escapeHtml(totaux.pourcentageFilles)} %</td>
+              <td style="text-align:center; font-size:15px; color:var(--navy); background:#f3ecdc;">${escapeHtml(totaux.pourcentage)} %</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h4 style="margin:26px 0 8px; color:var(--navy); border-bottom:1px solid var(--border); padding-bottom:4px;">
+        2. Bilan comparatif de toutes les classes (${escapeHtml(classesData.length)})
+      </h4>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:45px; text-align:center;">N°</th>
+              <th>Classe</th>
+              <th>Titulaire</th>
+              <th style="text-align:center;">Inscrits</th>
+              <th style="text-align:center;">Composants</th>
+              <th style="text-align:center;">Admis</th>
+              <th style="text-align:center;">Ajournés</th>
+              <th style="text-align:center;">Taux réussite</th>
+              <th style="text-align:center;">Moyenne / 20</th>
+              <th style="text-align:center;" class="no-print">Détail</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${classesData.map((item, idx) => {
+              const cls = item.classe;
+              const st = item.rapport?.stats || {};
+              const comp = Number(st.composants || 0);
+              const titNom = cls.enseignant_nom
+                ? `${cls.enseignant_titre || "M."} ${cls.enseignant_nom}`
+                : "—";
+              return `
+                <tr>
+                  <td style="text-align:center;">${idx + 1}</td>
+                  <td><b>${escapeHtml(cls.nom)}</b></td>
+                  <td>${escapeHtml(titNom)}</td>
+                  <td style="text-align:center;">${escapeHtml(st.totalInscrits || 0)}</td>
+                  <td style="text-align:center;">${escapeHtml(comp)}</td>
+                  <td style="text-align:center; color:var(--green); font-weight:600;">${escapeHtml(st.admis || 0)}</td>
+                  <td style="text-align:center; color:var(--red); font-weight:600;">${escapeHtml(st.ajournes || 0)}</td>
+                  <td style="text-align:center;">
+                    ${comp > 0
+                      ? `<span class="badge ${Number(st.pourcentage) >= 50 ? 'badge-or' : 'badge-rose'}">${escapeHtml(st.pourcentage)} %</span>`
+                      : "—"}
+                  </td>
+                  <td style="text-align:center; font-weight:700;">${comp > 0 ? escapeHtml(st.moyenneClasse) + " / 20" : "—"}</td>
+                  <td style="text-align:center;" class="no-print">
+                    <button type="button" class="btn btn-sm btn-fantome" onclick="ouvrirClasseDepuisRapportGeneral('${escapeHtml(cls.id)}')" style="margin:0; padding:4px 8px; font-size:11.5px;">
+                      Voir →
+                    </button>
+                  </td>
+                </tr>`;
+            }).join("")}
+            <tr class="ligne-totaux">
+              <td colspan="3" style="text-align:right;">TOTAL / MOYENNE ÉTABLISSEMENT :</td>
+              <td style="text-align:center;">${escapeHtml(totaux.totalInscrits)}</td>
+              <td style="text-align:center;">${escapeHtml(totaux.composants)}</td>
+              <td style="text-align:center;">${escapeHtml(totaux.admis)}</td>
+              <td style="text-align:center;">${escapeHtml(totaux.ajournes)}</td>
+              <td style="text-align:center;">${escapeHtml(totaux.pourcentage)} %</td>
+              <td style="text-align:center;">${escapeHtml(totaux.moyenneGeneraleEcole)} / 20</td>
+              <td class="no-print">—</td>
+            </tr>
+          </tbody>
+        </table>
       </div>
     </div>
   `;

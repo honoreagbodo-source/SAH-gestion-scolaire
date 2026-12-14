@@ -65,7 +65,7 @@
                 const hash = window.location.hash || '';
                 const estVitrine = hash.includes('apercu') || hash.includes('feature') || hash.includes('fonctionnalite') || hash.includes('tarif') || hash.includes('abonnement') || hash.includes('apropos') || hash.includes('contact');
                 const vueDashboard = urlParams.get('vue') === 'dashboard' || urlParams.get('app') === '1';
-                const aSession = (typeof localStorage !== 'undefined') && (localStorage.getItem('SAH_PROFIL_SESSION') || localStorage.getItem('SAH_ACTIVE_USER_PROFILE'));
+                const aSession = (typeof localStorage !== 'undefined') && (localStorage.getItem('SAH_ACTIVE_USER_PROFILE') || localStorage.getItem('SAH_PROFIL_SESSION'));
                 if ((vueDashboard || aSession) && !estVitrine) {
                     document.documentElement.classList.add('mode-dashboard-direct');
                 }
@@ -98,14 +98,14 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     
     <!-- Supabase Client & App Styles -->
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="js/constantes.js"></script>
-    <script src="js/supabaseClient.js"></script>
-    <script src="js/auth.js"></script>
-    <script src="js/db.js"></script>
-    <script src="js/abonnements.js"></script>
-    <script src="js/layout.js"></script>
-    <script src="js/pwa.js"></script>
+    <script src="js/supabase.umd.min.js?v=20261217"></script>
+    <script src="js/constantes.js?v=20261217"></script>
+    <script src="js/supabaseClient.js?v=20261217"></script>
+    <script src="js/auth.js?v=20261217"></script>
+    <script src="js/db.js?v=20261217"></script>
+    <script src="js/abonnements.js?v=20261217"></script>
+    <script src="js/layout.js?v=20261217"></script>
+    <script src="js/pwa.js?v=20261217"></script>
     <link rel="stylesheet" href="css/style.css?v=2.2">
 
     <script>
@@ -401,15 +401,15 @@
                     <a href="inscription.html?plan=gratuit" class="block text-center py-2.5 px-4 rounded-xl bg-emerald-600 text-white text-sm font-extrabold hover:bg-emerald-700 transition shadow-md no-underline">Ouvrir un compte gratuit</a>
                 </div>
 
-                <!-- 2. Basique (Enseignant seul) -->
+                <!-- 2. Basique (Enseignant seul Primaire) -->
                 <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 flex flex-col">
-                    <div class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">1 enseignant · 1 classe</div>
+                    <div class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Primaire · 1 enseignant · 1 classe</div>
                     <h3 class="text-lg font-bold text-slate-950 mb-2">Basique</h3>
                     <div class="text-3xl font-extrabold text-slate-950 mb-1">2 500 <span class="text-xs font-semibold text-slate-500">F CFA / 9 mois</span></div>
-                    <p class="text-xs text-slate-500 mb-5">Pour un seul enseignant et une seule classe.</p>
+                    <p class="text-xs text-slate-500 mb-5">Pour un seul enseignant du Primaire et une seule classe.</p>
                     <ul class="space-y-2 text-xs text-slate-700 mb-6 flex-1">
-                        <li class="flex items-start gap-2"><i class="fas fa-check text-emerald-600 mt-0.5"></i> <span>1 seul enseignant</span></li>
-                        <li class="flex items-start gap-2"><i class="fas fa-check text-emerald-600 mt-0.5"></i> <span>1 seule classe</span></li>
+                        <li class="flex items-start gap-2"><i class="fas fa-check text-emerald-600 mt-0.5"></i> <span>1 seul enseignant (Primaire uniquement)</span></li>
+                        <li class="flex items-start gap-2"><i class="fas fa-check text-emerald-600 mt-0.5"></i> <span>1 seule classe (Maternelle à CM2)</span></li>
                         <li class="flex items-start gap-2"><i class="fas fa-check text-emerald-600 mt-0.5"></i> <span>Élèves, notes &amp; relevés</span></li>
                         <li class="flex items-start gap-2"><i class="fas fa-times text-slate-400 mt-0.5"></i> <span class="text-slate-500">Sans bulletins PDF</span></li>
                     </ul>
@@ -433,16 +433,16 @@
                 <!-- 4. École Primaire Avec Bulletins -->
                 <div class="bg-white rounded-2xl shadow-xl border-2 border-orange-500 p-6 flex flex-col relative">
                     <span class="absolute -top-3 right-4 bg-orange-500 text-white text-[11px] font-bold px-3 py-0.5 rounded-full">Populaire</span>
-                    <div class="text-xs font-bold uppercase tracking-wider text-orange-600 mb-1">Primaire · Limite 12 classes</div>
+                    <div class="text-xs font-bold uppercase tracking-wider text-orange-600 mb-1">Primaire · Limite 15 classes</div>
                     <h3 class="text-lg font-bold text-slate-950 mb-2">Primaire + Bulletins</h3>
                     <div class="text-3xl font-extrabold text-orange-600 mb-1">10 000 <span class="text-xs font-semibold text-slate-500">F CFA / 9 mois</span></div>
                     <p class="text-xs text-slate-500 mb-5">École primaire complète avec bulletins officiels.</p>
                     <ul class="space-y-2 text-xs text-slate-700 mb-6 flex-1">
-                        <li class="flex items-start gap-2"><i class="fas fa-check text-orange-500 mt-0.5"></i> <span>École primaire seule (jusqu'à 12 classes)</span></li>
+                        <li class="flex items-start gap-2"><i class="fas fa-check text-orange-500 mt-0.5"></i> <span>École primaire seule (jusqu'à 15 classes)</span></li>
                         <li class="flex items-start gap-2"><i class="fas fa-check text-orange-500 mt-0.5"></i> <span>Élèves, notes, relevés &amp; mérite</span></li>
                         <li class="flex items-start gap-2"><i class="fas fa-check text-orange-500 mt-0.5"></i> <span>Avec les bulletins PDF inclus</span></li>
                     </ul>
-                    <a href="inscription.html?role=directeur&plan=primaire_avec_bulletin&classes=12" class="block text-center py-2.5 px-4 rounded-xl bg-gradient-to-r from-orange-500 to-orange-600 text-white text-sm font-bold hover:from-orange-600 hover:to-orange-700 transition no-underline">Démarrer</a>
+                    <a href="inscription.html?role=directeur&plan=primaire_avec_bulletin&classes=15" class="block text-center py-2.5 px-4 rounded-xl bg-gradient-to-r from-orange-500 to-orange-600 text-white text-sm font-bold hover:from-orange-600 hover:to-orange-700 transition no-underline">Démarrer</a>
                 </div>
 
                 <!-- 5. Collège Seul -->
@@ -1205,14 +1205,14 @@ async function afficherAccueil(profilExplicite = null){
           </a>
 
           ${(typeof estCompteEnseignantSolo === 'function' && estCompteEnseignantSolo(ecoleActive || profil.ecoles, profil)) ? `
-            <a href="renseignements-ecole.html?onglet=bareme" class="kpi-carre-pro" title="Ajouter ou modifier vos matières, barèmes et coefficients">
+            <a href="renseignements-ecole.html?onglet=bareme" class="kpi-carre-pro" title="Ajouter ou modifier les matières et le barème de ma classe">
               <div class="kpi-carre-corps" style="width:100%;">
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-                  <span class="kpi-carre-libelle">Matières &amp; Coeffs</span>
+                  <span class="kpi-carre-libelle">Ma classe · Barème</span>
                   <span style="font-size:18px;">⚖️</span>
                 </div>
-                <div class="kpi-carre-valeur" style="font-size:18px;color:#B45309;font-weight:800;margin:8px 0 4px 0;">Matières &amp; Coeffs</div>
-                <div style="font-size:12px;color:#64748B;font-weight:600;margin-bottom:2px;">Ajouter, modifier, barème</div>
+                <div class="kpi-carre-valeur" style="font-size:18px;color:#B45309;font-weight:800;margin:8px 0 4px 0;">Matières &amp; Barème</div>
+                <div style="font-size:12px;color:#64748B;font-weight:600;margin-bottom:2px;">Points max &amp; matières de ma classe</div>
                 <span class="kpi-carre-sous-titre" style="color:#B45309;font-weight:700;">Configurer →</span>
               </div>
             </a>
@@ -1228,7 +1228,10 @@ async function afficherAccueil(profilExplicite = null){
               <p style="font-size:12.5px;color:#64748B;">Répartition détaillée des élèves inscrits dans chaque classe de l'école</p>
             </div>
           </div>
-          <a href="eleves.html" class="btn btn-sm btn-or" style="margin:0;padding:6px 14px;font-size:12px;">Voir les élèves →</a>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <a href="resultats.html?onglet=rapport_general" class="btn btn-sm btn-primaire" style="margin:0;padding:6px 14px;font-size:12px;">📑 Rapport général (PDF)</a>
+            <a href="eleves.html" class="btn btn-sm btn-or" style="margin:0;padding:6px 14px;font-size:12px;">Voir les élèves →</a>
+          </div>
         </div>
         <div id="zoneGrilleClassesDynamique" style="display:grid;grid-template-columns:repeat(auto-fill, minmax(220px, 1fr));gap:12px;">
           <div style="grid-column:1 / -1;padding:20px;text-align:center;color:#64748B;font-size:13px;">Chargement des effectifs par classe...</div>
@@ -1258,6 +1261,23 @@ async function afficherAccueil(profilExplicite = null){
                 </div>
               </div>
 
+              ${window.SAH_DERNIERE_ERREUR_ECOLES ? `
+                <div style="margin-top:12px;background:#FEF2F2;border:1px solid #FCA5A5;color:#991B1B;border-radius:10px;padding:10px 14px;font-size:12.5px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+                  <span>⚠️ Connexion serveur limitée (${esc(window.SAH_DERNIERE_ERREUR_ECOLES)}). Certaines données affichées peuvent provenir du cache local.</span>
+                  <div style="display:flex;gap:8px;align-items:center;">
+                    ${window.SAH_AUTH_EXPIREE ? `<button type="button" class="btn btn-sm btn-primaire" style="margin:0;padding:4px 10px;font-size:11.5px;" onclick="if(typeof seDeconnecter==='function'){seDeconnecter();}else{window.location.href='connexion.html';}">🔑 Reconnecter</button>` : ''}
+                    <button type="button" class="btn btn-sm btn-or" style="margin:0;padding:4px 10px;font-size:11.5px;" onclick="window.location.reload()">🔄 Actualiser</button>
+                  </div>
+                </div>
+              ` : ''}
+
+              ${ECOLES_RESEAU_DASHBOARD.length > 0 ? `
+                <div style="margin-top:12px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+                  <input type="search" id="rechercheEcolesReseau" oninput="filtrerEcolesReseauDashboard(this.value)" placeholder="🔍 Rechercher une école par nom, ville ou téléphone..." style="flex:1;min-width:220px;padding:8px 12px;border:1px solid #CBD5E1;border-radius:8px;font-size:13px;background:#fff;">
+                  <span id="compteurEcolesReseau" style="font-size:12px;font-weight:700;color:#475569;background:#F1F5F9;padding:6px 10px;border-radius:8px;">${ECOLES_RESEAU_DASHBOARD.length} établissement${ECOLES_RESEAU_DASHBOARD.length > 1 ? 's' : ''}</span>
+                </div>
+              ` : ''}
+
               <div id="zoneListeEcolesReseau" style="margin-top:14px;">
                 ${ECOLES_RESEAU_DASHBOARD.length === 0 ? `
                   <div style="background:#F8FAFC;border:1px dashed #CBD5E1;border-radius:10px;padding:24px;text-align:center;">
@@ -1267,19 +1287,21 @@ async function afficherAccueil(profilExplicite = null){
                     <a href="admin.html#sectionCreerEcole" class="btn btn-sm btn-primaire">+ Créer un établissement</a>
                   </div>
                 ` : `
-                  <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(280px, 1fr));gap:12px;">
+                  <div id="grilleCartesEcolesReseau" style="display:grid;grid-template-columns:repeat(auto-fit, minmax(280px, 1fr));gap:12px;">
                     ${ECOLES_RESEAU_DASHBOARD.map(e => {
                       const aboE = typeof getAbonnementEcole === "function" ? getAbonnementEcole(e) : null;
+                      const nomCard = typeof extraireNomEcole === 'function' ? extraireNomEcole(e, 'ÉTABLISSEMENT SCOLAIRE') : (e.nom || 'ÉTABLISSEMENT SCOLAIRE');
+                      const texteRecherche = `${nomCard} ${e.lieu || ''} ${e.telephone || ''} ${aboE?.nom_plan || ''}`.toLowerCase();
                       return `
-                        <div style="background:#fff;border:1.5px solid #E2E8F0;border-radius:12px;padding:14px;display:flex;flex-direction:column;justify-content:space-between;gap:10px;transition:all 0.2s ease;box-shadow:0 1px 3px rgba(0,0,0,0.03);" onmouseenter="this.style.borderColor='#3B82F6'" onmouseleave="this.style.borderColor='#E2E8F0'">
+                        <div class="carte-ecole-reseau" data-search="${esc(texteRecherche)}" style="background:#fff;border:1.5px solid #E2E8F0;border-radius:12px;padding:14px;display:flex;flex-direction:column;justify-content:space-between;gap:10px;transition:all 0.2s ease;box-shadow:0 1px 3px rgba(0,0,0,0.03);" onmouseenter="this.style.borderColor='#3B82F6'" onmouseleave="this.style.borderColor='#E2E8F0'">
                           <div>
                             <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;">
                               <div>
-                                <h4 style="margin:0;font-size:14px;font-weight:800;color:var(--navy);">${esc(typeof extraireNomEcole === 'function' ? extraireNomEcole(e, 'CS LA MISSION DE DIEU') : (e.nom || 'CS LA MISSION DE DIEU'))}</h4>
+                                <h4 style="margin:0;font-size:14px;font-weight:800;color:var(--navy);">${esc(nomCard)}</h4>
                                 <p style="margin:2px 0 0 0;font-size:11.5px;color:#64748B;">📍 ${esc(e.lieu || 'Sans lieu')} ${e.telephone ? '· ' + esc(e.telephone) : ''}</p>
                               </div>
-                              <span class="badge badge-${(aboE?.statut === 'actif' || aboE?.plan === 'vip' || aboE?.plan === 'sur_mesure') ? 'vert' : 'or'}" style="font-size:10px;white-space:nowrap;">
-                                ${esc(aboE?.nom_plan || 'VIP (Classes illimitées)')}
+                              <span class="badge badge-${(aboE?.statut === 'actif' && aboE?.plan !== 'gratuit') ? 'vert' : (aboE?.statut === 'expire' ? 'rose' : 'or')}" style="font-size:10px;white-space:nowrap;">
+                                ${esc(aboE?.nom_plan || 'Inscription Gratuite')}
                               </span>
                             </div>
                             <div style="display:flex;gap:12px;margin-top:10px;font-size:12px;color:#475569;background:#F8FAFC;padding:6px 10px;border-radius:8px;">
@@ -1442,6 +1464,12 @@ async function afficherAccueil(profilExplicite = null){
                   <span>→</span>
                 </a>
                 ${!isEnseignant ? `
+                <a href="resultats.html?onglet=rapport_general" class="btn-action-rapide">
+                  <span class="btn-action-rapide-gauche">
+                    <span>📑</span> <span>Rapport général PDF (Toutes les classes)</span>
+                  </span>
+                  <span>→</span>
+                </a>
                 <a href="bulletins.html" class="btn-action-rapide">
                   <span class="btn-action-rapide-gauche">
                     <span>🖨️</span> <span>Générer les bulletins PDF</span>
@@ -1479,58 +1507,45 @@ async function afficherAccueil(profilExplicite = null){
       const elEcoles = document.getElementById("kpiNbEcoles");
 
       if (estVueReseauGlobal) {
-        const [resEleves, resClasses, resComptes] = await Promise.all([
-          supabaseClient.from("eleves").select("id, ecole_id", { count: "exact" }),
-          supabaseClient.from("classes").select("id, ecole_id", { count: "exact" }),
-          supabaseClient.from("profiles").select("id, ecole_id, role", { count: "exact" })
-        ]);
-
-        let nbEleves = valCount(resEleves);
-        let nbClasses = valCount(resClasses);
+        let nbEleves = null;
+        let nbClasses = null;
         let nbPersonnel = null;
-        if (resComptes && !resComptes.error) {
-          if (Array.isArray(resComptes.data) && (typeof resComptes.count !== "number" || resComptes.data.length >= resComptes.count)) {
-            nbPersonnel = resComptes.data.filter(p => String(p.role || "").toLowerCase() !== "super_admin").length;
-          } else {
-            const nbSuperInData = Array.isArray(resComptes.data)
-              ? resComptes.data.filter(p => String(p.role || "").toLowerCase() === "super_admin").length
-              : 0;
-            const c = valCount(resComptes);
-            nbPersonnel = c !== null ? Math.max(0, c - nbSuperInData) : null;
-          }
-        }
-
         let rpcStats = null;
-        const aErreurDirecte = Boolean(resEleves?.error || resClasses?.error || resComptes?.error);
-        const toutZeroDirect = (nbEleves === 0 && nbClasses === 0 && (nbPersonnel === 0 || nbPersonnel === null));
-        if (isSuperAdmin && estConnecteServeur && typeof supabaseClient.rpc === "function" && (aErreurDirecte || toutZeroDirect)) {
+
+        // 1. Appel prioritaire à la RPC serveur (1 requête unique pour 57+ ou 1000+ écoles, zéro boucle N+1)
+        if (isSuperAdmin && estConnecteServeur && typeof supabaseClient.rpc === "function") {
           try {
             const { data: rpcData, error: rpcErr } = await supabaseClient.rpc("statistiques_reseau_super_admin");
             if (!rpcErr && rpcData) {
               rpcStats = typeof rpcData === "string" ? JSON.parse(rpcData) : rpcData;
+              nbEleves = Number(rpcStats.nb_eleves || 0);
+              nbClasses = Number(rpcStats.nb_classes || 0);
+              nbPersonnel = Number(rpcStats.nb_personnel || 0);
+              if (elEcoles && Number(rpcStats.nb_ecoles || 0) > 0 && ECOLES_RESEAU_DASHBOARD.length === 0) {
+                elEcoles.textContent = Number(rpcStats.nb_ecoles || 0);
+              }
             }
           } catch (_) {}
         }
 
-        if (rpcStats) {
-          if (resEleves?.error || (nbEleves === 0 && Number(rpcStats.nb_eleves || 0) > 0)) {
-            nbEleves = Number(rpcStats.nb_eleves || 0);
-          }
-          if (resClasses?.error || (nbClasses === 0 && Number(rpcStats.nb_classes || 0) > 0)) {
-            nbClasses = Number(rpcStats.nb_classes || 0);
-          }
-          if (resComptes?.error || ((nbPersonnel === 0 || nbPersonnel === null) && Number(rpcStats.nb_personnel || 0) > 0)) {
-            nbPersonnel = Number(rpcStats.nb_personnel || 0);
-          }
-          if (elEcoles && Number(rpcStats.nb_ecoles || 0) > 0 && ECOLES_RESEAU_DASHBOARD.length === 0) {
-            elEcoles.textContent = Number(rpcStats.nb_ecoles || 0);
-          }
-        } else if (aErreurDirecte && !estConnecteServeur) {
-          const store = typeof getLocalStore === "function" ? getLocalStore() : null;
-          if (store) {
-            if (nbEleves === null) nbEleves = (store.eleves || []).length;
-            if (nbClasses === null) nbClasses = (store.classes || []).length;
-            if (nbPersonnel === null) nbPersonnel = (store.profiles || []).filter(p => String(p.role || "").toLowerCase() !== "super_admin").length;
+        // 2. Repli uniquement si la RPC n'est pas disponible (mode local ou SQL v20 non encore exécuté)
+        if (!rpcStats) {
+          const [resEleves, resClasses, resComptes] = await Promise.all([
+            supabaseClient.from("eleves").select("id", { count: "exact", head: true }),
+            supabaseClient.from("classes").select("id", { count: "exact", head: true }),
+            supabaseClient.from("profiles").select("id", { count: "exact", head: true }).neq("role", "super_admin")
+          ]);
+          nbEleves = valCount(resEleves);
+          nbClasses = valCount(resClasses);
+          nbPersonnel = valCount(resComptes);
+
+          if ((resEleves?.error || resClasses?.error || resComptes?.error) && !estConnecteServeur) {
+            const store = typeof getLocalStore === "function" ? getLocalStore() : null;
+            if (store) {
+              if (nbEleves === null) nbEleves = (store.eleves || []).length;
+              if (nbClasses === null) nbClasses = (store.classes || []).length;
+              if (nbPersonnel === null) nbPersonnel = (store.profiles || []).filter(p => String(p.role || "").toLowerCase() !== "super_admin").length;
+            }
           }
         }
 
@@ -1542,35 +1557,23 @@ async function afficherAccueil(profilExplicite = null){
           const mapRpcParEcole = (rpcStats && Array.isArray(rpcStats.par_ecole))
             ? new Map(rpcStats.par_ecole.map(x => [String(x.ecole_id), x]))
             : null;
-          const elevesDataComplete = !resEleves?.error && Array.isArray(resEleves?.data) && (typeof resEleves.count !== "number" || resEleves.data.length >= resEleves.count);
-          const classesDataComplete = !resClasses?.error && Array.isArray(resClasses?.data) && (typeof resClasses.count !== "number" || resClasses.data.length >= resClasses.count);
+          const storeLocal = !estConnecteServeur && typeof getLocalStore === "function" ? getLocalStore() : null;
 
           for (const e of ECOLES_RESEAU_DASHBOARD) {
             const elEl = document.getElementById(`nb_eleves_ecole_${e.id}`);
             const elCl = document.getElementById(`nb_classes_ecole_${e.id}`);
             const recRpc = mapRpcParEcole ? mapRpcParEcole.get(String(e.id)) : null;
 
-            let cEl = elevesDataComplete ? resEleves.data.filter(x => String(x.ecole_id) === String(e.id)).length : null;
-            let cCl = classesDataComplete ? resClasses.data.filter(x => String(x.ecole_id) === String(e.id)).length : null;
+            let cEl = recRpc ? Number(recRpc.nb_eleves || 0) : null;
+            let cCl = recRpc ? Number(recRpc.nb_classes || 0) : null;
 
-            if (cEl === null && recRpc) cEl = Number(recRpc.nb_eleves || 0);
-            if (cCl === null && recRpc) cCl = Number(recRpc.nb_classes || 0);
-
-            if (cEl === null) {
-              try {
-                const rEl = await supabaseClient.from("eleves").select("id", { count: "exact" }).eq("ecole_id", e.id);
-                cEl = valCount(rEl);
-              } catch (_) {}
-            }
-            if (cCl === null) {
-              try {
-                const rCl = await supabaseClient.from("classes").select("id", { count: "exact" }).eq("ecole_id", e.id);
-                cCl = valCount(rCl);
-              } catch (_) {}
+            if (cEl === null && storeLocal) {
+              cEl = (storeLocal.eleves || []).filter(x => String(x.ecole_id) === String(e.id)).length;
+              cCl = (storeLocal.classes || []).filter(x => String(x.ecole_id) === String(e.id)).length;
             }
 
-            if (elEl) elEl.textContent = cEl !== null ? cEl : 0;
-            if (elCl) elCl.textContent = cCl !== null ? cCl : 0;
+            if (elEl) elEl.textContent = cEl !== null ? cEl : "—";
+            if (elCl) elCl.textContent = cCl !== null ? cCl : "—";
           }
         }
       } else {
@@ -1710,6 +1713,24 @@ let PROFIL_COURANT_DASHBOARD = null;
 let VUE_SUPER_ADMIN_ECOLE_ID = "toutes";
 let ECOLES_RESEAU_DASHBOARD = [];
 let MASQUER_SECTIONS_PEDAGOGIQUES = false;
+
+window.filtrerEcolesReseauDashboard = function(terme) {
+  const q = String(terme || "").trim().toLowerCase();
+  const cartes = document.querySelectorAll("#grilleCartesEcolesReseau .carte-ecole-reseau");
+  let visibles = 0;
+  cartes.forEach(c => {
+    const txt = c.getAttribute("data-search") || "";
+    const ok = !q || txt.includes(q);
+    c.style.display = ok ? "flex" : "none";
+    if (ok) visibles++;
+  });
+  const cpt = document.getElementById("compteurEcolesReseau");
+  if (cpt) {
+    cpt.textContent = q
+      ? `${visibles} / ${cartes.length} école${cartes.length > 1 ? "s" : ""}`
+      : `${cartes.length} établissement${cartes.length > 1 ? "s" : ""}`;
+  }
+};
 
 window.changerVueSuperAdmin = async function(valeur) {
   VUE_SUPER_ADMIN_ECOLE_ID = valeur;

@@ -5,33 +5,68 @@
 // ─── ÉCOLES ───
 async function listerEcoles() {
   let ecolesSupabase = [];
-  try {
-    let { data, error } = await supabaseClient.from("ecoles").select("*").order("nom");
-    if (error) {
-      const resFallback = await supabaseClient.from("ecoles").select("*");
-      if (!resFallback.error && Array.isArray(resFallback.data)) {
-        data = resFallback.data;
-        error = null;
+  let supabaseOk = false;
+  let supabaseErreur = null;
+  const estServeurActif = typeof supabaseClient?.estConnecteASupabase === "function" && supabaseClient.estConnecteASupabase();
+
+  if (estServeurActif) {
+    try {
+      const pageSize = 1000;
+      let from = 0;
+      let continuer = true;
+      let ordreActif = true;
+      while (continuer) {
+        let req = supabaseClient.from("ecoles").select("*");
+        if (ordreActif) req = req.order("nom");
+        req = req.range(from, from + pageSize - 1);
+        const res = await req;
+        if (res.error && ordreActif) {
+          ordreActif = false;
+          const resFallback = await supabaseClient.from("ecoles").select("*").range(from, from + pageSize - 1);
+          if (resFallback.error) {
+            supabaseErreur = resFallback.error;
+            break;
+          }
+          const lot = Array.isArray(resFallback.data) ? resFallback.data : [];
+          ecolesSupabase.push(...lot);
+          supabaseOk = true;
+          continuer = lot.length === pageSize;
+          from += pageSize;
+          continue;
+        }
+        if (res.error) {
+          supabaseErreur = res.error;
+          break;
+        }
+        const lot = Array.isArray(res.data) ? res.data : [];
+        ecolesSupabase.push(...lot);
+        supabaseOk = true;
+        continuer = lot.length === pageSize;
+        from += pageSize;
       }
+    } catch (e) {
+      supabaseErreur = e;
+      console.warn("Notice chargement ecoles Supabase:", e);
     }
-    if (!error && Array.isArray(data) && data.length > 0) {
-      ecolesSupabase = data;
-    }
-  } catch (e) {
-    console.warn("Notice chargement ecoles Supabase:", e);
+  }
+
+  if (typeof window !== "undefined") {
+    window.SAH_DERNIERE_ERREUR_ECOLES = (!supabaseOk && estServeurActif)
+      ? (supabaseErreur?.message || "Connexion au serveur momentanément indisponible")
+      : (supabaseClient?._sdkManquant ? "Bibliothèque réseau non chargée" : null);
   }
 
   const store = typeof getLocalStore === "function" ? getLocalStore() : null;
   const ecolesLocales = (store && Array.isArray(store.ecoles)) ? store.ecoles : [];
 
-  // Filtrer STRICTEMENT toute école de démonstration (pas de compte ou école démo)
+  // Filtrer STRICTEMENT toute école de démonstration
   const estEcoleValide = (e) => {
     if (!e || typeof e !== "object") return false;
     const n = (e.nom || "").toUpperCase().trim();
-    if (n.includes("RÉFÉRENCE") || n.includes("REFERENCE") || n.includes("SUPPRIMER") || n.startsWith("DEMO")) {
+    if (n.includes("RÉFÉRENCE") || n.includes("REFERENCE") || n.includes("SUPPRIMER") || /^DEMO(\b|[\s_-])/.test(n)) {
       return false;
     }
-    if (e.id === "00000000-0000-0000-0000-000000000001" || e.id === "ecole-la-reference-lome") {
+    if (e.id === "00000000-0000-0000-0000-000000000001" || e.id === "ecole-la-reference-lome" || e.id === "c3cdeacb-4c31-443e-9228-07c52b3aa9fc") {
       return false;
     }
     return true;
@@ -56,36 +91,94 @@ async function listerEcoles() {
     return eNorm;
   };
 
-  ecolesSupabase.forEach(e => {
-    if (estEcoleValide(e)) {
-      const eNorm = normaliser(e);
-      if (eNorm && eNorm.id) mapEcoles.set(eNorm.id, eNorm);
-    }
-  });
-
-  ecolesLocales.forEach(e => {
-    if (estEcoleValide(e)) {
-      const eNorm = normaliser(e);
-      if (eNorm && eNorm.id && !mapEcoles.has(eNorm.id)) {
-        mapEcoles.set(eNorm.id, eNorm);
+  // Source autoritaire : si le serveur a répondu, NE PAS réinjecter de vieilles écoles locales obsolètes
+  if (supabaseOk) {
+    ecolesSupabase.forEach(e => {
+      if (estEcoleValide(e)) {
+        const eNorm = normaliser(e);
+        if (eNorm && eNorm.id) mapEcoles.set(eNorm.id, eNorm);
       }
+    });
+    // Purger les anciennes écoles locales qui n'existent plus sur le serveur
+    if (store && Array.isArray(store.ecoles) && store.ecoles.length > 0 && typeof saveLocalStore === "function") {
+      try {
+        store.ecoles = store.ecoles.filter(e => e && mapEcoles.has(e.id));
+        saveLocalStore(store);
+      } catch (_) {}
     }
-  });
+  } else {
+    ecolesLocales.forEach(e => {
+      if (estEcoleValide(e)) {
+        const eNorm = normaliser(e);
+        if (eNorm && eNorm.id && !mapEcoles.has(eNorm.id)) {
+          mapEcoles.set(eNorm.id, eNorm);
+        }
+      }
+    });
+    if (mapEcoles.size === 0 && typeof localStorage !== "undefined") {
+      try {
+        const cachePrec = JSON.parse(localStorage.getItem("SAH_ECOLES_CACHE") || "[]");
+        if (Array.isArray(cachePrec)) {
+          cachePrec.forEach(e => {
+            if (estEcoleValide(e)) {
+              const eNorm = normaliser(e);
+              if (eNorm && eNorm.id && !mapEcoles.has(eNorm.id)) mapEcoles.set(eNorm.id, eNorm);
+            }
+          });
+        }
+      } catch (_) {}
+    }
+  }
 
   const listeFinale = Array.from(mapEcoles.values());
+  listeFinale.sort((a, b) => String(a.nom || "").localeCompare(String(b.nom || ""), "fr"));
   listeFinale.forEach(e => {
-    if (typeof enrichirEcoleAvecLogo === "function") enrichirEcoleAvecLogo(e, e.id);
+    if (supabaseOk) {
+      if (e && e.id && typeof localStorage !== "undefined") {
+        try {
+          if (e.logo_url && String(e.logo_url).trim().length > 0) {
+            localStorage.setItem("SAH_LOGO_ECOLE_" + e.id, e.logo_url);
+          } else {
+            e.logo_url = "";
+            e.logo = "";
+            localStorage.removeItem("SAH_LOGO_ECOLE_" + e.id);
+            if (typeof sessionStorage !== "undefined") sessionStorage.removeItem("SAH_LOGO_ECOLE_" + e.id);
+          }
+        } catch (_) {}
+      }
+    } else if (typeof enrichirEcoleAvecLogo === "function") {
+      enrichirEcoleAvecLogo(e, e.id);
+    }
   });
 
   try {
     if (typeof localStorage !== "undefined") {
-      localStorage.setItem("SAH_ECOLES_CACHE", JSON.stringify(listeFinale));
+      localStorage.removeItem("SAH_LOGO_ECOLE_ACTIVE");
+      if (typeof sessionStorage !== "undefined") sessionStorage.removeItem("SAH_LOGO_ECOLE_ACTIVE");
+      if (supabaseOk || listeFinale.length > 0) {
+        localStorage.setItem("SAH_ECOLES_CACHE", JSON.stringify(listeFinale));
+      }
+      if (supabaseOk) {
+        const idsValides = new Set(listeFinale.map(e => String(e.id)));
+        const clesNettoyage = [];
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k && (k.startsWith("SAH_ECOLE_") || k.startsWith("SAH_ABONNEMENT_")) && k !== "SAH_ECOLE_ACTIVE_ID" && k !== "SAH_ECOLE_ACTIVE_NOM") {
+            const idK = k.startsWith("SAH_ECOLE_") ? k.slice("SAH_ECOLE_".length) : k.slice("SAH_ABONNEMENT_".length);
+            if (!idsValides.has(idK)) clesNettoyage.push(k);
+          }
+        }
+        clesNettoyage.forEach(k => { try { localStorage.removeItem(k); } catch (_) {} });
+      }
       listeFinale.forEach(e => {
         if (e && e.id) {
           localStorage.setItem("SAH_ECOLE_" + e.id, JSON.stringify(e));
           if (typeof getAbonnementEcole === "function") {
             const aboReel = getAbonnementEcole(e);
             localStorage.setItem("SAH_ABONNEMENT_" + e.id, JSON.stringify(aboReel));
+          }
+          if (typeof window !== "undefined" && window.ECOLE_ACTIVE_CONFIG && window.ECOLE_ACTIVE_CONFIG.id === e.id) {
+            window.ECOLE_ACTIVE_CONFIG = e;
           }
         }
       });
@@ -179,10 +272,12 @@ async function getEcoleById(ecoleId) {
     ? ((typeof ECOLE_REFERENCE_UUID !== "undefined") ? ECOLE_REFERENCE_UUID : "00000000-0000-0000-0000-000000000001") 
     : ecoleId;
   let ecoleTrouvee = null;
+  let depuisServeur = false;
   try {
-    const { data, error } = await supabaseClient.from("ecoles").select("*").eq("id", canonicalId).single();
+    const { data, error } = await supabaseClient.from("ecoles").select("*").eq("id", canonicalId).maybeSingle();
     if (!error && data) {
       ecoleTrouvee = data;
+      depuisServeur = true;
       // Extraire logo_url et bareme_config depuis devise [SAH_CONFIG] si absents
       if (ecoleTrouvee.devise && ecoleTrouvee.devise.includes("[SAH_CONFIG]")) {
         try {
@@ -200,8 +295,11 @@ async function getEcoleById(ecoleId) {
 
   if (!ecoleTrouvee && canonicalId !== ecoleId) {
     try {
-      const resAlt = await supabaseClient.from("ecoles").select("*").eq("id", ecoleId).single();
-      if (!resAlt.error && resAlt.data) ecoleTrouvee = resAlt.data;
+      const resAlt = await supabaseClient.from("ecoles").select("*").eq("id", ecoleId).maybeSingle();
+      if (!resAlt.error && resAlt.data) {
+        ecoleTrouvee = resAlt.data;
+        depuisServeur = true;
+      }
     } catch (_) {}
   }
 
@@ -213,7 +311,7 @@ async function getEcoleById(ecoleId) {
     }
   }
 
-  // Vérifier aussi le cache spécifique localStorage
+  // Vérifier aussi le cache spécifique localStorage uniquement en dernier recours
   if (!ecoleTrouvee && typeof localStorage !== "undefined") {
     try {
       const cached = JSON.parse(localStorage.getItem("SAH_ECOLE_" + ecoleId) || "null");
@@ -229,9 +327,38 @@ async function getEcoleById(ecoleId) {
     }
   }
 
-  if (ecoleTrouvee && typeof enrichirEcoleAvecLogo === "function") {
+  if (ecoleTrouvee && !depuisServeur && typeof enrichirEcoleAvecLogo === "function") {
     enrichirEcoleAvecLogo(ecoleTrouvee, ecoleId);
   }
+
+  if (ecoleTrouvee && depuisServeur) {
+    try {
+      if (typeof localStorage !== "undefined") {
+        localStorage.removeItem("SAH_LOGO_ECOLE_ACTIVE");
+        if (ecoleTrouvee.logo_url && String(ecoleTrouvee.logo_url).trim().length > 0) {
+          localStorage.setItem("SAH_LOGO_ECOLE_" + ecoleId, ecoleTrouvee.logo_url);
+        } else {
+          ecoleTrouvee.logo_url = "";
+          ecoleTrouvee.logo = "";
+          localStorage.removeItem("SAH_LOGO_ECOLE_" + ecoleId);
+          if (typeof sessionStorage !== "undefined") sessionStorage.removeItem("SAH_LOGO_ECOLE_" + ecoleId);
+        }
+        localStorage.setItem("SAH_ECOLE_" + ecoleId, JSON.stringify(ecoleTrouvee));
+        if (typeof getAbonnementEcole === "function") {
+          localStorage.setItem("SAH_ABONNEMENT_" + ecoleId, JSON.stringify(getAbonnementEcole(ecoleTrouvee)));
+        }
+        if (ecoleTrouvee.bareme_config) {
+          const bStr = typeof ecoleTrouvee.bareme_config === "string" ? ecoleTrouvee.bareme_config : JSON.stringify(ecoleTrouvee.bareme_config);
+          localStorage.setItem("SAH_BAREME_CONFIG", bStr);
+          localStorage.setItem("SAH_BAREME_CONFIG_" + ecoleId, bStr);
+        }
+      }
+      if (typeof window !== "undefined" && window.ECOLE_ACTIVE_CONFIG && window.ECOLE_ACTIVE_CONFIG.id === ecoleId) {
+        window.ECOLE_ACTIVE_CONFIG = ecoleTrouvee;
+      }
+    } catch (_) {}
+  }
+
   return ecoleTrouvee;
 }
 
@@ -245,7 +372,7 @@ async function enregistrerRenseignementsEcole(ecoleId, champs) {
         enregistrerLogoEcoleLocal(ecoleId, nouveauLogo);
       } else if (typeof localStorage !== "undefined") {
         localStorage.setItem("SAH_LOGO_ECOLE_" + ecoleId, nouveauLogo);
-        localStorage.setItem("SAH_LOGO_ECOLE_ACTIVE", nouveauLogo);
+        localStorage.removeItem("SAH_LOGO_ECOLE_ACTIVE");
       }
     } else {
       if (typeof supprimerLogoEcoleLocal === "function") {
@@ -285,11 +412,12 @@ async function enregistrerRenseignementsEcole(ecoleId, champs) {
   }
 
   // Préparer un payload Supabase propre (sans champs superflus)
-  // Sauvegarder aussi les champs étendus et le barème dans [SAH_CONFIG] au cas où la table Supabase n'ait que les colonnes de base
+  // Sauvegarder aussi les champs étendus, le barème et le logo dans [SAH_CONFIG] au cas où la table Supabase n'ait que les colonnes de base
   let deviseEnrichie = champs.devise;
   const aChampsEtendus = ["pays", "region", "adresse", "email", "telephones"].some(k => champs[k] !== undefined);
   const aBaremeConfig = champs.bareme_config !== undefined;
-  if (aChampsEtendus || aBaremeConfig) {
+  const aChangementLogo = nouveauLogo !== undefined;
+  if (aChampsEtendus || aBaremeConfig || aChangementLogo) {
     let baseDev = deviseEnrichie !== undefined
       ? deviseEnrichie
       : (ecoleLocale?.devise || (typeof window !== "undefined" && window.ECOLE_ACTIVE_CONFIG?.id === ecoleId ? window.ECOLE_ACTIVE_CONFIG.devise : "") || "");
@@ -321,6 +449,13 @@ async function enregistrerRenseignementsEcole(ecoleId, champs) {
         try { baremeObj = JSON.parse(baremeObj); } catch (_) {}
       }
       cfg.bareme_config = baremeObj;
+    }
+    if (aChangementLogo) {
+      if (nouveauLogo && String(nouveauLogo).trim().length > 20) {
+        cfg.logo_url = nouveauLogo;
+      } else {
+        delete cfg.logo_url;
+      }
     }
     deviseEnrichie = `${partiePropre} [SAH_CONFIG]${JSON.stringify(cfg)}`;
   }
@@ -362,13 +497,17 @@ async function enregistrerRenseignementsEcole(ecoleId, champs) {
       if (!deviseAvecLogo && ecoleLocale && ecoleLocale.devise) {
         deviseAvecLogo = ecoleLocale.devise;
       }
-      if (nouveauLogo && String(nouveauLogo).trim().length > 20) {
+      if (nouveauLogo !== undefined) {
         const partieDevisePropre = (deviseAvecLogo.split("[SAH_CONFIG]")[0] || "Discipline - Travail - Succès").trim();
         let cfgExistant = {};
         if (deviseAvecLogo.includes("[SAH_CONFIG]")) {
           try { cfgExistant = JSON.parse(deviseAvecLogo.split("[SAH_CONFIG]")[1] || "{}"); } catch (_) {}
         }
-        cfgExistant.logo_url = nouveauLogo;
+        if (nouveauLogo && String(nouveauLogo).trim().length > 20) {
+          cfgExistant.logo_url = nouveauLogo;
+        } else {
+          delete cfgExistant.logo_url;
+        }
         deviseAvecLogo = `${partieDevisePropre} [SAH_CONFIG]${JSON.stringify(cfgExistant)}`;
       }
 
@@ -407,44 +546,62 @@ async function enregistrerRenseignementsEcole(ecoleId, champs) {
 // ─── CLASSES ───
 async function listerClasses(ecoleId) {
   let classesSupabase = [];
+  let classesSupabaseOk = false;
+  const estServeurActif = typeof supabaseClient?.estConnecteASupabase === "function" && supabaseClient.estConnecteASupabase();
+
   try {
     let req = supabaseClient.from("classes").select("*");
     if (ecoleId) req = req.eq("ecole_id", ecoleId);
     const { data, error } = await req.order("nom");
-    if (!error && Array.isArray(data)) classesSupabase = data;
+    if (!error && Array.isArray(data)) {
+      classesSupabase = data;
+      classesSupabaseOk = true;
+    }
   } catch (e) {
     console.warn("Erreur chargement classes Supabase:", e);
   }
 
   const store = typeof getLocalStore === "function" ? getLocalStore() : null;
-  let classesLocales = (store && Array.isArray(store.classes)) ? store.classes : [];
-  if (ecoleId) {
-    classesLocales = classesLocales.filter(c => c.ecole_id === ecoleId);
+  let liste = [];
+
+  if (classesSupabaseOk) {
+    liste = classesSupabase;
+    if (store && Array.isArray(store.classes) && typeof saveLocalStore === "function") {
+      try {
+        const autres = ecoleId ? store.classes.filter(c => c && c.ecole_id !== ecoleId) : [];
+        store.classes = [...autres, ...classesSupabase];
+        saveLocalStore(store);
+      } catch (_) {}
+    }
+  } else {
+    let classesLocales = (store && Array.isArray(store.classes)) ? store.classes : [];
+    if (ecoleId) {
+      classesLocales = classesLocales.filter(c => c.ecole_id === ecoleId);
+    }
+    const mapClasses = new Map();
+    classesSupabase.forEach(c => { if (c && c.id) mapClasses.set(c.id, c); });
+    classesLocales.forEach(c => { if (c && c.id && !mapClasses.has(c.id)) mapClasses.set(c.id, c); });
+    liste = Array.from(mapClasses.values());
   }
-
-  const mapClasses = new Map();
-  classesSupabase.forEach(c => { if (c && c.id) mapClasses.set(c.id, c); });
-  classesLocales.forEach(c => { if (c && c.id && !mapClasses.has(c.id)) mapClasses.set(c.id, c); });
-
-  const liste = Array.from(mapClasses.values());
 
   // Récupération des enseignants pour hydrater avec certitude le nom du titulaire sur chaque classe
   try {
     let profils = [];
-    if (store && Array.isArray(store.profiles)) {
+    let profsDbOk = false;
+    if (estServeurActif) {
+      try {
+        let qProf = supabaseClient.from("profiles").select("id, nom_complet, titre, role, classe_id, ecole_id").eq("role", "enseignant");
+        if (ecoleId) qProf = qProf.eq("ecole_id", ecoleId);
+        const { data: profsDb, error: profErr } = await qProf;
+        if (!profErr && Array.isArray(profsDb)) {
+          profils = profsDb;
+          profsDbOk = true;
+        }
+      } catch (_) {}
+    }
+    if (!profsDbOk && store && Array.isArray(store.profiles)) {
       profils = store.profiles;
     }
-    // Tenter aussi depuis Supabase si possible
-    try {
-      let qProf = supabaseClient.from("profiles").select("id, nom_complet, titre, role, classe_id, ecole_id").eq("role", "enseignant");
-      if (ecoleId) qProf = qProf.eq("ecole_id", ecoleId);
-      const { data: profsDb } = await qProf;
-      if (Array.isArray(profsDb) && profsDb.length > 0) {
-        profsDb.forEach(pdb => {
-          if (!profils.some(p => p.id === pdb.id)) profils.push(pdb);
-        });
-      }
-    } catch (_) {}
 
     liste.forEach(cl => {
       const p = profils.find(pr => pr.classe_id === cl.id && pr.role === "enseignant" && (!ecoleId || pr.ecole_id === ecoleId));
@@ -462,15 +619,13 @@ async function listerClasses(ecoleId) {
 }
 
 async function assignerEnseignantClasseDb(classeId, enseignantId, nom, titre = "M.") {
-  try {
-    await supabaseClient.from("classes").update({
-      enseignant_id: enseignantId,
-      enseignant_nom: nom,
-      enseignant_titre: titre
-    }).eq("id", classeId);
-  } catch (e) {
-    console.warn("Mise à jour classe enseignant:", e);
-  }
+  const estServeurActif = typeof supabaseClient?.estConnecteASupabase === "function" && supabaseClient.estConnecteASupabase();
+  const { error } = await supabaseClient.from("classes").update({
+    enseignant_id: enseignantId,
+    enseignant_nom: nom,
+    enseignant_titre: titre
+  }).eq("id", classeId);
+  if (error && estServeurActif) throw error;
 
   const store = typeof getLocalStore === "function" ? getLocalStore() : null;
   if (store && Array.isArray(store.classes)) {
@@ -485,13 +640,13 @@ async function assignerEnseignantClasseDb(classeId, enseignantId, nom, titre = "
 }
 
 async function libererEnseignantClasseDb(classeId) {
-  try {
-    await supabaseClient.from("classes").update({
-      enseignant_id: null,
-      enseignant_nom: null,
-      enseignant_titre: null
-    }).eq("id", classeId);
-  } catch (_) {}
+  const estServeurActif = typeof supabaseClient?.estConnecteASupabase === "function" && supabaseClient.estConnecteASupabase();
+  const { error } = await supabaseClient.from("classes").update({
+    enseignant_id: null,
+    enseignant_nom: null,
+    enseignant_titre: null
+  }).eq("id", classeId);
+  if (error && estServeurActif) throw error;
 
   const store = typeof getLocalStore === "function" ? getLocalStore() : null;
   if (store && Array.isArray(store.classes)) {
@@ -512,15 +667,17 @@ async function verifierEnseignantClasseDisponible(ecoleId, classeId, exclureProf
   // Identifier le niveau de la classe pour savoir s'il s'agit d'une classe de Collège
   let niveauBase = "";
   const store = typeof getLocalStore === "function" ? getLocalStore() : null;
-  if (store && Array.isArray(store.classes)) {
-    const clLocal = store.classes.find(c => c.id === classeId);
-    if (clLocal && clLocal.niveau_base) niveauBase = clLocal.niveau_base;
-  }
-  if (!niveauBase) {
+  const estServeurActif = typeof supabaseClient?.estConnecteASupabase === "function" && supabaseClient.estConnecteASupabase();
+
+  if (estServeurActif) {
     try {
       const { data: clDb } = await supabaseClient.from("classes").select("id, niveau_base").eq("id", classeId).maybeSingle();
       if (clDb && clDb.niveau_base) niveauBase = clDb.niveau_base;
     } catch (_) {}
+  }
+  if (!niveauBase && store && Array.isArray(store.classes)) {
+    const clLocal = store.classes.find(c => c.id === classeId);
+    if (clLocal && clLocal.niveau_base) niveauBase = clLocal.niveau_base;
   }
 
   // Au Collège, plusieurs enseignants peuvent intervenir dans la même classe (avec 1 ou plusieurs matières chacun)
@@ -529,6 +686,7 @@ async function verifierEnseignantClasseDisponible(ecoleId, classeId, exclureProf
   }
 
   // 1. Vérifier dans Supabase (Primaire / Maternelle : 1 titulaire unique)
+  let verifSupabaseProfsOk = false;
   try {
     let q = supabaseClient.from("profiles").select("id, nom_complet, titre, role, classe_id, ecole_id")
       .eq("classe_id", classeId)
@@ -536,13 +694,14 @@ async function verifierEnseignantClasseDisponible(ecoleId, classeId, exclureProf
     if (ecoleId) q = q.eq("ecole_id", ecoleId);
     if (exclureProfilId) q = q.neq("id", exclureProfilId);
     const { data, error } = await q;
-    if (!error && Array.isArray(data) && data.length > 0) {
-      return { disponible: false, enseignant: data[0] };
+    if (!error && Array.isArray(data)) {
+      verifSupabaseProfsOk = true;
+      if (data.length > 0) return { disponible: false, enseignant: data[0] };
     }
   } catch (_) {}
 
-  // 2. Vérifier dans le magasin local
-  if (store && Array.isArray(store.profiles)) {
+  // 2. Repli magasin local uniquement si Supabase hors-ligne / erreur
+  if (!verifSupabaseProfsOk && store && Array.isArray(store.profiles)) {
     const prof = store.profiles.find(p =>
       p.classe_id === classeId &&
       p.role === "enseignant" &&
@@ -552,19 +711,24 @@ async function verifierEnseignantClasseDisponible(ecoleId, classeId, exclureProf
     if (prof) return { disponible: false, enseignant: prof };
   }
 
-  // 3. Vérifier également la table classes (local + Supabase) si un titulaire est déjà renseigné
-  if (store && Array.isArray(store.classes)) {
+  // 3. Vérifier également la table classes (Supabase prioritaire, local en repli)
+  let verifSupabaseClasseOk = false;
+  try {
+    const { data: clDb, error: errClDb } = await supabaseClient.from("classes").select("id, enseignant_id, enseignant_nom, enseignant_titre").eq("id", classeId).maybeSingle();
+    if (!errClDb) {
+      verifSupabaseClasseOk = true;
+      if (clDb && (clDb.enseignant_id || clDb.enseignant_nom) && (!exclureProfilId || clDb.enseignant_id !== exclureProfilId)) {
+        return { disponible: false, enseignant: { id: clDb.enseignant_id || null, nom_complet: clDb.enseignant_nom || "Titulaire", titre: clDb.enseignant_titre || "M." } };
+      }
+    }
+  } catch (_) {}
+
+  if (!verifSupabaseClasseOk && store && Array.isArray(store.classes)) {
     const cl = store.classes.find(c => c.id === classeId);
     if (cl && (cl.enseignant_id || cl.enseignant_nom) && (!exclureProfilId || cl.enseignant_id !== exclureProfilId)) {
       return { disponible: false, enseignant: { id: cl.enseignant_id || null, nom_complet: cl.enseignant_nom || "Titulaire", titre: cl.enseignant_titre || "M." } };
     }
   }
-  try {
-    const { data: clDb } = await supabaseClient.from("classes").select("id, enseignant_id, enseignant_nom, enseignant_titre").eq("id", classeId).maybeSingle();
-    if (clDb && (clDb.enseignant_id || clDb.enseignant_nom) && (!exclureProfilId || clDb.enseignant_id !== exclureProfilId)) {
-      return { disponible: false, enseignant: { id: clDb.enseignant_id || null, nom_complet: clDb.enseignant_nom || "Titulaire", titre: clDb.enseignant_titre || "M." } };
-    }
-  } catch (_) {}
 
   return { disponible: true };
 }
@@ -578,24 +742,30 @@ async function verifierMembrePersonnelExistant(ecoleId, { identifiant, nom_compl
   const emailNorm = (email || "").toLowerCase().trim();
 
   let tousProfils = [];
+  let supabaseProfilsOk = false;
 
-  // Charger profils Supabase
+  // Charger profils Supabase (colonnes publiques uniquement)
   try {
-    let q = supabaseClient.from("profiles").select("*");
+    let q = supabaseClient.from("profiles").select("id, identifiant, nom_complet, telephone, email, role, ecole_id, classe_id");
     if (ecoleId) q = q.eq("ecole_id", ecoleId);
     if (exclureProfilId) q = q.neq("id", exclureProfilId);
-    const { data } = await q;
-    if (Array.isArray(data)) tousProfils = data;
+    const { data, error } = await q;
+    if (!error && Array.isArray(data)) {
+      tousProfils = data;
+      supabaseProfilsOk = true;
+    }
   } catch (_) {}
 
-  // Combiner avec magasin local
-  const store = typeof getLocalStore === "function" ? getLocalStore() : null;
-  if (store && Array.isArray(store.profiles)) {
-    store.profiles.forEach(p => {
-      if ((!ecoleId || p.ecole_id === ecoleId) && (!exclureProfilId || p.id !== exclureProfilId)) {
-        if (!tousProfils.some(tp => tp.id === p.id)) tousProfils.push(p);
-      }
-    });
+  // Combiner avec magasin local UNIQUEMENT si Supabase n'a pas répondu
+  if (!supabaseProfilsOk) {
+    const store = typeof getLocalStore === "function" ? getLocalStore() : null;
+    if (store && Array.isArray(store.profiles)) {
+      store.profiles.forEach(p => {
+        if ((!ecoleId || p.ecole_id === ecoleId) && (!exclureProfilId || p.id !== exclureProfilId)) {
+          if (!tousProfils.some(tp => tp.id === p.id)) tousProfils.push(p);
+        }
+      });
+    }
   }
 
   for (const p of tousProfils) {
@@ -681,23 +851,27 @@ async function supprimerClasse(classeId) {
 }
 
 // ─── PROFILS (comptes) ───
+const COLONNES_PROFIL_SAFE = "id, email, identifiant, nom_complet, role, demande_role, titre, telephone, ecole_id, classe_id, matiere, created_at";
+
 function _nettoyerListeProfils(list) {
   if (!Array.isArray(list)) return [];
   return list.map(p => (typeof nettoyerObjetProfilPublic === "function" ? nettoyerObjetProfilPublic(p) : (() => { const c = { ...p }; delete c.mot_de_passe; delete c.password; return c; })()));
 }
 
-async function listerProfilsEnAttente(ecoleId) {
-  let q = supabaseClient.from("profiles").select("*, ecoles(nom), classes(nom)").or("role.is.null,role.eq.en_attente");
+async function listerProfilsEnAttente(ecoleId, options = {}) {
+  let q = supabaseClient.from("profiles").select(`${COLONNES_PROFIL_SAFE}, ecoles(nom), classes(nom)`).or("role.is.null,role.eq.en_attente");
   if (ecoleId) q = q.or(`ecole_id.eq.${ecoleId},ecole_id.is.null`);
-  const { data, error } = await q.order("created_at");
+  const limite = Number(options?.limite || 1000);
+  const { data, error } = await q.order("created_at", { ascending: false }).range(0, Math.max(0, limite - 1));
   if (error) throw error;
   return _nettoyerListeProfils(data);
 }
 
-async function listerProfilsValides(ecoleId) {
-  let q = supabaseClient.from("profiles").select("*, ecoles(nom), classes(nom)").not("role", "is", null).neq("role", "en_attente");
+async function listerProfilsValides(ecoleId, options = {}) {
+  let q = supabaseClient.from("profiles").select(`${COLONNES_PROFIL_SAFE}, ecoles(nom), classes(nom)`).not("role", "is", null).neq("role", "en_attente");
   if (ecoleId) q = q.eq("ecole_id", ecoleId);
-  const { data, error } = await q.order("nom_complet");
+  const limite = Number(options?.limite || 1000);
+  const { data, error } = await q.order("nom_complet").range(0, Math.max(0, limite - 1));
   if (error) throw error;
   return _nettoyerListeProfils(data);
 }
@@ -773,94 +947,87 @@ async function mettreAJourContactProfil(profilId, { telephone = null, email = nu
 }
 
 async function supprimerProfilDb(profilId) {
-  try {
-    const { error } = await supabaseClient.from("profiles").delete().eq("id", profilId);
-    if (error) throw error;
-  } catch (e) {
-    const store = typeof getLocalStore === "function" ? getLocalStore() : null;
-    if (store && Array.isArray(store.profiles)) {
-      store.profiles = store.profiles.filter(p => p.id !== profilId);
-      if (typeof saveLocalStore === "function") saveLocalStore(store);
-    }
+  const estServeurActif = typeof supabaseClient?.estConnecteASupabase === "function" && supabaseClient.estConnecteASupabase();
+  const { error } = await supabaseClient.from("profiles").delete().eq("id", profilId);
+  if (error && estServeurActif) throw error;
+
+  const store = typeof getLocalStore === "function" ? getLocalStore() : null;
+  if (store && Array.isArray(store.profiles)) {
+    store.profiles = store.profiles.filter(p => p.id !== profilId);
+    if (typeof saveLocalStore === "function") saveLocalStore(store);
   }
 }
 
 async function supprimerAnciensComptesDb(conserverUserId = null) {
-  try {
-    let req = supabaseClient.from("profiles").delete();
-    if (conserverUserId) {
-      req = req.neq("id", conserverUserId);
-    }
-    const { error } = await req;
-    if (error) throw error;
-  } catch (e) {
-    const store = typeof getLocalStore === "function" ? getLocalStore() : null;
-    if (store && Array.isArray(store.profiles)) {
-      store.profiles = store.profiles.filter(p => conserverUserId ? p.id === conserverUserId : false);
-      if (typeof saveLocalStore === "function") saveLocalStore(store);
-    }
+  const estServeurActif = typeof supabaseClient?.estConnecteASupabase === "function" && supabaseClient.estConnecteASupabase();
+  let req = supabaseClient.from("profiles").delete();
+  if (conserverUserId) {
+    req = req.neq("id", conserverUserId);
+  }
+  const { error } = await req;
+  if (error && estServeurActif) throw error;
+
+  const store = typeof getLocalStore === "function" ? getLocalStore() : null;
+  if (store && Array.isArray(store.profiles)) {
+    store.profiles = store.profiles.filter(p => conserverUserId ? p.id === conserverUserId : false);
+    if (typeof saveLocalStore === "function") saveLocalStore(store);
   }
 }
 
 // ─── PURGES & NETTOYAGE DES DONNÉES ───
 async function purgerNotesDb(ecoleId = null) {
-  try {
-    let req = supabaseClient.from("notes").delete();
-    if (ecoleId) req = req.eq("ecole_id", ecoleId);
-    else req = req.neq("id", "00000000-0000-0000-0000-000000000000"); // tout supprimer
-    const { error } = await req;
-    if (error) throw error;
-  } catch (e) {
-    const store = typeof getLocalStore === "function" ? getLocalStore() : null;
-    if (store && Array.isArray(store.notes)) {
-      if (ecoleId) store.notes = store.notes.filter(n => n.ecole_id !== ecoleId);
-      else store.notes = [];
-      if (typeof saveLocalStore === "function") saveLocalStore(store);
-    }
+  const estServeurActif = typeof supabaseClient?.estConnecteASupabase === "function" && supabaseClient.estConnecteASupabase();
+  let req = supabaseClient.from("notes").delete();
+  if (ecoleId) req = req.eq("ecole_id", ecoleId);
+  else req = req.neq("id", "00000000-0000-0000-0000-000000000000");
+  const { error } = await req;
+  if (error && estServeurActif) throw error;
+
+  const store = typeof getLocalStore === "function" ? getLocalStore() : null;
+  if (store && Array.isArray(store.notes)) {
+    if (ecoleId) store.notes = store.notes.filter(n => n.ecole_id !== ecoleId);
+    else store.notes = [];
+    if (typeof saveLocalStore === "function") saveLocalStore(store);
   }
 }
 
 async function purgerElevesDb(ecoleId = null) {
-  try {
-    // 1. Purger les notes d'abord
-    await purgerNotesDb(ecoleId);
+  const estServeurActif = typeof supabaseClient?.estConnecteASupabase === "function" && supabaseClient.estConnecteASupabase();
+  await purgerNotesDb(ecoleId);
 
-    // 2. Supprimer les élèves
-    let req = supabaseClient.from("eleves").delete();
-    if (ecoleId) req = req.eq("ecole_id", ecoleId);
-    else req = req.neq("id", "00000000-0000-0000-0000-000000000000");
-    const { error } = await req;
-    if (error) throw error;
-  } catch (e) {
-    const store = typeof getLocalStore === "function" ? getLocalStore() : null;
-    if (store) {
-      if (ecoleId) {
-        if (Array.isArray(store.eleves)) store.eleves = store.eleves.filter(el => el.ecole_id !== ecoleId);
-        if (Array.isArray(store.notes)) store.notes = store.notes.filter(n => n.ecole_id !== ecoleId);
-      } else {
-        store.eleves = [];
-        store.notes = [];
-      }
-      if (typeof saveLocalStore === "function") saveLocalStore(store);
+  let req = supabaseClient.from("eleves").delete();
+  if (ecoleId) req = req.eq("ecole_id", ecoleId);
+  else req = req.neq("id", "00000000-0000-0000-0000-000000000000");
+  const { error } = await req;
+  if (error && estServeurActif) throw error;
+
+  const store = typeof getLocalStore === "function" ? getLocalStore() : null;
+  if (store) {
+    if (ecoleId) {
+      if (Array.isArray(store.eleves)) store.eleves = store.eleves.filter(el => el.ecole_id !== ecoleId);
+      if (Array.isArray(store.notes)) store.notes = store.notes.filter(n => n.ecole_id !== ecoleId);
+    } else {
+      store.eleves = [];
+      store.notes = [];
     }
+    if (typeof saveLocalStore === "function") saveLocalStore(store);
   }
 }
 
 async function purgerClassesDb(ecoleId = null) {
-  try {
-    await purgerElevesDb(ecoleId);
-    let req = supabaseClient.from("classes").delete();
-    if (ecoleId) req = req.eq("ecole_id", ecoleId);
-    else req = req.neq("id", "00000000-0000-0000-0000-000000000000");
-    const { error } = await req;
-    if (error) throw error;
-  } catch (e) {
-    const store = typeof getLocalStore === "function" ? getLocalStore() : null;
-    if (store && Array.isArray(store.classes)) {
-      if (ecoleId) store.classes = store.classes.filter(c => c.ecole_id !== ecoleId);
-      else store.classes = [];
-      if (typeof saveLocalStore === "function") saveLocalStore(store);
-    }
+  const estServeurActif = typeof supabaseClient?.estConnecteASupabase === "function" && supabaseClient.estConnecteASupabase();
+  await purgerElevesDb(ecoleId);
+  let req = supabaseClient.from("classes").delete();
+  if (ecoleId) req = req.eq("ecole_id", ecoleId);
+  else req = req.neq("id", "00000000-0000-0000-0000-000000000000");
+  const { error } = await req;
+  if (error && estServeurActif) throw error;
+
+  const store = typeof getLocalStore === "function" ? getLocalStore() : null;
+  if (store && Array.isArray(store.classes)) {
+    if (ecoleId) store.classes = store.classes.filter(c => c.ecole_id !== ecoleId);
+    else store.classes = [];
+    if (typeof saveLocalStore === "function") saveLocalStore(store);
   }
 }
 
@@ -938,6 +1105,14 @@ async function ajouterEleveDb(ecoleId, classeId, nom, sexe, anneeScolaire, infor
     .insert({ ecole_id: ecoleId, classe_id: classeId, nom: nom.trim(), sexe, annee_scolaire: anneeScolaire, ...informations })
     .select().single();
   if (error) throw error;
+  if (typeof enregistrerActiviteUtilisateur === "function") {
+    enregistrerActiviteUtilisateur({
+      actionCode: "eleve_ajouter",
+      actionLabel: "A inscrit un élève",
+      details: `${nom.trim()}${sexe ? " (" + sexe + ")" : ""}`,
+      ecoleIdOverride: ecoleId || null
+    }).catch(() => {});
+  }
   return data;
 }
 
@@ -945,11 +1120,25 @@ async function modifierEleveDb(eleveId, nom, sexe, informations = {}) {
   const { error } = await supabaseClient.from("eleves")
     .update({ nom: nom.trim(), sexe, ...informations }).eq("id", eleveId);
   if (error) throw error;
+  if (typeof enregistrerActiviteUtilisateur === "function") {
+    enregistrerActiviteUtilisateur({
+      actionCode: "eleve_modifier",
+      actionLabel: "A modifié un élève",
+      details: nom ? nom.trim() : eleveId
+    }).catch(() => {});
+  }
 }
 
 async function supprimerEleveDb(eleveId) {
   const { error } = await supabaseClient.from("eleves").delete().eq("id", eleveId);
   if (error) throw error;
+  if (typeof enregistrerActiviteUtilisateur === "function") {
+    enregistrerActiviteUtilisateur({
+      actionCode: "eleve_supprimer",
+      actionLabel: "A supprimé un élève",
+      details: String(eleveId)
+    }).catch(() => {});
+  }
 }
 
 // ─── NOTES ───
@@ -1000,6 +1189,7 @@ async function listerNotesClassePeriode(classeId, periode) {
 }
 
 async function enregistrerNoteDb(eleveId, classeId, ecoleId, anneeScolaire, periode, matiere, typeNote, valeur) {
+  await _verifierBlocageBouclagePourSaisie(ecoleId, classeId, periode, anneeScolaire);
   const strVal = (valeur === null || valeur === undefined) ? "" : String(valeur).trim().replace(",", ".");
   const valeurNum = strVal === "" ? null : parseFloat(strVal);
 
@@ -1058,6 +1248,17 @@ async function enregistrerNoteDb(eleveId, classeId, ecoleId, anneeScolaire, peri
 
 async function enregistrerNotesLotDb(records) {
   if (!Array.isArray(records) || records.length === 0) return;
+
+  const verifs = new Map();
+  records.forEach(r => {
+    if (r && r.ecole_id && r.periode) {
+      const k = `${r.ecole_id}::${r.classe_id || "TOUTES"}::${r.periode}::${r.annee_scolaire || "2026-2027"}`;
+      if (!verifs.has(k)) verifs.set(k, r);
+    }
+  });
+  for (const rec of verifs.values()) {
+    await _verifierBlocageBouclagePourSaisie(rec.ecole_id, rec.classe_id, rec.periode, rec.annee_scolaire);
+  }
 
   const aEnregistrer = [];
   const aSupprimer = [];
@@ -1218,39 +1419,499 @@ async function compterStatsGlobales() {
 }
 
 async function supprimerEcoleDb(ecoleId) {
-  try {
-    await purgerDonneesEcoleDb(ecoleId);
-    const { error } = await supabaseClient.from("ecoles").delete().eq("id", ecoleId);
-    if (error) throw error;
-  } catch (e) {
-    const store = typeof getLocalStore === "function" ? getLocalStore() : null;
-    if (store) {
-      if (Array.isArray(store.ecoles)) store.ecoles = store.ecoles.filter(ec => ec.id !== ecoleId);
-      if (Array.isArray(store.classes)) store.classes = store.classes.filter(cl => cl.ecole_id !== ecoleId);
-      if (Array.isArray(store.eleves)) store.eleves = store.eleves.filter(el => el.ecole_id !== ecoleId);
-      if (Array.isArray(store.notes)) store.notes = store.notes.filter(n => n.ecole_id !== ecoleId);
-      if (Array.isArray(store.profiles)) {
-        store.profiles.forEach(p => {
-          if (p.ecole_id === ecoleId) {
-            p.ecole_id = null;
-            p.classe_id = null;
-          }
-        });
-      }
-      if (typeof saveLocalStore === "function") saveLocalStore(store);
+  const estServeurActif = typeof supabaseClient?.estConnecteASupabase === "function" && supabaseClient.estConnecteASupabase();
+  await purgerDonneesEcoleDb(ecoleId);
+  const { error } = await supabaseClient.from("ecoles").delete().eq("id", ecoleId);
+  if (error && estServeurActif) throw error;
+
+  const store = typeof getLocalStore === "function" ? getLocalStore() : null;
+  if (store) {
+    if (Array.isArray(store.ecoles)) store.ecoles = store.ecoles.filter(ec => ec.id !== ecoleId);
+    if (Array.isArray(store.classes)) store.classes = store.classes.filter(cl => cl.ecole_id !== ecoleId);
+    if (Array.isArray(store.eleves)) store.eleves = store.eleves.filter(el => el.ecole_id !== ecoleId);
+    if (Array.isArray(store.notes)) store.notes = store.notes.filter(n => n.ecole_id !== ecoleId);
+    if (Array.isArray(store.profiles)) {
+      store.profiles.forEach(p => {
+        if (p.ecole_id === ecoleId) {
+          p.ecole_id = null;
+          p.classe_id = null;
+        }
+      });
     }
+    if (typeof saveLocalStore === "function") saveLocalStore(store);
   }
+  try {
+    if (typeof localStorage !== "undefined") {
+      localStorage.removeItem("SAH_ECOLE_" + ecoleId);
+      localStorage.removeItem("SAH_ABONNEMENT_" + ecoleId);
+      const cache = JSON.parse(localStorage.getItem("SAH_ECOLES_CACHE") || "[]");
+      if (Array.isArray(cache)) {
+        const filtre = cache.filter(e => e && e.id !== ecoleId);
+        localStorage.setItem("SAH_ECOLES_CACHE", JSON.stringify(filtre));
+        if (typeof window !== "undefined") window.SAH_ECOLES_CACHE = filtre;
+      }
+    }
+  } catch (_) {}
 }
 
 async function purgerDonneesEcoleDb(ecoleId) {
   if (!ecoleId) return;
-  try {
-    await supabaseClient.from("notes").delete().eq("ecole_id", ecoleId);
-    await supabaseClient.from("eleves").delete().eq("ecole_id", ecoleId);
-    await supabaseClient.from("classes").delete().eq("ecole_id", ecoleId);
-    await supabaseClient.from("profiles").update({ ecole_id: null, classe_id: null }).eq("ecole_id", ecoleId);
-  } catch (e) {
-    console.warn("Notice purge données école :", e);
+  const estServeurActif = typeof supabaseClient?.estConnecteASupabase === "function" && supabaseClient.estConnecteASupabase();
+  const { error: errN } = await supabaseClient.from("notes").delete().eq("ecole_id", ecoleId);
+  if (errN && estServeurActif) throw errN;
+  const { error: errE } = await supabaseClient.from("eleves").delete().eq("ecole_id", ecoleId);
+  if (errE && estServeurActif) throw errE;
+  const { error: errC } = await supabaseClient.from("classes").delete().eq("ecole_id", ecoleId);
+  if (errC && estServeurActif) throw errC;
+  const { error: errP } = await supabaseClient.from("profiles").update({ ecole_id: null, classe_id: null }).eq("ecole_id", ecoleId);
+  if (errP && estServeurActif) throw errP;
+}
+
+// ─── BOUCLAGE DES COMPOSITIONS (VERROUILLAGE DES NOTES PAR LA DIRECTION) ───
+const _BOUCLAGE_MEMO = new Map();
+
+function _lireProfilActifSecurise() {
+  if (typeof window !== "undefined") {
+    if (window.MON_PROFIL_ACTIF && typeof window.MON_PROFIL_ACTIF === "object") return window.MON_PROFIL_ACTIF;
+    if (window.MON_PROFIL && typeof window.MON_PROFIL === "object") return window.MON_PROFIL;
+  }
+  if (typeof localStorage !== "undefined") {
+    try {
+      const brut = localStorage.getItem("SAH_ACTIVE_USER_PROFILE") || localStorage.getItem("SAH_PROFIL_SESSION");
+      if (brut) {
+        const parsed = JSON.parse(brut);
+        if (parsed && typeof parsed === "object") return parsed;
+      }
+    } catch (_) {}
+  }
+  return null;
+}
+
+function _normaliserCleBouclage(ecoleId, anneeScolaire, periode, classeId) {
+  const ec = String(ecoleId || "").trim();
+  const an = String(anneeScolaire || "2026-2027").trim() || "2026-2027";
+  const pe = String(periode || "").trim();
+  const cl = String(classeId || "TOUTES").trim() || "TOUTES";
+  return `${ec}::${an}::${pe}::${cl}`;
+}
+
+function _fusionnerEtatBouclage(cibleMap, record, fallbackDate = null) {
+  if (!record || typeof record !== "object" || !record.ecole_id || !record.periode) return;
+  const annee = String(record.annee_scolaire || "2026-2027").trim() || "2026-2027";
+  const periode = String(record.periode || "").trim();
+  const classeId = String(record.classe_id || "TOUTES").trim() || "TOUTES";
+  const key = _normaliserCleBouclage(record.ecole_id, annee, periode, classeId);
+  const tsNew = Date.parse(record.updated_at || fallbackDate || 0) || 0;
+  const existant = cibleMap[key];
+  const tsOld = existant ? (Date.parse(existant.updated_at || 0) || 0) : -1;
+  if (!existant || tsNew >= tsOld) {
+    cibleMap[key] = {
+      ecole_id: String(record.ecole_id),
+      annee_scolaire: annee,
+      periode: periode,
+      classe_id: classeId,
+      classe_nom: record.classe_nom || (classeId === "TOUTES" ? "Toutes les classes" : "Classe"),
+      boucle: Boolean(record.boucle),
+      auteur_id: record.auteur_id || null,
+      auteur_nom: record.auteur_nom || "Direction",
+      auteur_role: record.auteur_role || "directeur",
+      updated_at: record.updated_at || fallbackDate || new Date().toISOString()
+    };
   }
 }
 
+async function chargerCompositionsBouclees(ecoleId, options = {}) {
+  if (!ecoleId) return { map: {}, liste: [] };
+  const ecId = String(ecoleId).trim();
+  const force = Boolean(options?.forcer);
+  const memo = _BOUCLAGE_MEMO.get(ecId);
+  if (!force && memo && (Date.now() - memo.ts) < 5000) {
+    return memo.etat;
+  }
+
+  const map = {};
+
+  // 1. Repli localStorage
+  if (typeof localStorage !== "undefined") {
+    try {
+      const brut = localStorage.getItem("SAH_BOUCLAGE_" + ecId);
+      if (brut) {
+        const parsed = JSON.parse(brut);
+        if (parsed && typeof parsed === "object") {
+          Object.values(parsed).forEach(rec => _fusionnerEtatBouclage(map, rec));
+        }
+      }
+    } catch (_) {}
+
+    // 2. Miroir éventuel dans la configuration de l'école ([SAH_CONFIG].compositions_bouclees)
+    try {
+      const ecObj = (typeof window !== "undefined" && window.ECOLE_ACTIVE_CONFIG?.id === ecId)
+        ? window.ECOLE_ACTIVE_CONFIG
+        : JSON.parse(localStorage.getItem("SAH_ECOLE_" + ecId) || "null");
+      const devise = ecObj?.devise || "";
+      const idx = typeof devise === "string" ? devise.indexOf("[SAH_CONFIG]") : -1;
+      if (idx !== -1) {
+        const cfg = JSON.parse(devise.slice(idx + "[SAH_CONFIG]".length));
+        if (Array.isArray(cfg?.compositions_bouclees)) {
+          cfg.compositions_bouclees.forEach(rec => _fusionnerEtatBouclage(map, rec));
+        }
+      }
+    } catch (_) {}
+  }
+
+  // 3. Source autoritaire multi-appareils : Supabase notifications (type = 'bouclage_composition')
+  const estServeur = typeof supabaseClient?.estConnecteASupabase === "function" && supabaseClient.estConnecteASupabase();
+  if (estServeur) {
+    try {
+      const { data, error } = await supabaseClient.from("notifications")
+        .select("id, ecole_id, titre, message, created_at")
+        .eq("ecole_id", ecId)
+        .eq("type", "bouclage_composition")
+        .order("created_at", { ascending: true });
+      if (!error && Array.isArray(data)) {
+        data.forEach(row => {
+          try {
+            const rec = typeof row.message === "string" ? JSON.parse(row.message) : row.message;
+            if (rec && typeof rec === "object") {
+              if (!rec.ecole_id) rec.ecole_id = row.ecole_id || ecId;
+              _fusionnerEtatBouclage(map, rec, row.created_at);
+            }
+          } catch (_) {}
+        });
+      }
+    } catch (_) {}
+  }
+
+  if (typeof localStorage !== "undefined") {
+    try {
+      localStorage.setItem("SAH_BOUCLAGE_" + ecId, JSON.stringify(map));
+    } catch (_) {}
+  }
+
+  const liste = Object.values(map).sort((a, b) => (Date.parse(b.updated_at || 0) || 0) - (Date.parse(a.updated_at || 0) || 0));
+  const etat = { map, liste };
+  _BOUCLAGE_MEMO.set(ecId, { ts: Date.now(), etat });
+  return etat;
+}
+
+function estCompositionBouclee(etatOuListe, { classeId = "TOUTES", periode = "", anneeScolaire = "2026-2027" } = {}) {
+  const perNorm = String(periode || "").trim().toLowerCase();
+  if (!perNorm || !etatOuListe) return null;
+  const anNorm = String(anneeScolaire || "2026-2027").trim().toLowerCase();
+  const clNorm = String(classeId || "TOUTES").trim() || "TOUTES";
+
+  let items = [];
+  if (Array.isArray(etatOuListe)) {
+    items = etatOuListe;
+  } else if (Array.isArray(etatOuListe.liste)) {
+    items = etatOuListe.liste;
+  } else if (etatOuListe.map && typeof etatOuListe.map === "object") {
+    items = Object.values(etatOuListe.map);
+  } else if (typeof etatOuListe === "object") {
+    items = Object.values(etatOuListe);
+  }
+
+  let matchSpecifique = null;
+  let matchGlobal = null;
+  for (const item of items) {
+    if (!item || item.boucle !== true) continue;
+    const iPer = String(item.periode || "").trim().toLowerCase();
+    const iAn = String(item.annee_scolaire || "2026-2027").trim().toLowerCase();
+    if (iPer !== perNorm) continue;
+    if (anNorm && iAn && iAn !== anNorm) continue;
+    const iCl = String(item.classe_id || "TOUTES").trim() || "TOUTES";
+    if (clNorm !== "TOUTES" && iCl === clNorm) {
+      matchSpecifique = item;
+      break;
+    }
+    if (iCl === "TOUTES") {
+      matchGlobal = item;
+    }
+  }
+  return matchSpecifique || matchGlobal || null;
+}
+
+async function _verifierBlocageBouclagePourSaisie(ecoleId, classeId, periode, anneeScolaire = "2026-2027") {
+  if (!ecoleId || !periode) return;
+  const profil = _lireProfilActifSecurise();
+  if (!profil || profil.role !== "enseignant") return;
+  const etat = await chargerCompositionsBouclees(ecoleId);
+  const verrou = estCompositionBouclee(etat, { classeId, periode, anneeScolaire });
+  if (verrou) {
+    throw new Error("🔒 Cette composition a été bouclée par la direction. Aucune modification de note n'est autorisée.");
+  }
+}
+
+async function definirBouclageComposition({
+  ecoleId,
+  classeId = "TOUTES",
+  classeNom = "Toutes les classes",
+  periode,
+  anneeScolaire = "2026-2027",
+  boucle = true,
+  profil = null
+} = {}) {
+  const p = profil || _lireProfilActifSecurise();
+  if (!p || !["super_admin", "directeur", "secretaire"].includes(p.role)) {
+    throw new Error("Action réservée au directeur ou à la secrétaire de l'établissement.");
+  }
+  if (!ecoleId || !periode) {
+    throw new Error("Veuillez préciser l'établissement et la composition / période.");
+  }
+
+  const ecId = String(ecoleId).trim();
+  const clId = String(classeId || "TOUTES").trim() || "TOUTES";
+  const annee = String(anneeScolaire || "2026-2027").trim() || "2026-2027";
+  const per = String(periode).trim();
+  const nowIso = new Date().toISOString();
+  const record = {
+    ecole_id: ecId,
+    annee_scolaire: annee,
+    periode: per,
+    classe_id: clId,
+    classe_nom: classeNom || (clId === "TOUTES" ? "Toutes les classes" : "Classe"),
+    boucle: Boolean(boucle),
+    auteur_id: p.id || null,
+    auteur_nom: p.nom_complet || p.identifiant || "Direction",
+    auteur_role: p.role,
+    updated_at: nowIso
+  };
+  const key = _normaliserCleBouclage(ecId, annee, per, clId);
+
+  const estServeur = typeof supabaseClient?.estConnecteASupabase === "function" && supabaseClient.estConnecteASupabase();
+  if (estServeur) {
+    const { error } = await supabaseClient.from("notifications").insert({
+      ecole_id: ecId,
+      destinataire_role: "systeme_bouclage",
+      type: "bouclage_composition",
+      titre: "__SAH_BOUCLAGE__:" + key,
+      message: JSON.stringify(record),
+      lue: true
+    });
+    if (error) {
+      throw new Error(error.message || "Impossible d'enregistrer le bouclage sur le serveur.");
+    }
+  }
+
+  // Mettre à jour le cache local immédiatement
+  const map = {};
+  if (typeof localStorage !== "undefined") {
+    try {
+      const brut = localStorage.getItem("SAH_BOUCLAGE_" + ecId);
+      if (brut) {
+        const parsed = JSON.parse(brut);
+        if (parsed && typeof parsed === "object") {
+          Object.values(parsed).forEach(r => _fusionnerEtatBouclage(map, r));
+        }
+      }
+    } catch (_) {}
+  }
+  _fusionnerEtatBouclage(map, record, nowIso);
+  if (typeof localStorage !== "undefined") {
+    try {
+      localStorage.setItem("SAH_BOUCLAGE_" + ecId, JSON.stringify(map));
+    } catch (_) {}
+  }
+  _BOUCLAGE_MEMO.delete(ecId);
+
+  // Miroir secondaire sur ecoles.devise pour le directeur / super_admin
+  if (estServeur && (p.role === "directeur" || p.role === "super_admin") && typeof encoderDeviseAbonnement === "function" && typeof getAbonnementEcole === "function") {
+    try {
+      const { data: ecDb } = await supabaseClient.from("ecoles").select("*").eq("id", ecId).maybeSingle();
+      if (ecDb) {
+        const aboAct = getAbonnementEcole(ecDb);
+        const nouvDevise = encoderDeviseAbonnement(ecDb.devise || "", {
+          ...aboAct,
+          compositions_bouclees: Object.values(map)
+        });
+        await supabaseClient.from("ecoles").update({ devise: nouvDevise }).eq("id", ecId);
+        ecDb.devise = nouvDevise;
+        if (typeof localStorage !== "undefined") {
+          localStorage.setItem("SAH_ECOLE_" + ecId, JSON.stringify(ecDb));
+        }
+        if (typeof window !== "undefined" && window.ECOLE_ACTIVE_CONFIG?.id === ecId) {
+          window.ECOLE_ACTIVE_CONFIG.devise = nouvDevise;
+        }
+      }
+    } catch (_) {}
+  }
+
+  enregistrerActiviteUtilisateur({
+    actionCode: record.boucle ? "bouclage_verrouiller" : "bouclage_deverrouiller",
+    actionLabel: record.boucle ? "A bouclé une composition" : "A réouvert une composition",
+    page: "admin.html",
+    details: `${record.classe_nom} · ${record.periode} (${record.annee_scolaire})`,
+    profil: p,
+    ecoleIdOverride: ecId
+  }).catch(() => {});
+
+  return record;
+}
+
+// ─── JOURNAL CONNEXIONS & ACTIVITÉS UTILISATEURS (CRÉATEUR / SUPER ADMIN) ───
+const AUDIT_LOCAL_STORAGE_KEY = "SAH_AUDIT_LOGS_LOCAL";
+
+function _detecterAppareilCourt() {
+  try {
+    if (typeof navigator === "undefined" || !navigator.userAgent) return "Navigateur";
+    const ua = navigator.userAgent;
+    let os = "Appareil";
+    if (/android/i.test(ua)) os = "Android";
+    else if (/iPhone|iPad|iPod/i.test(ua)) os = "iOS";
+    else if (/Windows/i.test(ua)) os = "Windows";
+    else if (/Mac OS X|Macintosh/i.test(ua)) os = "Mac";
+    else if (/Linux/i.test(ua)) os = "Linux";
+    const type = /Mobi|Android|iPhone|iPad/i.test(ua) ? "Mobile" : "PC";
+    return `${os} · ${type}`;
+  } catch (_) {
+    return "Navigateur";
+  }
+}
+
+async function enregistrerActiviteUtilisateur({
+  actionCode = "navigation",
+  actionLabel = "Consultation",
+  page = "",
+  details = "",
+  profil = null,
+  ecole = null,
+  ecoleIdOverride = null,
+  throttleKey = null,
+  throttleMs = 45000
+} = {}) {
+  try {
+    const p = profil || _lireProfilActifSecurise();
+    if (!p || (!p.id && !p.email && !p.identifiant)) return null;
+
+    if (throttleKey && typeof sessionStorage !== "undefined") {
+      try {
+        const memRaw = sessionStorage.getItem("SAH_AUDIT_THROTTLE");
+        const mem = memRaw ? JSON.parse(memRaw) : {};
+        const lastTs = Number(mem[throttleKey] || 0);
+        if (Date.now() - lastTs < throttleMs) return null;
+        mem[throttleKey] = Date.now();
+        sessionStorage.setItem("SAH_AUDIT_THROTTLE", JSON.stringify(mem));
+      } catch (_) {}
+    }
+
+    const ecoleObj = ecole
+      || (Array.isArray(p.ecoles) ? p.ecoles[0] : p.ecoles)
+      || (typeof window !== "undefined" ? window.ECOLE_ACTIVE_CONFIG : null);
+    const ecoleIdFinal = (ecoleIdOverride !== null && ecoleIdOverride !== undefined)
+      ? (ecoleIdOverride || null)
+      : (p.ecole_id || ecoleObj?.id || null);
+
+    let ecoleNomFinal = "";
+    if (ecoleIdFinal) {
+      ecoleNomFinal = (typeof extraireNomEcole === "function")
+        ? extraireNomEcole(ecoleObj, (typeof localStorage !== "undefined" ? localStorage.getItem("SAH_ECOLE_ACTIVE_NOM") : "") || "Établissement")
+        : (ecoleObj?.nom || "Établissement");
+    } else if (p.role === "super_admin") {
+      ecoleNomFinal = "Réseau Global (Créateur)";
+    } else {
+      ecoleNomFinal = "Établissement";
+    }
+
+    const estSolo = Boolean(typeof estCompteEnseignantSolo === "function" && estCompteEnseignantSolo(ecoleObj, p));
+    const pageFinale = page || (typeof window !== "undefined" ? (window.location.pathname.split("/").pop() || "index.html") : "");
+    const payload = {
+      id: "act_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7),
+      user_id: p.id || null,
+      nom_complet: p.nom_complet || p.identifiant || p.email || "Utilisateur",
+      identifiant: p.identifiant || "",
+      email: p.email || "",
+      role: p.role || "utilisateur",
+      est_solo: estSolo,
+      ecole_id: ecoleIdFinal,
+      ecole_nom: ecoleNomFinal,
+      action_code: actionCode,
+      action_label: actionLabel,
+      page: pageFinale,
+      details: String(details || "").slice(0, 260),
+      appareil: _detecterAppareilCourt(),
+      created_at: new Date().toISOString()
+    };
+
+    if (typeof localStorage !== "undefined") {
+      try {
+        const brut = localStorage.getItem(AUDIT_LOCAL_STORAGE_KEY);
+        const list = brut ? JSON.parse(brut) : [];
+        const next = [payload, ...(Array.isArray(list) ? list : [])].slice(0, 200);
+        localStorage.setItem(AUDIT_LOCAL_STORAGE_KEY, JSON.stringify(next));
+      } catch (_) {}
+    }
+
+    const estServeur = typeof supabaseClient?.estConnecteASupabase === "function" && supabaseClient.estConnecteASupabase();
+    const roleAutoriseRls = ["super_admin", "directeur", "enseignant", "secretaire", "comptable"].includes(p.role);
+    if (estServeur && roleAutoriseRls && (p.role === "super_admin" || ecoleIdFinal)) {
+      await supabaseClient.from("notifications").insert({
+        ecole_id: ecoleIdFinal || null,
+        destinataire_role: "super_admin",
+        type: "audit_activite",
+        titre: "__SAH_AUDIT__:" + actionCode,
+        message: JSON.stringify(payload),
+        lue: false
+      });
+    }
+    return payload;
+  } catch (_) {
+    return null;
+  }
+}
+
+async function listerActivitesCreateur({ limite = 350 } = {}) {
+  const resultats = [];
+  const clesVues = new Set();
+
+  const ajouterItem = (item) => {
+    if (!item || typeof item !== "object") return;
+    const tsSec = Math.floor((Date.parse(item.created_at || 0) || 0) / 2000);
+    const cle = item.id || `${item.user_id || item.email || item.nom_complet}::${item.action_code}::${tsSec}`;
+    if (clesVues.has(cle)) return;
+    clesVues.add(cle);
+    resultats.push(item);
+  };
+
+  const estServeur = typeof supabaseClient?.estConnecteASupabase === "function" && supabaseClient.estConnecteASupabase();
+  if (estServeur) {
+    try {
+      const { data, error } = await supabaseClient.from("notifications")
+        .select("id, ecole_id, titre, message, created_at")
+        .eq("type", "audit_activite")
+        .order("created_at", { ascending: false })
+        .limit(limite);
+      if (!error && Array.isArray(data)) {
+        data.forEach(row => {
+          try {
+            const parsed = typeof row.message === "string" ? JSON.parse(row.message) : row.message;
+            if (parsed && typeof parsed === "object") {
+              if (!parsed.created_at) parsed.created_at = row.created_at;
+              if (!parsed.ecole_id && row.ecole_id) parsed.ecole_id = row.ecole_id;
+              ajouterItem(parsed);
+            }
+          } catch (_) {}
+        });
+      }
+    } catch (_) {}
+  }
+
+  if (typeof localStorage !== "undefined") {
+    try {
+      const brut = localStorage.getItem(AUDIT_LOCAL_STORAGE_KEY);
+      const locaux = brut ? JSON.parse(brut) : [];
+      if (Array.isArray(locaux)) {
+        locaux.forEach(ajouterItem);
+      }
+    } catch (_) {}
+  }
+
+  return resultats.sort((a, b) => (Date.parse(b.created_at || 0) || 0) - (Date.parse(a.created_at || 0) || 0));
+}
+
+if (typeof window !== "undefined") {
+  window.chargerCompositionsBouclees = chargerCompositionsBouclees;
+  window.estCompositionBouclee = estCompositionBouclee;
+  window.definirBouclageComposition = definirBouclageComposition;
+  window.enregistrerActiviteUtilisateur = enregistrerActiviteUtilisateur;
+  window.listerActivitesCreateur = listerActivitesCreateur;
+}

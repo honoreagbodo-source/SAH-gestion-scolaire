@@ -9,11 +9,11 @@
 <meta name="apple-mobile-web-app-title" content="SAH École">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/icon.svg">
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><link rel="stylesheet" href="css/style.css?v=2.2">
+<script src="js/supabase.umd.min.js?v=20261217"></script><link rel="stylesheet" href="css/style.css?v=2.2">
 <style>.form-eleve{display:grid;grid-template-columns:repeat(2,1fr);gap:0 16px}.form-eleve .plein{grid-column:1/-1}.form-eleve button{grid-column:1/-1;width:max-content;margin:18px auto 0}.age-info{color:var(--muted);font-size:12px;margin-top:5px}@media(max-width:650px){.form-eleve{grid-template-columns:1fr}}</style>
 </head>
 <body>
-<script src="js/constantes.js"></script><script src="js/supabaseClient.js"></script><script src="js/auth.js"></script><script src="js/db.js"></script><script src="js/abonnements.js"></script><script src="js/layout.js"></script>
+<script src="js/constantes.js?v=20261217"></script><script src="js/supabaseClient.js?v=20261217"></script><script src="js/auth.js?v=20261217"></script><script src="js/db.js?v=20261217"></script><script src="js/abonnements.js?v=20261217"></script><script src="js/layout.js?v=20261217"></script><script src="js/pwa.js?v=20261217"></script>
 <script>
 let MON_PROFIL=null,CLASSES=[],ECOLE_DATA=null,NB_ELEVES_TOTAL=0,ECOLES_LIST=[],ECOLE_CHOISIE_ID=null;
 async function init(){
@@ -134,7 +134,7 @@ function afficherFormulaire(){
     ${blocQuotaHtml}
     <div class="carte">
       <form class="form-eleve" onsubmit="demanderConfirmationInscription(event)">
-        <div><label>Classe</label><select id="classe" required><option value="">-- Choisir la classe --</option></select></div>
+        <div><label>Classe</label><select id="classe" required onchange="actualiserVisibiliteStatutScolaire()"><option value="">-- Choisir la classe --</option></select></div>
         <div><label>Nom complet</label><input id="nom" required placeholder="Nom et prénoms (ex: KOFFI Jean-Baptiste)"></div>
         <div><label>Sexe</label><select id="sexe" required><option value="">-- Choisir --</option><option value="M">Masculin</option><option value="F">Féminin</option></select></div>
         <div><label>Date de naissance <span class="age-info" id="ageInfo"></span></label><input id="dateNaissance" type="date" onchange="afficherAge()"></div>
@@ -144,7 +144,7 @@ function afficherFormulaire(){
         <div><label>Tuteur <span class="age-info">facultatif</span></label><input id="tuteurNom"></div>
         <div><label>Numéro tuteur <span class="age-info">facultatif</span></label><input id="tuteurNumero" type="tel"></div>
         <div><label>Domicile <span class="age-info">facultatif</span></label><input id="domicile"></div>
-        <div><label>Statut scolaire <span class="age-info">facultatif (Collège)</span></label><select id="statutScolaire"><option value="">-- Non précisé --</option><option value="Nouveau">Nouveau</option><option value="Ancien">Ancien</option></select></div>
+        <div id="zoneStatutScolaireCollege" hidden><label>Statut scolaire <span class="age-info">facultatif (Collège)</span></label><select id="statutScolaire"><option value="">-- Non précisé --</option><option value="Nouveau">Nouveau</option><option value="Ancien">Ancien</option></select></div>
         <div><label>Maladif ?</label><select id="maladif" onchange="afficherMaladie()"><option value="non">Non</option><option value="oui">Oui</option></select></div>
         <div id="maladieZone" hidden><label>Laquelle ?</label><input id="maladie"></div>
         <button class="btn btn-or" id="btnInscrireEleve" type="submit">Inscrire l'élève</button>
@@ -153,12 +153,24 @@ function afficherFormulaire(){
     </div>
     <div id="zoneModalConfirmation"></div>`;
 }
+function actualiserVisibiliteStatutScolaire() {
+  const zone = document.getElementById("zoneStatutScolaireCollege");
+  const selStatut = document.getElementById("statutScolaire");
+  const classeId = document.getElementById("classe")?.value || "";
+  if (!zone) return;
+  const estSolo = typeof estCompteEnseignantSolo === "function" && estCompteEnseignantSolo(ECOLE_DATA || MON_PROFIL?.ecoles, MON_PROFIL);
+  const clObj = CLASSES.find(c => String(c.id) === String(classeId));
+  const estClCollege = Boolean(!estSolo && clObj && typeof estCollege === "function" && estCollege(clObj.niveau_base));
+  zone.hidden = !estClCollege;
+  if (!estClCollege && selStatut) selStatut.value = "";
+}
 async function chargerClasses(){
   const targetEcoleId = MON_PROFIL?.role === "super_admin" ? (ECOLE_CHOISIE_ID || MON_PROFIL.ecole_id) : MON_PROFIL.ecole_id;
   CLASSES = targetEcoleId ? await listerClasses(targetEcoleId) : [];
   if(MON_PROFIL.role==="enseignant"){CLASSES=CLASSES.filter(c=>c.id===MON_PROFIL.classe_id)}
   document.getElementById("classe").innerHTML='<option value="">-- Choisir la classe --</option>'+CLASSES.map(c=>`<option value="${echapperHtml(c.id)}">${echapperHtml(c.nom)}</option>`).join("");
   if(MON_PROFIL.role==="enseignant"){document.getElementById("classe").value=MON_PROFIL.classe_id;document.getElementById("classe").disabled=true}
+  actualiserVisibiliteStatutScolaire();
 }
 function afficherAge(){const value=document.getElementById("dateNaissance").value;if(!value){document.getElementById("ageInfo").textContent="";return}const naissance=new Date(`${value}T12:00:00`),today=new Date();let age=today.getFullYear()-naissance.getFullYear();if(today<new Date(today.getFullYear(),naissance.getMonth(),naissance.getDate()))age--;document.getElementById("ageInfo").textContent=`· ${age} an${age>1?"s":""}`}
 function afficherMaladie(){document.getElementById("maladieZone").hidden=document.getElementById("maladif").value!=="oui"}

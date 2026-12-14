@@ -14,7 +14,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="js/supabase.umd.min.js?v=20261217"></script>
 <style>
   :root { --navy: #1a2a4a; --gold: #c29b38; }
   * { box-sizing: border-box; font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif; }
@@ -478,14 +478,14 @@
   </div>
 </div>
 
-<script src="js/supabaseClient.js"></script>
-<script src="js/auth.js"></script>
-<script src="js/abonnements.js"></script>
-<script src="js/constantes.js"></script>
-<script src="js/db.js"></script>
+<script src="js/supabaseClient.js?v=20261217"></script>
+<script src="js/auth.js?v=20261217"></script>
+<script src="js/abonnements.js?v=20261217"></script>
+<script src="js/constantes.js?v=20261217"></script>
+<script src="js/db.js?v=20261217"></script>
 <script src="js/jspdf.umd.min.js"></script>
 <script src="js/jspdf.plugin.autotable.min.js"></script>
-<script src="js/pdfExport.js"></script>
+<script src="js/pdfExport.js?v=20261217"></script>
 <script>
 let DONNEES_IMPRESSION = null;
 const _escImp = (v) => (typeof escapeHtml === "function")
@@ -642,6 +642,9 @@ function rafraichirAffichageDocuments() {
 
 window.addEventListener("sah_logo_modifie", (e) => {
   if (DONNEES_IMPRESSION?.classe?.ecoles) {
+    const ecoleImpId = DONNEES_IMPRESSION.classe.ecole_id || DONNEES_IMPRESSION.classe.ecoles.id || "";
+    const eventEcoleId = e.detail?.ecole_id || "";
+    if (eventEcoleId && ecoleImpId && String(eventEcoleId) !== String(ecoleImpId)) return;
     const safeUrl = _safeImgImp(e.detail?.logo_url);
     DONNEES_IMPRESSION.classe.ecoles.logo_url = safeUrl;
     DONNEES_IMPRESSION.classe.ecoles.logo = safeUrl;
@@ -649,22 +652,27 @@ window.addEventListener("sah_logo_modifie", (e) => {
   }
 });
 
-function genererBlocFiligraneHtml(ecole) {
+function _getLogoOuDefautImp(ecole) {
   let logo = ecole?.logo_url || ecole?.logo;
   if (!logo && typeof recupererLogoEcole === "function") {
     logo = recupererLogoEcole(ecole);
   }
   const safeLogo = _safeImgImp(logo);
+  if (safeLogo) return safeLogo;
+  if (typeof genererLogoRondDefaut === "function") {
+    return _safeImgImp(genererLogoRondDefaut());
+  }
+  return "";
+}
+
+function genererBlocFiligraneHtml(ecole) {
+  const safeLogo = _getLogoOuDefautImp(ecole);
   if (!safeLogo) return "";
   return `<div class="filigrane-page" aria-hidden="true"><img src="${_escImp(safeLogo)}" alt=""></div>`;
 }
 
 function genererBlocLogoHautHtml(ecole) {
-  let logo = ecole?.logo_url || ecole?.logo;
-  if (!logo && typeof recupererLogoEcole === "function") {
-    logo = recupererLogoEcole(ecole);
-  }
-  const safeLogo = _safeImgImp(logo);
+  const safeLogo = _getLogoOuDefautImp(ecole);
   if (!safeLogo) return "";
   return `<div class="logo-officiel-haut"><img src="${_escImp(safeLogo)}" class="img-logo-haut" alt="Logo de l'établissement"></div>`;
 }
@@ -1284,8 +1292,7 @@ function genererHtmlBulletinCollege(classe, periode, eleve, res, nbTotal, effect
     ? getDecisionConseilCollege(moyPourConseil)
     : "";
 
-  let logo = ecole?.logo_url || ecole?.logo || (typeof recupererLogoEcole === "function" ? recupererLogoEcole(ecole) : "");
-  const safeLogoCol = _safeImgImp(logo);
+  const safeLogoCol = _getLogoOuDefautImp(ecole);
   const logoImg = safeLogoCol ? `<img src="${_escImp(safeLogoCol)}" alt="Logo">` : "";
   const lieuFait = ecole.lieu ? `Fait à ${ecole.lieu} le` : "Fait le";
   const dateFmt = new Date().toLocaleDateString("fr-FR");
@@ -1446,8 +1453,7 @@ function genererHtmlBulletin(classe, periode, eleve, res, nbTotal, effectifClass
         adresse: ecole.adresse || ecole.lieu || "",
         telephones: ecole.telephone || ""
       };
-  const logoPerso = ecole?.logo_url || ecole?.logo || (typeof recupererLogoEcole === "function" ? recupererLogoEcole(ecole) : "");
-  const safeLogoPrim = _safeImgImp(logoPerso);
+  const safeLogoPrim = _getLogoOuDefautImp(ecole);
   const logoImgPrim = safeLogoPrim ? `<img src="${_escImp(safeLogoPrim)}" class="img-logo-haut" style="max-height:66px;max-width:90px;" alt="Logo">` : "";
 
   let lignesMatieres = "";

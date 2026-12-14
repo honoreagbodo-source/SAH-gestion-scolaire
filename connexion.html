@@ -17,7 +17,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Playfair+Display:ital,wght@0,600;0,700;0,800;1,400&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="js/supabase.umd.min.js?v=20261217"></script>
     
     <script>
         tailwind.config = {
@@ -178,15 +178,22 @@
                         <!-- Formulaire -->
                         <form onsubmit="event.preventDefault(); if (typeof executerConnexion === 'function') executerConnexion();" class="space-y-4">
                             
-                            <!-- Sélecteur d'école à choix libre -->
+                            <!-- Sélecteur d'école à choix libre avec recherche -->
                             <div id="blocSelectionEcole">
                                 <label for="selectEcole" class="block text-xs font-bold uppercase tracking-wider text-navy-900 mb-1.5 flex items-center justify-between">
                                     <span class="flex items-center gap-1.5">
                                         <i class="fas fa-school text-gold-600"></i>
                                         <span>Établissement Scolaire <span class="text-red-500 font-black">*</span></span>
                                     </span>
-                                    <span class="text-[10px] uppercase font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded">Au choix</span>
+                                    <span id="compteurEcolesConnexion" class="text-[10px] uppercase font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded">Au choix</span>
                                 </label>
+                                <div class="relative mb-2">
+                                    <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
+                                        <i class="fas fa-search text-gray-400 text-xs"></i>
+                                    </div>
+                                    <input type="search" id="rechercheEcoleConnexion" autocomplete="off" oninput="filtrerEcolesConnexion(this.value)" class="w-full pl-9 pr-8 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs sm:text-sm text-gray-800 placeholder-gray-400 focus:border-gold-500 focus:bg-white focus:outline-none transition" placeholder="Rechercher une école par nom ou ville...">
+                                    <button type="button" id="btnEffacerRechercheEcole" onclick="effacerRechercheEcoleConnexion()" class="hidden absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-700 text-sm bg-transparent border-0 cursor-pointer" title="Effacer la recherche">&times;</button>
+                                </div>
                                 <div class="relative">
                                     <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
                                         <i class="fas fa-building text-gold-600 text-sm"></i>
@@ -412,6 +419,7 @@
                 </div>
                 <div>
                     <label for="gmailExistantEcole" class="block text-xs font-bold uppercase tracking-wider text-navy-900 mb-1.5">Établissement scolaire *</label>
+                    <input type="search" id="rechercheGmailExistantEcole" autocomplete="off" oninput="filtrerSelectEcolesConnexionCible('gmailExistantEcole', this.value)" class="w-full px-3 py-2 mb-1.5 bg-gray-50 border border-gray-200 rounded-xl text-xs focus:border-navy-900 focus:bg-white focus:outline-none" placeholder="🔍 Rechercher votre école...">
                     <select id="gmailExistantEcole" class="w-full px-3 py-2.5 bg-white border border-gray-300 rounded-xl text-sm font-semibold focus:border-navy-900 focus:outline-none"></select>
                 </div>
                 <div id="gmailExistantBlocMdp">
@@ -456,8 +464,12 @@
                 </div>
 
                 <div id="blocGmailRejoindre" class="hidden space-y-2.5">
+                    <div class="p-2.5 rounded-xl bg-blue-50 border border-blue-200 text-[11px] text-blue-900 leading-snug">
+                        🎓 <b>Collège &amp; Primaire :</b> votre directeur crée d'abord l'établissement. Si votre directeur vous a déjà remis vos identifiants, connectez-vous directement avec eux. Sinon, votre demande restera en attente de sa validation.
+                    </div>
                     <div>
                         <label class="block text-[11px] font-bold uppercase text-navy-900 mb-1">Choisir l'établissement *</label>
+                        <input type="search" id="rechercheGmailRejEcole" autocomplete="off" oninput="filtrerSelectEcolesConnexionCible('gmailRejEcole', this.value, chargerClassesRejoindreGmail)" class="w-full px-3 py-1.5 mb-1.5 bg-gray-50 border border-gray-200 rounded-xl text-xs focus:border-navy-900 focus:bg-white focus:outline-none" placeholder="🔍 Rechercher l'école par nom ou ville...">
                         <select id="gmailRejEcole" onchange="chargerClassesRejoindreGmail()" class="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-sm font-semibold focus:border-navy-900 focus:outline-none"></select>
                     </div>
                     <div>
@@ -466,7 +478,7 @@
                             <option value="enseignant">👨‍🏫 Enseignant(e)</option>
                             <option value="secretaire">📋 Secrétaire</option>
                         </select>
-                        <p class="text-[10px] text-gray-500 mt-1">Seuls les enseignants et secrétaires peuvent rejoindre une école existante.</p>
+                        <p class="text-[10px] text-gray-500 mt-1">Seuls les enseignants et secrétaires peuvent demander à rejoindre une école existante.</p>
                     </div>
                     <div id="blocGmailRejClasse">
                         <label class="block text-[11px] font-bold uppercase text-navy-900 mb-1">Classe disponible *</label>
@@ -552,6 +564,7 @@
             <form id="resetStepIdentification" onsubmit="event.preventDefault(); verifierCompteAvantOtp();" class="space-y-3.5">
                 <div>
                     <label for="otpEcoleId" class="block text-xs font-bold uppercase tracking-wider text-navy-900 mb-1">Établissement scolaire *</label>
+                    <input type="search" id="rechercheOtpEcoleId" autocomplete="off" oninput="filtrerSelectEcolesConnexionCible('otpEcoleId', this.value)" class="w-full px-3 py-2 mb-1.5 bg-gray-50 border border-gray-200 rounded-xl text-xs focus:border-navy-900 focus:bg-white focus:outline-none" placeholder="🔍 Rechercher votre établissement...">
                     <select id="otpEcoleId" required class="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-xl text-sm font-semibold focus:border-navy-900 focus:outline-none">
                         <option value="">-- Choisissez votre établissement --</option>
                     </select>
@@ -619,13 +632,13 @@
     </div>
 
     <!-- Scripts applicatifs -->
-    <script src="js/constantes.js?v=20261201"></script>
-    <script src="js/supabaseClient.js?v=20261201"></script>
-    <script src="js/auth.js?v=20261201"></script>
-    <script src="js/db.js?v=20261201"></script>
-    <script src="js/abonnements.js?v=20261201"></script>
-    <script src="js/layout.js?v=20261201"></script>
-    <script src="js/pwa.js?v=20261212"></script>
+    <script src="js/constantes.js?v=20261217"></script>
+    <script src="js/supabaseClient.js?v=20261217"></script>
+    <script src="js/auth.js?v=20261217"></script>
+    <script src="js/db.js?v=20261217"></script>
+    <script src="js/abonnements.js?v=20261217"></script>
+    <script src="js/layout.js?v=20261217"></script>
+    <script src="js/pwa.js?v=20261217"></script>
 
     <script>
         // Toggle affichage mot de passe
@@ -665,6 +678,105 @@
             }
         });
 
+        let ECOLES_CONNEXION_LISTE = [];
+
+        function normaliserRechercheEcole(texte) {
+            return String(texte || '')
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .toLowerCase()
+                .trim();
+        }
+
+        function peuplerSelectAvecEcolesFiltrees(selectEl, terme = '', {
+            placeholderDefaut = '-- Choisissez votre établissement scolaire --',
+            preserverSelection = true,
+            autoSelectUnique = false,
+            afficherCompteurId = null
+        } = {}) {
+            if (!selectEl) return false;
+            const valeurAvant = preserverSelection ? (selectEl.value || '') : '';
+            const q = normaliserRechercheEcole(terme);
+            const resultats = q
+                ? ECOLES_CONNEXION_LISTE.filter(item => item.searchText.includes(q))
+                : ECOLES_CONNEXION_LISTE;
+
+            selectEl.innerHTML = '';
+            const optDefaut = document.createElement('option');
+            optDefaut.value = '';
+            if (resultats.length === 0 && q) {
+                optDefaut.textContent = `-- Aucune école trouvée pour "${String(terme).trim()}" --`;
+            } else if (q) {
+                optDefaut.textContent = `-- ${resultats.length} établissement${resultats.length > 1 ? 's' : ''} trouvé${resultats.length > 1 ? 's' : ''} --`;
+            } else {
+                optDefaut.textContent = placeholderDefaut;
+            }
+            selectEl.appendChild(optDefaut);
+
+            resultats.forEach(item => {
+                const opt = document.createElement('option');
+                opt.value = item.id;
+                opt.textContent = item.label;
+                selectEl.appendChild(opt);
+            });
+
+            if (valeurAvant && resultats.some(r => String(r.id) === String(valeurAvant))) {
+                selectEl.value = valeurAvant;
+            } else if (autoSelectUnique && q && resultats.length === 1) {
+                selectEl.value = resultats[0].id;
+            } else {
+                selectEl.value = '';
+            }
+
+            if (afficherCompteurId) {
+                const badge = document.getElementById(afficherCompteurId);
+                if (badge) {
+                    if (ECOLES_CONNEXION_LISTE.length === 0) {
+                        badge.textContent = 'Au choix';
+                    } else if (q) {
+                        badge.textContent = `${resultats.length} / ${ECOLES_CONNEXION_LISTE.length}`;
+                    } else {
+                        badge.textContent = `${ECOLES_CONNEXION_LISTE.length} école${ECOLES_CONNEXION_LISTE.length > 1 ? 's' : ''}`;
+                    }
+                }
+            }
+            return selectEl.value !== valeurAvant;
+        }
+
+        function filtrerEcolesConnexion(terme) {
+            const select = document.getElementById('selectEcole');
+            const btnEff = document.getElementById('btnEffacerRechercheEcole');
+            if (btnEff) btnEff.classList.toggle('hidden', !String(terme || '').trim());
+            peuplerSelectAvecEcolesFiltrees(select, terme, {
+                placeholderDefaut: '-- Choisissez votre établissement scolaire --',
+                preserverSelection: true,
+                autoSelectUnique: true,
+                afficherCompteurId: 'compteurEcolesConnexion'
+            });
+        }
+
+        function effacerRechercheEcoleConnexion() {
+            const inp = document.getElementById('rechercheEcoleConnexion');
+            if (inp) {
+                inp.value = '';
+                filtrerEcolesConnexion('');
+                inp.focus();
+            }
+        }
+
+        function filtrerSelectEcolesConnexionCible(selectId, terme, onChangeCb = null) {
+            const sel = document.getElementById(selectId);
+            if (!sel) return;
+            const aChange = peuplerSelectAvecEcolesFiltrees(sel, terme, {
+                placeholderDefaut: '-- Choisissez un établissement --',
+                preserverSelection: true,
+                autoSelectUnique: true
+            });
+            if (aChange && typeof onChangeCb === 'function') {
+                onChangeCb();
+            }
+        }
+
         // Chargement fiable et instantané de la liste des écoles existantes
         async function chargerListeEcoles() {
             const select = document.getElementById('selectEcole');
@@ -672,12 +784,7 @@
 
             function peuplerSelect(ecoles) {
                 if (!Array.isArray(ecoles) || ecoles.length === 0) return;
-                const valeurAvant = select.value;
-                const activeId = (typeof localStorage !== 'undefined' ? localStorage.getItem('SAH_ECOLE_ACTIVE_ID') : '') || '';
-                
-                // Option libre par défaut (aucune école pré-imposée)
-                select.innerHTML = '<option value="">-- Choisissez votre établissement scolaire --</option>';
-                
+
                 const ecolesUniques = new Map();
                 ecoles.forEach(ec => {
                     if (ec && ec.id && !ecolesUniques.has(String(ec.id))) {
@@ -688,22 +795,28 @@
                     }
                 });
 
-                ecolesUniques.forEach(ec => {
-                    const opt = document.createElement('option');
-                    opt.value = ec.id;
-                    const nomPropre = (typeof extraireNomEcole === 'function') 
-                        ? extraireNomEcole(ec, 'ÉTABLISSEMENT SCOLAIRE') 
+                ECOLES_CONNEXION_LISTE = Array.from(ecolesUniques.values()).map(ec => {
+                    const nomPropre = (typeof extraireNomEcole === 'function')
+                        ? extraireNomEcole(ec, 'ÉTABLISSEMENT SCOLAIRE')
                         : (ec.nom && ec.nom !== 'undefined' ? ec.nom : 'ÉTABLISSEMENT SCOLAIRE');
-                    opt.textContent = '🏫 ' + nomPropre + (ec.lieu ? ` — ${ec.lieu}` : '');
-                    select.appendChild(opt);
+                    const lieu = (ec.lieu || '').trim();
+                    const label = '🏫 ' + nomPropre + (lieu ? ` — ${lieu}` : '');
+                    return {
+                        id: String(ec.id),
+                        nom: nomPropre,
+                        lieu: lieu,
+                        label: label,
+                        searchText: normaliserRechercheEcole(`${nomPropre} ${lieu}`)
+                    };
                 });
 
-                // Ne pas imposer d'école par défaut : laisser l'utilisateur choisir librement dans la liste
-                if (valeurAvant && Array.from(select.options).some(o => o.value === valeurAvant)) {
-                    select.value = valeurAvant;
-                } else {
-                    select.value = "";
-                }
+                const termeActuel = document.getElementById('rechercheEcoleConnexion')?.value || '';
+                peuplerSelectAvecEcolesFiltrees(select, termeActuel, {
+                    placeholderDefaut: '-- Choisissez votre établissement scolaire --',
+                    preserverSelection: true,
+                    autoSelectUnique: Boolean(termeActuel.trim()),
+                    afficherCompteurId: 'compteurEcolesConnexion'
+                });
             }
 
             // 1. Peuplement immédiat depuis le cache local pour éviter tout délai d'affichage
@@ -716,7 +829,7 @@
                     }
                 }
                 const store = typeof getLocalStore === 'function' ? getLocalStore() : null;
-                if (store && Array.isArray(store.ecoles) && store.ecoles.length > 0 && select.options.length <= 1) {
+                if (store && Array.isArray(store.ecoles) && store.ecoles.length > 0 && ECOLES_CONNEXION_LISTE.length === 0) {
                     peuplerSelect(store.ecoles);
                 }
             } catch (_) {}
@@ -1302,15 +1415,32 @@
 
         function remplirSelectEcolesModal(selectEl, ecoleDefautId = '') {
             if (!selectEl) return;
-            const mainSelect = document.getElementById('selectEcole');
-            selectEl.innerHTML = '<option value="">-- Choisissez un établissement --</option>';
-            if (mainSelect) {
-                Array.from(mainSelect.options).forEach(opt => {
-                    if (opt.value) {
-                        const clone = opt.cloneNode(true);
-                        selectEl.appendChild(clone);
-                    }
+            const searchMap = {
+                gmailExistantEcole: 'rechercheGmailExistantEcole',
+                gmailRejEcole: 'rechercheGmailRejEcole',
+                otpEcoleId: 'rechercheOtpEcoleId'
+            };
+            const searchInputId = searchMap[selectEl.id];
+            if (searchInputId) {
+                const inp = document.getElementById(searchInputId);
+                if (inp) inp.value = '';
+            }
+            if (ECOLES_CONNEXION_LISTE.length > 0) {
+                peuplerSelectAvecEcolesFiltrees(selectEl, '', {
+                    placeholderDefaut: '-- Choisissez un établissement --',
+                    preserverSelection: false
                 });
+            } else {
+                const mainSelect = document.getElementById('selectEcole');
+                selectEl.innerHTML = '<option value="">-- Choisissez un établissement --</option>';
+                if (mainSelect) {
+                    Array.from(mainSelect.options).forEach(opt => {
+                        if (opt.value) {
+                            const clone = opt.cloneNode(true);
+                            selectEl.appendChild(clone);
+                        }
+                    });
+                }
             }
             if (ecoleDefautId && Array.from(selectEl.options).some(o => o.value === ecoleDefautId)) {
                 selectEl.value = ecoleDefautId;
@@ -1659,11 +1789,12 @@
                 }
 
                 let ecoleIdCible = '';
-                let roleCible = 'directeur';
+                let roleDemande = 'directeur';
                 let classeIdCible = null;
                 let matiereCible = null;
+                const estDemandeRejoindre = (GMAIL_MODE_CREATION !== 'nouvelle_ecole');
 
-                if (GMAIL_MODE_CREATION === 'nouvelle_ecole') {
+                if (!estDemandeRejoindre) {
                     const nomEcole = document.getElementById('gmailNomEcole')?.value.trim();
                     const lieuEcole = document.getElementById('gmailLieuEcole')?.value.trim();
                     if (!nomEcole || !lieuEcole) {
@@ -1685,7 +1816,7 @@
                         : '';
                     const ecoleCreee = await creerEcole(nomEcole, lieuEcole, telephone, '', deviseGratuite, '');
                     ecoleIdCible = ecoleCreee.id;
-                    roleCible = 'directeur';
+                    roleDemande = 'directeur';
                 } else {
                     ecoleIdCible = document.getElementById('gmailRejEcole')?.value.trim() || '';
                     const roleBrut = (document.getElementById('gmailRejRole')?.value || 'enseignant').toLowerCase();
@@ -1693,12 +1824,12 @@
                     if (!rolesAutorisesRejoindre.includes(roleBrut)) {
                         throw new Error("Impossible de rejoindre une école existante avec ce rôle. Choisissez Enseignant ou Secrétaire.");
                     }
-                    roleCible = roleBrut;
+                    roleDemande = roleBrut;
                     if (!ecoleIdCible) {
                         throw new Error("Veuillez choisir l'établissement à rejoindre.");
                     }
 
-                    if (roleCible === 'enseignant') {
+                    if (roleDemande === 'enseignant') {
                         const selCl = document.getElementById('gmailRejClasse');
                         classeIdCible = selCl?.value.trim() || '';
                         if (!classeIdCible) {
@@ -1722,7 +1853,7 @@
                             nom_complet: nomComplet,
                             telephone: telephone,
                             email: email,
-                            role: roleCible
+                            role: roleDemande
                         });
                         if (verifMembre.existe) {
                             throw new Error(verifMembre.message);
@@ -1749,6 +1880,7 @@
                     }
                 }
 
+                const roleFinal = estDemandeRejoindre ? 'en_attente' : 'directeur';
                 const identifiant = email.split('@')[0];
                 const estConnecteServeur = typeof supabaseClient?.estConnecteASupabase === 'function' && supabaseClient.estConnecteASupabase();
                 const { data: authData, error: authErr } = await supabaseClient.auth.signUp({
@@ -1762,8 +1894,8 @@
                             ecole_id: ecoleIdCible,
                             classe_id: classeIdCible,
                             matiere: matiereCible,
-                            role: roleCible,
-                            demande_role: roleCible,
+                            role: roleFinal,
+                            demande_role: roleDemande,
                             identifiant: identifiant
                         }
                     }
@@ -1786,7 +1918,8 @@
                         ecole_id: ecoleIdCible,
                         classe_id: classeIdCible,
                         matiere: matiereCible,
-                        role: roleCible,
+                        role: roleFinal,
+                        demande_role: roleDemande,
                         identifiant: identifiant
                     });
                 } catch (_) {}
@@ -1800,7 +1933,8 @@
                     ecole_id: ecoleIdCible,
                     classe_id: classeIdCible,
                     matiere: matiereCible,
-                    role: roleCible
+                    role: roleFinal,
+                    demande_role: roleDemande
                 };
 
                 // Sauvegarder aussi le hachage PBKDF2 dans le store local (jamais en clair)
@@ -1816,6 +1950,15 @@
                 }
 
                 try { localStorage.setItem('SAH_CONDITIONS_ACCEPTEES_V1', 'true'); } catch (_) {}
+
+                if (estDemandeRejoindre) {
+                    try { await supabaseClient?.auth?.signOut?.(); } catch (_) {}
+                    afficherMsgModalGmail("⏳ Demande envoyée ! Le directeur de l'établissement doit valider votre accès avant votre première connexion (ou utilisez directement les identifiants fournis par votre directeur).", 'succes');
+                    btn.disabled = false;
+                    btn.textContent = 'Demande envoyée ✓';
+                    return;
+                }
+
                 await connecterProfilDirectement(profilCree, ecoleIdCible, { authVerifie: true });
                 afficherMsgModalGmail('✅ Compte ouvert avec succès ! Redirection en cours...', 'succes');
                 setTimeout(() => { window.location.href = 'index.html?vue=dashboard'; }, 700);

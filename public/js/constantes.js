@@ -506,26 +506,82 @@ function extraireInfosCompletesEcole(ecole) {
   return { nom, pays, region, dre, iepp, devise, email, adresse, telephones };
 }
 
-/**
- * Récupère de façon infaillible le logo officiel d'un établissement :
- * 1. Propriété de l'objet ecole (logo_url ou logo)
- * 2. Clé dédiée localStorage SAH_LOGO_ECOLE_<id>
- * 3. Logo actif général SAH_LOGO_ECOLE_ACTIVE
- * 4. Configuration globale window.ECOLE_ACTIVE_CONFIG
- * 5. Datastore local getLocalStore().ecoles
- * 6. Parcours de secours des clés localStorage commençant par SAH_LOGO_ECOLE_
- */
+// Nettoyer d'éventuelles anciennes clés globales pouvant mélanger les logos entre écoles
+try {
+  if (typeof localStorage !== "undefined") localStorage.removeItem("SAH_LOGO_ECOLE_ACTIVE");
+  if (typeof sessionStorage !== "undefined") sessionStorage.removeItem("SAH_LOGO_ECOLE_ACTIVE");
+} catch (_) {}
+
 function estLogoValide(val) {
   if (!val || typeof val !== "string") return false;
   const t = val.trim();
   return t.length > 0 && t !== "null" && t !== "undefined" && t !== "[object Object]";
 }
 
+let _sahLogoRondDefautCache = null;
+
+/**
+ * Génère le logo par défaut : un rond net avec « LOGO » centré à l'intérieur.
+ */
+function genererLogoRondDefaut() {
+  if (_sahLogoRondDefautCache) return _sahLogoRondDefautCache;
+
+  if (typeof document !== "undefined") {
+    try {
+      const canvas = document.createElement("canvas");
+      canvas.width = 300;
+      canvas.height = 300;
+      const ctx = canvas.getContext("2d");
+      if (ctx) {
+        ctx.clearRect(0, 0, 300, 300);
+        const cx = 150;
+        const cy = 150;
+
+        // Cercle principal blanc + bordure sombre nette
+        ctx.beginPath();
+        ctx.arc(cx, cy, 134, 0, Math.PI * 2);
+        ctx.fillStyle = "#FFFFFF";
+        ctx.fill();
+        ctx.strokeStyle = "#0F172A";
+        ctx.lineWidth = 8;
+        ctx.stroke();
+
+        // Fin anneau intérieur
+        ctx.beginPath();
+        ctx.arc(cx, cy, 120, 0, Math.PI * 2);
+        ctx.strokeStyle = "#CBD5E1";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Texte « LOGO » centré à l'intérieur du rond
+        ctx.font = "900 54px 'Helvetica Neue', Arial, sans-serif";
+        ctx.fillStyle = "#0F172A";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("LOGO", cx, cy + 2);
+
+        _sahLogoRondDefautCache = canvas.toDataURL("image/png");
+        return _sahLogoRondDefautCache;
+      }
+    } catch (_) {}
+  }
+
+  // Repli SVG vectoriel si canvas indisponible
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300"><circle cx="150" cy="150" r="134" fill="#FFFFFF" stroke="#0F172A" stroke-width="8"/><circle cx="150" cy="150" r="120" fill="none" stroke="#CBD5E1" stroke-width="2"/><text x="150" y="168" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-weight="900" font-size="54" fill="#0F172A">LOGO</text></svg>`;
+  _sahLogoRondDefautCache = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  return _sahLogoRondDefautCache;
+}
+
+/**
+ * Récupère STRICTEMENT le logo de l'école ciblée (par son id) sans jamais
+ * emprunter le logo d'une autre école. Retourne null si aucun logo personnalisé n'est défini.
+ */
 function recupererLogoEcole(ecoleOuId) {
   let ecoleId = null;
   if (typeof ecoleOuId === "string") {
-    ecoleId = ecoleOuId;
+    ecoleId = ecoleOuId.trim() || null;
   } else if (ecoleOuId && typeof ecoleOuId === "object") {
+    ecoleId = ecoleOuId.id ? String(ecoleOuId.id).trim() : null;
     if (estLogoValide(ecoleOuId.logo_url)) {
       return ecoleOuId.logo_url;
     }
@@ -543,84 +599,62 @@ function recupererLogoEcole(ecoleOuId) {
         }
       } catch (_) {}
     }
-    ecoleId = ecoleOuId.id;
+    // Si l'objet serveur complet indique explicitement une absence de logo (logo_url === ""), ne pas ressusciter d'ancien cache
+    if (Object.prototype.hasOwnProperty.call(ecoleOuId, "logo_url") && ecoleOuId.logo_url === "" && Object.prototype.hasOwnProperty.call(ecoleOuId, "devise")) {
+      return null;
+    }
   }
 
-  // 1. Clé spécifique à l'établissement par ID
-  if (ecoleId && typeof localStorage !== "undefined") {
+  if (!ecoleId) {
+    return null;
+  }
+
+  // 1. Clé dédiée STRICTEMENT à cet ecoleId en localStorage
+  if (typeof localStorage !== "undefined") {
     try {
       const spec = localStorage.getItem("SAH_LOGO_ECOLE_" + ecoleId);
       if (estLogoValide(spec)) return spec;
     } catch (_) {}
   }
 
-  // 2. Clé session spécifique
-  if (ecoleId && typeof sessionStorage !== "undefined") {
+  // 2. Clé dédiée STRICTEMENT à cet ecoleId en sessionStorage
+  if (typeof sessionStorage !== "undefined") {
     try {
       const sess = sessionStorage.getItem("SAH_LOGO_ECOLE_" + ecoleId);
       if (estLogoValide(sess)) return sess;
     } catch (_) {}
   }
 
-  // 3. Configuration école active en mémoire (window)
-  if (typeof window !== "undefined" && window.ECOLE_ACTIVE_CONFIG) {
+  // 3. Configuration en mémoire UNIQUEMENT si elle correspond exactement au même ecoleId
+  if (typeof window !== "undefined" && window.ECOLE_ACTIVE_CONFIG && String(window.ECOLE_ACTIVE_CONFIG.id) === ecoleId) {
     const act = window.ECOLE_ACTIVE_CONFIG;
-    if (!ecoleId || act.id === ecoleId) {
-      if (estLogoValide(act.logo_url)) return act.logo_url;
-      if (estLogoValide(act.logo)) return act.logo;
-    }
+    if (estLogoValide(act.logo_url)) return act.logo_url;
+    if (estLogoValide(act.logo)) return act.logo;
   }
 
-  // 4. Datastore local unifié (store.ecoles)
+  // 4. Datastore local unifié UNIQUEMENT pour l'entrée ayant le même ecoleId
   try {
     const store = typeof getLocalStore === "function" ? getLocalStore() : null;
     if (store && Array.isArray(store.ecoles)) {
-      if (ecoleId) {
-        const ec = store.ecoles.find(e => e.id === ecoleId);
-        if (ec) {
-          if (estLogoValide(ec.logo_url)) return ec.logo_url;
-          if (estLogoValide(ec.logo)) return ec.logo;
-        }
-      } else if (store.ecoles.length > 0) {
-        for (const ec of store.ecoles) {
-          if (estLogoValide(ec.logo_url)) return ec.logo_url;
-          if (estLogoValide(ec.logo)) return ec.logo;
-        }
+      const ec = store.ecoles.find(e => e && String(e.id) === ecoleId);
+      if (ec) {
+        if (estLogoValide(ec.logo_url)) return ec.logo_url;
+        if (estLogoValide(ec.logo)) return ec.logo;
       }
     }
   } catch (_) {}
-
-  // 5. Clé globale SAH_LOGO_ECOLE_ACTIVE
-  if (typeof localStorage !== "undefined") {
-    try {
-      const actif = localStorage.getItem("SAH_LOGO_ECOLE_ACTIVE");
-      if (estLogoValide(actif)) return actif;
-    } catch (_) {}
-  }
-
-  // 6. Parcours de secours dans tout le localStorage pour trouver un logo valide
-  if (typeof localStorage !== "undefined") {
-    try {
-      for (let i = 0; i < localStorage.length; i++) {
-        const key = localStorage.key(i);
-        if (key && (key.startsWith("SAH_LOGO_ECOLE_") || key === "sah_logo_ecole")) {
-          const val = localStorage.getItem(key);
-          if (estLogoValide(val)) return val;
-        }
-      }
-    } catch (_) {}
-  }
 
   return null;
 }
 
 /**
- * Enrichit un objet école en lui injectant le logo officiel s'il est disponible
+ * Enrichit un objet école en lui injectant UNIQUEMENT son propre logo personnalisé
  */
 function enrichirEcoleAvecLogo(ecole, ecoleIdAlternative) {
   if (!ecole && !ecoleIdAlternative) return ecole;
   const cible = (ecole && typeof ecole === "object") ? ecole : {};
-  const logo = recupererLogoEcole(ecole || ecoleIdAlternative);
+  if (!cible.id && ecoleIdAlternative) cible.id = ecoleIdAlternative;
+  const logo = recupererLogoEcole(cible.id ? cible : ecoleIdAlternative);
   if (logo) {
     cible.logo_url = logo;
     cible.logo = logo;
@@ -629,51 +663,47 @@ function enrichirEcoleAvecLogo(ecole, ecoleIdAlternative) {
 }
 
 /**
- * Enregistre localement le logo de façon permanente et synchronisée
+ * Enregistre localement le logo STRICTEMENT pour l'école donnée
  */
 function enregistrerLogoEcoleLocal(ecoleId, dataUrl) {
-  if (!dataUrl) return;
+  if (!ecoleId || !estLogoValide(dataUrl)) return;
+  const eid = String(ecoleId).trim();
   if (typeof localStorage !== "undefined") {
     try {
-      if (ecoleId) localStorage.setItem("SAH_LOGO_ECOLE_" + ecoleId, dataUrl);
-      localStorage.setItem("SAH_LOGO_ECOLE_ACTIVE", dataUrl);
-      localStorage.setItem("SAH_LOGO_TIMESTAMP", String(Date.now()));
+      localStorage.setItem("SAH_LOGO_ECOLE_" + eid, dataUrl);
+      localStorage.removeItem("SAH_LOGO_ECOLE_ACTIVE");
+      localStorage.setItem("SAH_LOGO_TIMESTAMP_" + eid, String(Date.now()));
     } catch (e) {
       console.warn("Notice stockage local logo:", e);
     }
   }
   if (typeof sessionStorage !== "undefined") {
     try {
-      if (ecoleId) sessionStorage.setItem("SAH_LOGO_ECOLE_" + ecoleId, dataUrl);
-      sessionStorage.setItem("SAH_LOGO_ECOLE_ACTIVE", dataUrl);
+      sessionStorage.setItem("SAH_LOGO_ECOLE_" + eid, dataUrl);
+      sessionStorage.removeItem("SAH_LOGO_ECOLE_ACTIVE");
     } catch (_) {}
   }
 
   if (typeof window !== "undefined") {
-    if (!window.ECOLE_ACTIVE_CONFIG) window.ECOLE_ACTIVE_CONFIG = {};
-    if (ecoleId) window.ECOLE_ACTIVE_CONFIG.id = ecoleId;
-    window.ECOLE_ACTIVE_CONFIG.logo_url = dataUrl;
-    window.ECOLE_ACTIVE_CONFIG.logo = dataUrl;
+    if (window.ECOLE_ACTIVE_CONFIG && String(window.ECOLE_ACTIVE_CONFIG.id) === eid) {
+      window.ECOLE_ACTIVE_CONFIG.logo_url = dataUrl;
+      window.ECOLE_ACTIVE_CONFIG.logo = dataUrl;
+    }
 
     try {
-      window.dispatchEvent(new CustomEvent("sah_logo_modifie", { detail: { ecole_id: ecoleId, logo_url: dataUrl } }));
+      window.dispatchEvent(new CustomEvent("sah_logo_modifie", { detail: { ecole_id: eid, logo_url: dataUrl } }));
     } catch (_) {}
   }
 
   try {
     const store = typeof getLocalStore === "function" ? getLocalStore() : null;
     if (store && Array.isArray(store.ecoles)) {
-      if (ecoleId) {
-        const idx = store.ecoles.findIndex(e => e.id === ecoleId);
-        if (idx !== -1) {
-          store.ecoles[idx].logo_url = dataUrl;
-          store.ecoles[idx].logo = dataUrl;
-        } else {
-          store.ecoles.push({ id: ecoleId, logo_url: dataUrl, logo: dataUrl });
-        }
-      } else if (store.ecoles.length > 0) {
-        store.ecoles[0].logo_url = dataUrl;
-        store.ecoles[0].logo = dataUrl;
+      const idx = store.ecoles.findIndex(e => e && String(e.id) === eid);
+      if (idx !== -1) {
+        store.ecoles[idx].logo_url = dataUrl;
+        store.ecoles[idx].logo = dataUrl;
+      } else {
+        store.ecoles.push({ id: eid, logo_url: dataUrl, logo: dataUrl });
       }
       if (typeof saveLocalStore === "function") saveLocalStore(store);
     }
@@ -681,31 +711,54 @@ function enregistrerLogoEcoleLocal(ecoleId, dataUrl) {
 }
 
 /**
- * Supprime le logo localement
+ * Supprime le logo localement STRICTEMENT pour l'école donnée
  */
 function supprimerLogoEcoleLocal(ecoleId) {
+  const eid = ecoleId ? String(ecoleId).trim() : "";
   if (typeof localStorage !== "undefined") {
     try {
-      if (ecoleId) localStorage.removeItem("SAH_LOGO_ECOLE_" + ecoleId);
+      if (eid) localStorage.removeItem("SAH_LOGO_ECOLE_" + eid);
       localStorage.removeItem("SAH_LOGO_ECOLE_ACTIVE");
-      localStorage.setItem("SAH_LOGO_TIMESTAMP", String(Date.now()));
+      if (eid) {
+        localStorage.setItem("SAH_LOGO_TIMESTAMP_" + eid, String(Date.now()));
+        const rawEc = localStorage.getItem("SAH_ECOLE_" + eid);
+        if (rawEc) {
+          const obj = JSON.parse(rawEc);
+          if (obj && typeof obj === "object") {
+            obj.logo_url = "";
+            obj.logo = "";
+            localStorage.setItem("SAH_ECOLE_" + eid, JSON.stringify(obj));
+          }
+        }
+      }
     } catch (_) {}
   }
   if (typeof sessionStorage !== "undefined") {
     try {
-      if (ecoleId) sessionStorage.removeItem("SAH_LOGO_ECOLE_" + ecoleId);
+      if (eid) sessionStorage.removeItem("SAH_LOGO_ECOLE_" + eid);
       sessionStorage.removeItem("SAH_LOGO_ECOLE_ACTIVE");
     } catch (_) {}
   }
   if (typeof window !== "undefined") {
-    if (window.ECOLE_ACTIVE_CONFIG) {
-      delete window.ECOLE_ACTIVE_CONFIG.logo_url;
-      delete window.ECOLE_ACTIVE_CONFIG.logo;
+    if (window.ECOLE_ACTIVE_CONFIG && (!eid || String(window.ECOLE_ACTIVE_CONFIG.id) === eid)) {
+      window.ECOLE_ACTIVE_CONFIG.logo_url = "";
+      window.ECOLE_ACTIVE_CONFIG.logo = "";
     }
     try {
-      window.dispatchEvent(new CustomEvent("sah_logo_modifie", { detail: { ecole_id: ecoleId, logo_url: "" } }));
+      window.dispatchEvent(new CustomEvent("sah_logo_modifie", { detail: { ecole_id: eid, logo_url: "" } }));
     } catch (_) {}
   }
+  try {
+    const store = typeof getLocalStore === "function" ? getLocalStore() : null;
+    if (store && Array.isArray(store.ecoles) && eid) {
+      const idx = store.ecoles.findIndex(e => e && String(e.id) === eid);
+      if (idx !== -1) {
+        store.ecoles[idx].logo_url = "";
+        store.ecoles[idx].logo = "";
+        if (typeof saveLocalStore === "function") saveLocalStore(store);
+      }
+    }
+  } catch (_) {}
 }
 
 if (typeof window !== "undefined") {
@@ -713,6 +766,7 @@ if (typeof window !== "undefined") {
   window.extraireNomEcole = extraireNomEcole;
   window.normaliserEcole = normaliserEcole;
   window.extraireInfosCompletesEcole = extraireInfosCompletesEcole;
+  window.genererLogoRondDefaut = genererLogoRondDefaut;
   window.recupererLogoEcole = recupererLogoEcole;
   window.enrichirEcoleAvecLogo = enrichirEcoleAvecLogo;
   window.enregistrerLogoEcoleLocal = enregistrerLogoEcoleLocal;
