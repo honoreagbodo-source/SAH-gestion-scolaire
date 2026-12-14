@@ -731,12 +731,10 @@
             if (afficherCompteurId) {
                 const badge = document.getElementById(afficherCompteurId);
                 if (badge) {
-                    if (ECOLES_CONNEXION_LISTE.length === 0) {
-                        badge.textContent = 'Au choix';
-                    } else if (q) {
-                        badge.textContent = `${resultats.length} / ${ECOLES_CONNEXION_LISTE.length}`;
+                    if (q) {
+                        badge.textContent = `${resultats.length} trouvée${resultats.length > 1 ? 's' : ''}`;
                     } else {
-                        badge.textContent = `${ECOLES_CONNEXION_LISTE.length} école${ECOLES_CONNEXION_LISTE.length > 1 ? 's' : ''}`;
+                        badge.textContent = 'Au choix';
                     }
                 }
             }
