@@ -14,53 +14,119 @@
 <script src="js/supabase.umd.min.js?v=20261217"></script>
 <link rel="stylesheet" href="css/style.css?v=2.2">
 <style>
-  .grille-stats {
+  .effectif-synthese-wrap {
     display: flex;
-    flex-direction: row;
-    align-items: center;
-    gap: 12px;
-    flex-wrap: wrap;
-    margin-bottom: 16px;
+    flex-direction: column;
+    gap: 10px;
+    flex: 1;
+    min-width: 260px;
+  }
+  .grille-stats {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(105px, 1fr));
+    gap: 10px;
+    margin-bottom: 0;
   }
   .stat {
-    display: inline-flex;
+    display: flex;
     flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    width: 88px;
-    height: 68px;
-    min-width: 84px;
-    border-radius: 10px;
-    padding: 6px 10px;
-    text-align: center;
-    color: #ffffff;
-    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.08);
+    justify-content: space-between;
+    gap: 4px;
+    border-radius: 12px;
+    padding: 11px 14px;
+    background: #FFFFFF;
+    border: 1.5px solid #E2E8F0;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
     user-select: none;
-    flex-shrink: 0;
+    min-width: 0;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
   }
-  .stat b {
-    font-size: 20px;
-    font-weight: 800;
-    line-height: 1.1;
-    color: #ffffff;
+  .stat:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 6px 14px rgba(15, 23, 42, 0.07);
   }
-  .stat span {
+  .stat-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .stat-label {
     font-size: 11px;
-    font-weight: 600;
+    font-weight: 700;
     text-transform: uppercase;
-    letter-spacing: 0.3px;
-    opacity: 0.95;
-    color: #ffffff;
-    margin-top: 3px;
+    letter-spacing: 0.4px;
+    color: #64748B;
     white-space: nowrap;
   }
-  .stat-filles { background: #C24A76; }
-  .stat-garcons { background: #2C5FA8; }
-  .stat-total { background: #10B981; }
+  .stat-pct {
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: 6px;
+    font-variant-numeric: tabular-nums;
+  }
+  .stat b {
+    font-size: 24px;
+    font-weight: 800;
+    line-height: 1.05;
+    color: #0F172A;
+    font-variant-numeric: tabular-nums;
+  }
+  .stat-total { background: linear-gradient(135deg, #F8FAFC 0%, #FFFFFF 100%); border-color: #CBD5E1; }
+  .stat-total .stat-label { color: #334155; }
+  .stat-total b { color: #0A192F; }
+  .stat-total .stat-pct { background: #E2E8F0; color: #0F172A; }
 
-  .eleve-item { display:flex; justify-content:space-between; align-items:center; padding:10px 12px;
-                border:1px solid var(--border); border-radius:8px; margin-top:8px; }
-  .badge-F { background:#C24A76; } .badge-M { background:#2C5FA8; }
+  .stat-filles { background: linear-gradient(135deg, #FFF5F7 0%, #FFFFFF 100%); border-color: #FECDD3; }
+  .stat-filles .stat-label { color: #9D174D; }
+  .stat-filles b { color: #BE185D; }
+  .stat-filles .stat-pct { background: #FFE4E6; color: #BE185D; }
+
+  .stat-garcons { background: linear-gradient(135deg, #F0F7FF 0%, #FFFFFF 100%); border-color: #BFDBFE; }
+  .stat-garcons .stat-label { color: #1E40AF; }
+  .stat-garcons b { color: #1D4ED8; }
+  .stat-garcons .stat-pct { background: #DBEAFE; color: #1D4ED8; }
+
+  .effectif-barre-ratio {
+    height: 7px;
+    width: 100%;
+    border-radius: 999px;
+    background: #F1F5F9;
+    overflow: hidden;
+    display: flex;
+    border: 1px solid #E2E8F0;
+  }
+
+  .grille-apercu-classes {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(245px, 1fr));
+    gap: 12px;
+    margin-top: 14px;
+  }
+  .carte-effectif-classe {
+    background: #FFFFFF;
+    border: 1.5px solid #E2E8F0;
+    border-radius: 14px;
+    padding: 15px 16px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 11px;
+    cursor: pointer;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+    text-align: left;
+  }
+  .carte-effectif-classe:hover {
+    border-color: #FF6B00;
+    box-shadow: 0 8px 20px rgba(15, 23, 42, 0.08);
+    transform: translateY(-2px);
+  }
+
+  .eleve-item { display:flex; justify-content:space-between; align-items:center; padding:10px 14px;
+                border:1px solid var(--border); border-radius:10px; margin-top:8px; background:#FFFFFF; }
+  .badge-F { background:#FFF1F2 !important; color:#BE185D !important; border:1px solid #FECDD3; border-radius:6px; padding:2px 8px; font-weight:700; font-size:11px; }
+  .badge-M { background:#EFF6FF !important; color:#1D4ED8 !important; border:1px solid #BFDBFE; border-radius:6px; padding:2px 8px; font-weight:700; font-size:11px; }
   .actions-eleve { display:flex; gap:6px; margin-left:12px; }
   .modal-eleve { position:fixed; inset:0; z-index:300; display:flex; align-items:center; justify-content:center; padding:20px; background:rgba(13,23,48,.72); }
   .modal-eleve .carte { width:100%; max-width:720px; max-height:90vh; overflow:auto; }
@@ -68,7 +134,14 @@
   .form-modification .plein { grid-column:1/-1; }
   .form-modification button { margin-right:8px; }
   .form-modification .actions-modal { grid-column:1/-1; text-align:center; }
-  @media(max-width:650px){.form-modification{grid-template-columns:1fr}.eleve-item{align-items:flex-start}.actions-eleve{flex-direction:column}}
+  @media(max-width:650px){
+    .form-modification{grid-template-columns:1fr}
+    .eleve-item{align-items:flex-start}
+    .actions-eleve{flex-direction:column}
+    .grille-stats{gap:7px;}
+    .stat{padding:9px 10px;}
+    .stat b{font-size:20px;}
+  }
 </style>
 </head>
 <body>
@@ -199,18 +272,140 @@ async function onChangeEcoleSel() {
     document.getElementById("selEcole").value = MON_PROFIL.ecole_id || "";
   }
   const selClasse = document.getElementById("selClasse");
-  selClasse.innerHTML = '<option value="">-- Choisir --</option>';
+  selClasse.innerHTML = '<option value="">-- Vue générale : effectifs de toutes les classes --</option>';
   if (!ecoleId) { selClasse.disabled = true; return; }
   const { data: ec } = await supabaseClient.from("ecoles").select("*").eq("id", ecoleId).single();
   ECOLE_ACTUELLE_DATA = ec;
   const classes = await listerClasses(ecoleId);
   classes.forEach(c => { selClasse.innerHTML += `<option value="${escapeHtml(c.id)}">${escapeHtml(c.nom)}</option>`; });
   selClasse.disabled = false;
+
+  // Vérifier si une classe est passée dans l'URL (?classe=...)
+  const urlP = new URLSearchParams(window.location.search);
+  const classeUrl = urlP.get("classe");
+  if (classeUrl && classes.some(c => c.id === classeUrl)) {
+    selClasse.value = classeUrl;
+    CLASSE_ACTUELLE = classeUrl;
+    await rendrePage("zoneEleves");
+    return;
+  }
+
+  CLASSE_ACTUELLE = "";
+  await afficherVueEnsembleEffectifs(ecoleId, classes);
 }
 
-function onChangeClasseSel() {
+async function onChangeClasseSel() {
   CLASSE_ACTUELLE = document.getElementById("selClasse").value;
-  if (CLASSE_ACTUELLE) rendrePage("zoneEleves");
+  if (CLASSE_ACTUELLE) {
+    await rendrePage("zoneEleves");
+  } else {
+    const isSuperAdmin = MON_PROFIL?.role === "super_admin";
+    const ecoleId = isSuperAdmin ? (document.getElementById("selEcole")?.value || ECOLE_ACTUELLE_DATA?.id) : MON_PROFIL.ecole_id;
+    const classes = ecoleId ? await listerClasses(ecoleId) : [];
+    await afficherVueEnsembleEffectifs(ecoleId, classes);
+  }
+}
+
+async function selectionnerClasseApercu(classeId) {
+  const selClasse = document.getElementById("selClasse");
+  if (selClasse) selClasse.value = classeId;
+  CLASSE_ACTUELLE = classeId;
+  await rendrePage("zoneEleves");
+}
+
+async function afficherVueEnsembleEffectifs(ecoleId, classes) {
+  const cible = document.getElementById("zoneEleves");
+  if (!cible) return;
+  if (!classes || !classes.length) {
+    cible.innerHTML = '<div class="carte"><div class="vide">Aucune classe configurée dans cet établissement.</div></div>';
+    return;
+  }
+  cible.innerHTML = '<div class="carte"><div class="vide">Chargement des effectifs par classe...</div></div>';
+
+  let elevesEcole = [];
+  try {
+    const { data } = await supabaseClient.from("eleves").select("id, sexe, classe_id").eq("ecole_id", ecoleId);
+    elevesEcole = data || [];
+  } catch (_) {
+    elevesEcole = [];
+  }
+
+  const estFille = (s) => ["F", "FEMININ", "FILLE"].includes(String(s || "").trim().toUpperCase());
+  const estGarcon = (s) => ["M", "MASCULIN", "GARCON"].includes(String(s || "").trim().toUpperCase());
+  const totalEc = elevesEcole.length;
+  const fillesEc = elevesEcole.filter(e => estFille(e.sexe)).length;
+  const garconsEc = elevesEcole.filter(e => estGarcon(e.sexe)).length;
+  const pctFEc = totalEc > 0 ? Math.round((fillesEc / totalEc) * 100) : 0;
+  const pctGEc = totalEc > 0 ? Math.max(0, 100 - pctFEc) : 0;
+  const nomEc = (typeof extraireNomEcole === "function" ? extraireNomEcole(ECOLE_ACTUELLE_DATA, "Établissement") : (ECOLE_ACTUELLE_DATA?.nom || "Établissement"));
+
+  cible.innerHTML = `
+    <div class="carte">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:14px;padding-bottom:16px;border-bottom:1px solid var(--border,#E2E8F0);">
+        <div>
+          <h3 style="margin:0 0 4px 0;color:var(--navy);font-size:17px;">📊 Effectifs de toutes les classes — ${escapeHtml(nomEc)}</h3>
+          <p style="margin:0;color:var(--muted);font-size:12.5px;">Cliquez sur une classe pour ouvrir la liste des élèves et télécharger le PDF officiel.</p>
+        </div>
+        <div class="effectif-synthese-wrap" style="max-width:440px;">
+          <div class="grille-stats">
+            <div class="stat stat-total">
+              <div class="stat-top"><span class="stat-label">Total École</span><span class="stat-pct">${classes.length} cl.</span></div>
+              <b>${totalEc}</b>
+            </div>
+            <div class="stat stat-filles">
+              <div class="stat-top"><span class="stat-label">Filles</span><span class="stat-pct">${pctFEc}%</span></div>
+              <b>${fillesEc}</b>
+            </div>
+            <div class="stat stat-garcons">
+              <div class="stat-top"><span class="stat-label">Garçons</span><span class="stat-pct">${pctGEc}%</span></div>
+              <b>${garconsEc}</b>
+            </div>
+          </div>
+          <div class="effectif-barre-ratio" title="${fillesEc} filles (${pctFEc}%) · ${garconsEc} garçons (${pctGEc}%)">
+            ${totalEc > 0 ? `<div style="width:${pctFEc}%;background:#E11D48;height:100%;"></div><div style="width:${pctGEc}%;background:#2563EB;height:100%;"></div>` : ''}
+          </div>
+        </div>
+      </div>
+
+      <div class="grille-apercu-classes">
+        ${classes.map(c => {
+          const elCl = elevesEcole.filter(e => e.classe_id === c.id);
+          const nb = elCl.length;
+          const nbF = elCl.filter(e => estFille(e.sexe)).length;
+          const nbG = elCl.filter(e => estGarcon(e.sexe)).length;
+          const pctF = nb > 0 ? Math.round((nbF / nb) * 100) : 0;
+          const pctG = nb > 0 ? Math.max(0, 100 - pctF) : 0;
+          const titulaire = c.enseignant_nom ? `${c.enseignant_titre || "M."} ${c.enseignant_nom}` : "Non assigné";
+          return `
+            <button type="button" class="carte-effectif-classe" onclick="selectionnerClasseApercu('${escapeHtml(escapeJsStr(c.id))}')">
+              <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;width:100%;">
+                <div>
+                  <div style="font-size:16px;font-weight:800;color:var(--navy);">${escapeHtml(c.nom)}</div>
+                  <div style="font-size:11.5px;color:#64748B;margin-top:2px;">👨‍🏫 ${escapeHtml(titulaire)}</div>
+                </div>
+                <div style="text-align:right;">
+                  <div style="font-size:23px;font-weight:800;color:#0F172A;line-height:1;font-variant-numeric:tabular-nums;">${nb}</div>
+                  <div style="font-size:11px;font-weight:600;color:#64748B;margin-top:2px;">élève${nb > 1 ? 's' : ''}</div>
+                </div>
+              </div>
+              <div style="width:100%;">
+                <div class="effectif-barre-ratio" style="height:6px;margin-bottom:9px;">
+                  ${nb > 0 ? `<div style="width:${pctF}%;background:#E11D48;height:100%;"></div><div style="width:${pctG}%;background:#2563EB;height:100%;"></div>` : ''}
+                </div>
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;font-size:11.5px;font-weight:700;">
+                  <span style="color:#BE185D;background:#FFF1F2;border:1px solid #FECDD3;padding:2px 8px;border-radius:6px;font-variant-numeric:tabular-nums;">Filles : ${nbF}${nb > 0 ? ` (${pctF}%)` : ''}</span>
+                  <span style="color:#1D4ED8;background:#EFF6FF;border:1px solid #BFDBFE;padding:2px 8px;border-radius:6px;font-variant-numeric:tabular-nums;">Garçons : ${nbG}${nb > 0 ? ` (${pctG}%)` : ''}</span>
+                </div>
+              </div>
+              <div style="font-size:11.5px;font-weight:700;color:var(--orange);display:flex;justify-content:flex-end;width:100%;">
+                Ouvrir la liste →
+              </div>
+            </button>
+          `;
+        }).join("")}
+      </div>
+    </div>
+  `;
 }
 
 async function rendrePage(cibleId) {
@@ -298,16 +493,38 @@ async function rendrePage(cibleId) {
     ? `${CLASSE_ACTUELLE_DATA.enseignant_titre || "M."} ${CLASSE_ACTUELLE_DATA.enseignant_nom}` 
     : "Non assigné";
 
+  const pctF = eleves.length > 0 ? Math.round((filles / eleves.length) * 100) : 0;
+  const pctG = eleves.length > 0 ? Math.max(0, 100 - pctF) : 0;
+
   let html = `
     ${banniereQuota}
     <div class="carte">
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:14px;padding-bottom:14px;border-bottom:1px solid var(--border,#E2E8F0);margin-bottom:14px;">
-        <div class="grille-stats" style="margin-bottom:0;">
-          <div class="stat stat-filles"><b>${filles}</b><span>Filles</span></div>
-          <div class="stat stat-garcons"><b>${garcons}</b><span>Garçons</span></div>
-          <div class="stat stat-total"><b>${eleves.length}</b><span>Total Classe</span></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:16px;padding-bottom:16px;border-bottom:1px solid var(--border,#E2E8F0);margin-bottom:14px;">
+        <div class="effectif-synthese-wrap" style="max-width:460px;">
+          <div class="grille-stats">
+            <div class="stat stat-total">
+              <div class="stat-top"><span class="stat-label">Effectif Total</span><span class="stat-pct">100%</span></div>
+              <b>${eleves.length}</b>
+            </div>
+            <div class="stat stat-filles">
+              <div class="stat-top"><span class="stat-label">Filles</span><span class="stat-pct">${pctF}%</span></div>
+              <b>${filles}</b>
+            </div>
+            <div class="stat stat-garcons">
+              <div class="stat-top"><span class="stat-label">Garçons</span><span class="stat-pct">${pctG}%</span></div>
+              <b>${garcons}</b>
+            </div>
+          </div>
+          <div class="effectif-barre-ratio" title="${filles} fille(s) (${pctF}%) · ${garcons} garçon(s) (${pctG}%)">
+            ${eleves.length > 0 ? `<div style="width:${pctF}%;background:#E11D48;height:100%;"></div><div style="width:${pctG}%;background:#2563EB;height:100%;"></div>` : ''}
+          </div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          ${MON_PROFIL.role !== "enseignant" ? `
+            <button type="button" class="btn btn-fantome" onclick="selectionnerClasseApercu('')" style="display:inline-flex;align-items:center;gap:6px;padding:9px 14px;font-weight:700;">
+              ← Toutes les classes
+            </button>
+          ` : ''}
           <button type="button" class="btn btn-or" onclick="lancerTelechargerListeClasse()" style="display:inline-flex;align-items:center;gap:6px;font-weight:800;padding:9px 18px;box-shadow:0 2px 8px rgba(201,148,54,0.3);">
             📥 Télécharger la liste de la classe (PDF)
           </button>
@@ -326,7 +543,7 @@ async function rendrePage(cibleId) {
       <div id="listeEleves" style="margin-top:10px;">
         ${eleves.length ? eleves.map((e,i) => `
           <div class="eleve-item">
-            <div><b>${i+1}. ${escapeHtml(e.nom)}</b> <span class="badge badge-${escapeHtml(e.sexe)}">${escapeHtml(e.sexe)}</span><br><small>ID : <b>${escapeHtml(e.code || "En attente")}</b> · ${e.date_naissance ? `Né(e) le ${escapeHtml(e.date_naissance)}` : "Date de naissance non renseignée"}${e.numero_eleve ? ` · N° ${escapeHtml(e.numero_eleve)}` : ""}${e.parent_nom ? ` · Parent : ${escapeHtml(e.parent_nom)}` : ""}${e.parent_numero ? ` · ${escapeHtml(e.parent_numero)}` : ""}${e.tuteur_nom ? ` · Tuteur : ${escapeHtml(e.tuteur_nom)}` : ""}${e.domicile ? ` · ${escapeHtml(e.domicile)}` : ""}${e.maladie ? ` · Maladie : ${escapeHtml(e.maladie)}` : ""}</small></div>${["super_admin","directeur","secretaire"].includes(MON_PROFIL.role) ? `<div class="actions-eleve"><button class="btn-sm btn-fantome" onclick="ouvrirModification('${escapeHtml(escapeJsStr(e.id))}')">Modifier</button><button class="btn-sm btn-rouge" onclick="supprimerEleve('${escapeHtml(escapeJsStr(e.id))}')">Supprimer</button></div>` : ""}
+            <div><b>${i+1}. ${escapeHtml(e.nom)}</b> <span class="badge badge-${escapeHtml(e.sexe)}">${e.sexe === "F" ? "Fille" : (e.sexe === "M" ? "Garçon" : escapeHtml(e.sexe))}</span><br><small>ID : <b>${escapeHtml(e.code || "En attente")}</b> · ${e.date_naissance ? `Né(e) le ${escapeHtml(e.date_naissance)}` : "Date de naissance non renseignée"}${e.numero_eleve ? ` · N° ${escapeHtml(e.numero_eleve)}` : ""}${e.parent_nom ? ` · Parent : ${escapeHtml(e.parent_nom)}` : ""}${e.parent_numero ? ` · ${escapeHtml(e.parent_numero)}` : ""}${e.tuteur_nom ? ` · Tuteur : ${escapeHtml(e.tuteur_nom)}` : ""}${e.domicile ? ` · ${escapeHtml(e.domicile)}` : ""}${e.maladie ? ` · Maladie : ${escapeHtml(e.maladie)}` : ""}</small></div>${["super_admin","directeur","secretaire"].includes(MON_PROFIL.role) ? `<div class="actions-eleve"><button class="btn-sm btn-fantome" onclick="ouvrirModification('${escapeHtml(escapeJsStr(e.id))}')">Modifier</button><button class="btn-sm btn-rouge" onclick="supprimerEleve('${escapeHtml(escapeJsStr(e.id))}')">Supprimer</button></div>` : ""}
           </div>`).join("") : '<div class="vide">Aucun élève dans cette classe.</div>'}
       </div>
     </div><div id="modalEleve"></div>`;

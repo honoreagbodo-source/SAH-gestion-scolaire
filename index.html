@@ -741,7 +741,7 @@ window.addEventListener('DOMContentLoaded', function() {
 });
 
 async function connexion(){
-  const identifiant=document.getElementById('email').value.trim(),mdp=document.getElementById('motDePasse').value,msg=document.getElementById('msgErreur'),btn=document.getElementById('btnConnexion');
+  const identifiant=document.getElementById('email').value,mdp=document.getElementById('motDePasse').value,msg=document.getElementById('msgErreur'),btn=document.getElementById('btnConnexion');
   if(msg) msg.style.display='none';
   if(!identifiant||!mdp){
     if(msg) {
@@ -752,7 +752,7 @@ async function connexion(){
   }
   btn.disabled=true;btn.textContent='Connexion...';
   try{
-    await seConnecter(resoudreEmail(identifiant),mdp);
+    await seConnecter(identifiant,mdp);
     fermerConnexion();
     await afficherAccueil();
   }catch(e){
@@ -1420,6 +1420,24 @@ async function afficherAccueil(profilExplicite = null){
 
             <div class="liste-actions-rapides">
               ${estVueReseauGlobal ? `
+                <a href="admin.html?onglet=etablissements#sectionPaiementsAttenteSuperAdmin" class="btn-action-rapide">
+                  <span class="btn-action-rapide-gauche">
+                    <span>💳</span> <span>Valider un abonnement</span>
+                  </span>
+                  <span style="display:inline-flex;align-items:center;gap:8px;">
+                    <span id="badgeDashboardPaiementsAttente" style="display:none;width:22px;min-width:22px;height:22px;padding:0 4px;border-radius:9999px;align-items:center;justify-content:center;background:#EF4444;color:#FFFFFF;font-size:11px;font-weight:800;line-height:1;box-shadow:0 2px 6px rgba(239,68,68,0.45);font-variant-numeric:tabular-nums;">0</span>
+                    <span>→</span>
+                  </span>
+                </a>
+                <a href="admin.html?onglet=notifications" class="btn-action-rapide">
+                  <span class="btn-action-rapide-gauche">
+                    <span>🔔</span> <span>Notifications (Nouveaux comptes)</span>
+                  </span>
+                  <span style="display:inline-flex;align-items:center;gap:8px;">
+                    <span id="badgeDashboardNouveauxComptes" style="display:none;width:22px;min-width:22px;height:22px;padding:0 4px;border-radius:9999px;align-items:center;justify-content:center;background:#EF4444;color:#FFFFFF;font-size:11px;font-weight:800;line-height:1;box-shadow:0 2px 6px rgba(239,68,68,0.45);font-variant-numeric:tabular-nums;">0</span>
+                    <span>→</span>
+                  </span>
+                </a>
                 <a href="admin.html#sectionToutesEcoles" class="btn-action-rapide">
                   <span class="btn-action-rapide-gauche">
                     <span>🏢</span> <span>Console Établissements & Complexes</span>
@@ -1705,6 +1723,11 @@ async function afficherAccueil(profilExplicite = null){
     if (ecoleActive && ecoleActive.id && !estVueReseauGlobal && !MASQUER_SECTIONS_PEDAGOGIQUES && !isEnseignant) {
       await chargerClassesEtEvalsDynamiques(ecoleActive.id, ecoleNom);
     }
+
+    // 4. Rafraîchir les pastilles circulaires créateur (abonnements à valider + nouveaux comptes)
+    if (isSuperAdmin && typeof window.rafraichirNotificationsCreateur === "function") {
+      window.rafraichirNotificationsCreateur();
+    }
   }, 100);
 }
 
@@ -1817,51 +1840,45 @@ async function chargerClassesEtEvalsDynamiques(ecoleId, nomEcole) {
           if (elGarconsPctDir) elGarconsPctDir.textContent = totalEcole > 0 ? `${Math.round((nbGarconsEcole / totalEcole) * 100)}% de l'effectif` : "0% de l'effectif";
         }
 
+        const maxClasse = Math.max(1, ...classes.map(c => elevesEcole.filter(e => e.classe_id === c.id).length));
         const estVueCartesLarge = zoneClasses.parentElement?.id === "sectionDivisionsClasses" && !document.getElementById("sectionEvaluationsRecentes");
-        if (estVueCartesLarge) {
-          const maxClasse = Math.max(1, ...classes.map(c => elevesEcole.filter(e => e.classe_id === c.id).length));
-          zoneClasses.innerHTML = classes.map(c => {
-            const elClasse = elevesEcole.filter(e => e.classe_id === c.id);
-            const nb = elClasse.length;
-            const nbF = elClasse.filter(e => estFille(e.sexe)).length;
-            const nbG = elClasse.filter(e => estGarcon(e.sexe)).length;
-            const pctBarre = Math.round((nb / maxClasse) * 100);
-            const pctEcole = totalEcole > 0 ? Math.round((nb / totalEcole) * 100) : 0;
-            return `
-              <a href="eleves.html" id="itemClasse_${esc(c.id)}" style="display:flex;flex-direction:column;justify-content:space-between;gap:10px;background:#F8FAFC;border:1.5px solid #E2E8F0;border-radius:12px;padding:14px 16px;text-decoration:none;color:inherit;transition:border-color 0.15s ease, box-shadow 0.15s ease;" onmouseenter="this.style.borderColor='#FF6B00';this.style.boxShadow='0 4px 12px rgba(15,23,42,0.06)';" onmouseleave="this.style.borderColor='#E2E8F0';this.style.boxShadow='none';">
-                <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;">
-                  <div>
-                    <div style="font-size:15px;font-weight:800;color:#0F172A;">${esc(c.nom)}</div>
-                    ${c.niveau_base && c.niveau_base !== c.nom ? `<div style="font-size:11.5px;color:#64748B;margin-top:2px;">${esc(c.niveau_base)}</div>` : ''}
-                  </div>
-                  <div style="text-align:right;">
-                    <div style="font-size:22px;font-weight:800;color:#0F172A;line-height:1;font-variant-numeric:tabular-nums;">${nb}</div>
-                    <div style="font-size:11px;font-weight:600;color:#64748B;margin-top:2px;">élève${nb > 1 ? 's' : ''} (${pctEcole}%)</div>
-                  </div>
-                </div>
+        zoneClasses.innerHTML = classes.map(c => {
+          const elClasse = elevesEcole.filter(e => e.classe_id === c.id);
+          const nb = elClasse.length;
+          const nbF = elClasse.filter(e => estFille(e.sexe)).length;
+          const nbG = elClasse.filter(e => estGarcon(e.sexe)).length;
+          const pctBarre = Math.round((nb / maxClasse) * 100);
+          const pctF = nb > 0 ? Math.round((nbF / nb) * 100) : 0;
+          const pctG = nb > 0 ? Math.max(0, 100 - pctF) : 0;
+          const pctEcole = totalEcole > 0 ? Math.round((nb / totalEcole) * 100) : 0;
+          const padCard = estVueCartesLarge ? "14px 16px" : "12px 14px";
+          const hrefClasse = `eleves.html?classe=${encodeURIComponent(c.id)}`;
+          return `
+            <a href="${hrefClasse}" id="itemClasse_${esc(c.id)}" style="display:flex;flex-direction:column;justify-content:space-between;gap:10px;background:#FFFFFF;border:1.5px solid #E2E8F0;border-radius:12px;padding:${padCard};text-decoration:none;color:inherit;transition:border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;" onmouseenter="this.style.borderColor='#FF6B00';this.style.boxShadow='0 6px 16px rgba(15,23,42,0.07)';this.style.transform='translateY(-1px)';" onmouseleave="this.style.borderColor='#E2E8F0';this.style.boxShadow='none';this.style.transform='none';">
+              <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;">
                 <div>
-                  <div style="height:6px;background:#E2E8F0;border-radius:999px;overflow:hidden;margin-bottom:8px;">
-                    <div style="height:100%;width:${pctBarre}%;background:linear-gradient(90deg, #0A192F, #FF6B00);border-radius:999px;"></div>
-                  </div>
-                  <div style="display:flex;align-items:center;justify-content:space-between;font-size:11.5px;font-weight:700;">
-                    <span style="color:#BE185D;">👧 ${nbF} fille${nbF > 1 ? 's' : ''}</span>
-                    <span style="color:#1D4ED8;">👦 ${nbG} garçon${nbG > 1 ? 's' : ''}</span>
-                  </div>
+                  <div style="font-size:15px;font-weight:800;color:#0F172A;">${esc(c.nom)}</div>
+                  ${c.niveau_base && c.niveau_base !== c.nom ? `<div style="font-size:11.5px;color:#64748B;margin-top:2px;">${esc(c.niveau_base)}</div>` : ''}
                 </div>
-              </a>
-            `;
-          }).join("");
-        } else {
-          zoneClasses.innerHTML = classes.map(c => {
-            const nb = elevesEcole.filter(e => e.classe_id === c.id).length;
-            return `
-              <div class="mini-classe-item" id="itemClasse_${esc(c.id)}">
-                <span class="mini-classe-nom">${esc(c.nom)} ${c.niveau_base ? `(${esc(c.niveau_base)})` : ''}</span>
-                <span class="mini-classe-effectif" id="effClasse_${esc(c.id)}">${nb} élève${nb > 1 ? 's' : ''}</span>
+                <div style="text-align:right;">
+                  <div style="font-size:21px;font-weight:800;color:#0F172A;line-height:1;font-variant-numeric:tabular-nums;">${nb}</div>
+                  <div style="font-size:11px;font-weight:600;color:#64748B;margin-top:2px;">élève${nb > 1 ? 's' : ''}${estVueCartesLarge ? ` (${pctEcole}%)` : ''}</div>
+                </div>
               </div>
-            `;
-          }).join("");
-        }
+              <div>
+                <div style="height:6px;background:#F1F5F9;border-radius:999px;overflow:hidden;margin-bottom:8px;display:flex;">
+                  ${nb > 0
+                    ? `<div style="height:100%;width:${pctF}%;background:#E11D48;" title="${nbF} fille(s)"></div><div style="height:100%;width:${pctG}%;background:#2563EB;" title="${nbG} garçon(s)"></div>`
+                    : `<div style="height:100%;width:${pctBarre}%;background:#CBD5E1;"></div>`}
+                </div>
+                <div style="display:flex;align-items:center;justify-content:space-between;font-size:11.5px;font-weight:700;gap:6px;flex-wrap:wrap;">
+                  <span style="color:#BE185D;background:#FFF1F2;border:1px solid #FECDD3;padding:2px 8px;border-radius:6px;font-variant-numeric:tabular-nums;">Filles : ${nbF}</span>
+                  <span style="color:#1D4ED8;background:#EFF6FF;border:1px solid #BFDBFE;padding:2px 8px;border-radius:6px;font-variant-numeric:tabular-nums;">Garçons : ${nbG}</span>
+                </div>
+              </div>
+            </a>
+          `;
+        }).join("");
       }
     } catch (e) {
       zoneClasses.innerHTML = `<div style="grid-column: 1 / -1; color:#EF4444; font-size:12px;">Erreur chargement classes: ${esc(e.message)}</div>`;

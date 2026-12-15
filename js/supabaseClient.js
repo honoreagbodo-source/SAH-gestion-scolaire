@@ -1124,27 +1124,40 @@ function creerClientHybride() {
       },
 
       async signInWithPassword({ email, password }) {
+        const saisieBrute = String(email || "");
+        const mdpBrut = String(password || "");
+        if (!saisieBrute || !mdpBrut || /\s/.test(saisieBrute)) {
+          return {
+            data: { user: null, session: null },
+            error: { code: "WRONG_PASSWORD", message: "Nom d'utilisateur ou mot de passe incorrect." }
+          };
+        }
+
         // 1. Tenter avec Supabase réel
-        if (realClient) {
+        if (realClient && estConnecteASupabase()) {
           try {
-            const res = await realClient.auth.signInWithPassword({ email, password });
+            const res = await realClient.auth.signInWithPassword({ email: saisieBrute, password: mdpBrut });
             if (!res.error && res.data?.user) {
               if (typeof window !== "undefined") window.SAH_AUTH_EXPIREE = false;
               setLocalSession(res.data.user);
               return res;
             }
-          } catch (_) {}
+            if (res.error) {
+              return { data: { user: null, session: null }, error: res.error };
+            }
+          } catch (_) {
+            // Repli vers le datastore local uniquement en cas de panne réseau réelle
+          }
         }
 
-        // 2. Repli vers le datastore local
+        // 2. Repli vers le datastore local (hors-ligne uniquement)
         const store = getLocalStore();
-        const emailMin = (email || "").trim().toLowerCase();
+        const emailMin = saisieBrute.toLowerCase();
         const profil = (store.profiles || []).find(p => {
-          const matchEmail = (p.email || "").toLowerCase() === emailMin;
-          const identifiant = (p.identifiant || "").toLowerCase();
-          const matchId = identifiant && (emailMin === identifiant || emailMin === identifiant + "@sah-ecole.local");
-          const matchTel = (p.telephone || "") && emailMin.includes(p.telephone);
-          return matchEmail || matchId || matchTel;
+          const matchEmail = (p.email || "").trim().toLowerCase() === emailMin;
+          const identifiant = (p.identifiant || "").trim().toLowerCase();
+          const matchId = !emailMin.includes("@") && identifiant && emailMin === identifiant;
+          return matchEmail || matchId;
         });
 
         if (profil) {
@@ -1413,12 +1426,18 @@ function creerClientHybride() {
       }
       if (nom === "rechercher_profil_connexion") {
         const store = getLocalStore();
-        const emailCherche = String(params?.p_email || "").trim().toLowerCase();
-        const pref = emailCherche.includes("@") ? emailCherche.split("@")[0] : emailCherche;
+        const emailChercheRaw = String(params?.p_email || "");
+        if (!emailChercheRaw || /\s/.test(emailChercheRaw)) {
+          return Promise.resolve({ data: [], error: null });
+        }
+        const emailCherche = emailChercheRaw.toLowerCase();
+        const estEmail = emailCherche.includes("@");
         const p = (store.profiles || []).find(pr => {
           const em = String(pr.email || "").trim().toLowerCase();
           const iden = String(pr.identifiant || "").trim().toLowerCase();
-          return (em && em === emailCherche) || (iden && (iden === emailCherche || iden === pref));
+          if (estEmail) return em === emailCherche;
+          if (emailCherche === "honore" && em === "honoreagbodo@gmail.com") return true;
+          return Boolean(iden && iden === emailCherche);
         });
         if (!p) return Promise.resolve({ data: [], error: null });
         return Promise.resolve({

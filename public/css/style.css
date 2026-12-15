@@ -2914,54 +2914,115 @@ body.menu-ouvert {
   border-color: var(--navy);
 }
 
-/* STATS BADGES ALIGNES */
-.grille-stats {
+/* STATS EFFECTIFS MODERNES */
+.effectif-synthese-wrap {
   display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin-bottom: 16px;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+  min-width: 260px;
+}
+
+.grille-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(110px, 1fr));
+  gap: 10px;
+  margin-bottom: 0;
+}
+
+@media (max-width: 560px) {
+  .grille-stats {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
 }
 
 .stat {
-  display: inline-flex;
+  display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  width: 88px;
-  height: 68px;
-  min-width: 84px;
-  border-radius: 10px;
-  padding: 6px 10px;
-  text-align: center;
-  color: #ffffff;
-  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.08);
+  justify-content: space-between;
+  gap: 4px;
+  border-radius: 12px;
+  padding: 11px 14px;
+  background: #FFFFFF;
+  border: 1.5px solid #E2E8F0;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
   user-select: none;
-  flex-shrink: 0;
+  min-width: 0;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
 }
 
-.stat b {
-  font-size: 20px;
-  font-weight: 800;
-  line-height: 1.1;
-  color: #ffffff;
+.stat:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 14px rgba(15, 23, 42, 0.07);
 }
 
-.stat span {
+.stat-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.stat-label {
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.3px;
-  opacity: 0.95;
-  color: #ffffff;
-  margin-top: 3px;
+  letter-spacing: 0.4px;
+  color: #64748B;
   white-space: nowrap;
 }
 
-.stat-filles { background: #C24A76; }
-.stat-garcons { background: #2C5FA8; }
-.stat-total { background: #10B981; }
+.stat-pct {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat b {
+  font-size: 24px;
+  font-weight: 800;
+  line-height: 1.05;
+  color: #0F172A;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-total {
+  background: linear-gradient(135deg, #F8FAFC 0%, #FFFFFF 100%);
+  border-color: #CBD5E1;
+}
+.stat-total .stat-label { color: #334155; }
+.stat-total b { color: #0A192F; }
+.stat-total .stat-pct { background: #E2E8F0; color: #0F172A; }
+
+.stat-filles {
+  background: linear-gradient(135deg, #FFF5F7 0%, #FFFFFF 100%);
+  border-color: #FECDD3;
+}
+.stat-filles .stat-label { color: #9D174D; }
+.stat-filles b { color: #BE185D; }
+.stat-filles .stat-pct { background: #FFE4E6; color: #BE185D; }
+
+.stat-garcons {
+  background: linear-gradient(135deg, #F0F7FF 0%, #FFFFFF 100%);
+  border-color: #BFDBFE;
+}
+.stat-garcons .stat-label { color: #1E40AF; }
+.stat-garcons b { color: #1D4ED8; }
+.stat-garcons .stat-pct { background: #DBEAFE; color: #1D4ED8; }
+
+.effectif-barre-ratio {
+  height: 7px;
+  width: 100%;
+  border-radius: 999px;
+  background: #F1F5F9;
+  overflow: hidden;
+  display: flex;
+  border: 1px solid #E2E8F0;
+}
+
 
 /* ============================================================
    MODALES FLOTTANTES GLOBALES (SUGGESTIONS & GUIDE INFO)

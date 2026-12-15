@@ -46,7 +46,8 @@ function normaliserOngletResultats(rawVal, role) {
 }
 
 const SOUS_RUBRIQUES_ADMIN = [
-  { onglet: "etablissements", icone: "🏢", titre: "Établissements & Paiements", desc: "Réseau, paiements & licences", roles: ["super_admin"] },
+  { onglet: "etablissements", icone: "🏢", titre: "Établissements & Paiements", desc: "Réseau, paiements & licences", roles: ["super_admin"], badgeId: "badgeSousMenuPaiementsAttente" },
+  { onglet: "notifications",  icone: "🔔", titre: "Nouveaux comptes", desc: "Alertes d'ajouts de comptes", roles: ["super_admin"], badgeId: "badgeSousMenuNotifComptes" },
   { onglet: "classes",        icone: "📚", titre: "Classes",          desc: "Niveaux, création & titulaires", roles: ["super_admin", "directeur", "secretaire"] },
   { onglet: "bouclage",       icone: "🔒", titre: "Boucler une composition", desc: "Verrouiller la saisie des notes", roles: ["super_admin", "directeur", "secretaire"] },
   { onglet: "creer_compte",   icone: "⚡", titre: "Créer un compte",  desc: "Accès enseignant / secrétaire", roles: ["super_admin", "directeur"] },
@@ -63,6 +64,10 @@ function normaliserOngletAdmin(rawVal, role) {
     sectionToutesEcoles: "etablissements",
     sectionLicencesGlobales: "etablissements",
     sectionCreerEcole: "etablissements",
+    notifications: "notifications",
+    notifs: "notifications",
+    nouveaux_comptes: "notifications",
+    sectionNotificationsCreateur: "notifications",
     classes: "classes",
     sectionClassesGlobales: "classes",
     sectionClasses: "classes",
@@ -89,7 +94,7 @@ function normaliserOngletAdmin(rawVal, role) {
   if (role === "secretaire") {
     return (cible === "bouclage") ? "bouclage" : "classes";
   }
-  if ((cible === "etablissements" || cible === "activites" || cible === "recus") && role !== "super_admin") {
+  if ((cible === "etablissements" || cible === "activites" || cible === "recus" || cible === "notifications") && role !== "super_admin") {
     cible = "classes";
   }
   return cible;
@@ -106,7 +111,8 @@ const LIENS_NAV = [
   { cle: "admin",       href: "admin.html",      icone: "⚙️", label: "Classes & Comptes", roles: ["super_admin","directeur"] },
   { cle: "classes",     href: "admin.html?onglet=classes",      icone: "📚", label: "Gérer les classes", roles: ["secretaire"] },
   { cle: "bouclage",    href: "admin.html?onglet=bouclage",     icone: "🔒", label: "Boucler une composition", roles: ["super_admin","directeur","secretaire"] },
-  { cle: "paiementsAdmin", href: "admin.html?onglet=etablissements", icone: "💳", label: "Abonnements à valider", roles: ["super_admin"], badgeId: "badgeSidebarPaiementsAttente" },
+  { cle: "paiementsAdmin", href: "admin.html?onglet=etablissements#sectionPaiementsAttenteSuperAdmin", icone: "💳", label: "Valider un abonnement", roles: ["super_admin"], badgeId: "badgeSidebarPaiementsAttente" },
+  { cle: "notificationsAdmin", href: "admin.html?onglet=notifications", icone: "🔔", label: "Nouveaux comptes", roles: ["super_admin"], badgeId: "badgeSidebarNotifComptes" },
   { cle: "recusAdmin", href: "admin.html?onglet=recus", icone: "🧾", label: "Reçus d'abonnement", roles: ["super_admin"] },
   { cle: "activitesAdmin", href: "admin.html?onglet=activites", icone: "👁️", label: "Connexions & Activités", roles: ["super_admin"] }
 ];
@@ -331,6 +337,9 @@ function montageLayout(profil, pageActive) {
                   const onclickSub = pageActive === "admin"
                     ? `onclick="window.changerOngletAdminNav('${sr.onglet}', event)"`
                     : "";
+                  const badgeSousHtml = sr.badgeId
+                    ? `<span id="${sr.badgeId}" style="display:none;width:20px;min-width:20px;height:20px;padding:0 4px;border-radius:9999px;align-items:center;justify-content:center;background:#EF4444;color:#FFFFFF;font-size:10.5px;font-weight:800;line-height:1;margin-left:auto;box-shadow:0 2px 5px rgba(239,68,68,0.45);font-variant-numeric:tabular-nums;flex-shrink:0;">0</span>`
+                    : "";
                   return `
                     <a href="admin.html?onglet=${sr.onglet}"
                        class="sidebar-sous-lien ${estSousActif ? 'actif' : ''}"
@@ -342,11 +351,12 @@ function montageLayout(profil, pageActive) {
                         <span class="sidebar-sous-titre">${sr.titre}</span>
                         <span class="sidebar-sous-desc">${sr.desc}</span>
                       </span>
+                      ${badgeSousHtml}
                     </a>
                   `;
                 }).join("");
 
-              const estActifMain = pageActive === "admin" && !["etablissements", "bouclage", "activites"].includes(ongletAdminActuel);
+              const estActifMain = pageActive === "admin" && !["etablissements", "bouclage", "activites", "recus", "notifications"].includes(ongletAdminActuel);
               const onclickMain = pageActive === "admin"
                 ? `onclick="window.changerOngletAdminNav('classes', event)"`
                 : "";
@@ -378,6 +388,9 @@ function montageLayout(profil, pageActive) {
             if (l.cle === "paiementsAdmin") {
               estActifMain = pageActive === "admin" && ongletAdminCourant === "etablissements";
               if (pageActive === "admin") onclickDirect = `onclick="window.changerOngletAdminNav('etablissements', event)"`;
+            } else if (l.cle === "notificationsAdmin") {
+              estActifMain = pageActive === "admin" && ongletAdminCourant === "notifications";
+              if (pageActive === "admin") onclickDirect = `onclick="window.changerOngletAdminNav('notifications', event)"`;
             } else if (l.cle === "bouclage") {
               estActifMain = pageActive === "admin" && ongletAdminCourant === "bouclage";
               if (pageActive === "admin") onclickDirect = `onclick="window.changerOngletAdminNav('bouclage', event)"`;
@@ -391,32 +404,10 @@ function montageLayout(profil, pageActive) {
               estActifMain = pageActive === "admin" && ongletAdminCourant === "classes";
               if (pageActive === "admin") onclickDirect = `onclick="window.changerOngletAdminNav('classes', event)"`;
             }
-            const badgeExtra = l.badgeId ? `<span id="${l.badgeId}" style="display:none;font-size:10px;padding:2px 6px;border-radius:10px;margin-left:auto;font-weight:700;">0</span>` : '';
+            const badgeExtra = l.badgeId ? `<span id="${l.badgeId}" style="display:none;width:22px;min-width:22px;height:22px;padding:0 4px;border-radius:9999px;align-items:center;justify-content:center;background:#EF4444;color:#FFFFFF;font-size:11px;font-weight:800;line-height:1;margin-left:auto;box-shadow:0 2px 6px rgba(239,68,68,0.45);font-variant-numeric:tabular-nums;flex-shrink:0;">0</span>` : '';
             const labelLien = (estSoloSidebar && l.cle === "eleves") ? "Ma classe & Élèves" : l.label;
             return `<a href="${l.href}" data-nav-cle="${l.cle}" data-module="${l.moduleReq || ''}" class="${estActifMain ? 'actif' : ''}" ${onclickDirect} style="display:flex;align-items:center;">${l.icone} <span style="margin-left:8px;">${labelLien}</span>${badgeVerrou}${badgeExtra}</a>`;
           }).join("")}
-
-          ${profil?.role === "super_admin" ? `
-            <script>
-              setTimeout(async () => {
-                try {
-                  const paiements = typeof listerPaiementsSuperAdmin === "function" ? await listerPaiementsSuperAdmin() : [];
-                  const nbAttente = paiements.filter(p => p.statut === "en_attente").length;
-                  const badgeEl = document.getElementById("badgeSidebarPaiementsAttente");
-                  if (badgeEl) {
-                    if (nbAttente > 0) {
-                      badgeEl.textContent = nbAttente;
-                      badgeEl.style.display = "inline-block";
-                      badgeEl.style.background = "#EF4444";
-                      badgeEl.style.color = "#fff";
-                    } else {
-                      badgeEl.style.display = "none";
-                    }
-                  }
-                } catch (_) {}
-              }, 300);
-            </script>
-          ` : ""}
           <div class="sidebar-section-titre" style="margin-top:16px;border-top:1px solid rgba(255,255,255,0.12);padding-top:12px;">ℹ️ AIDE & INFORMATIONS</div>
           <a href="javascript:void(0)" onclick="ouvrirModaleSuggestions(window.MON_PROFIL_ACTIF?.role === 'super_admin' ? 'liste' : 'form')" id="lienSidebarSuggestions" style="display:flex;align-items:center;cursor:pointer;">
             💡 <span style="margin-left:8px;">Boîte à suggestions</span>
@@ -459,6 +450,11 @@ function montageLayout(profil, pageActive) {
           </div>
           <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
             ${profil?.role === "super_admin" ? `
+              <button type="button" id="btnNotifsCreateurTopbar" onclick="ouvrirModaleNotificationsCreateur()" title="Notifications : nouveaux comptes ajoutés" style="position:relative;display:inline-flex;align-items:center;gap:6px;background:#FFFFFF;border:1.5px solid #CBD5E1;color:var(--navy);padding:6px 12px;border-radius:8px;font-size:12.5px;font-weight:700;cursor:pointer;transition:all 0.15s ease;">
+                <span style="font-size:15px;line-height:1;">🔔</span>
+                <span>Notifications</span>
+                <span id="badgeTopbarNotifComptes" style="display:none;width:20px;min-width:20px;height:20px;padding:0 4px;border-radius:9999px;align-items:center;justify-content:center;background:#EF4444;color:#FFFFFF;font-size:10.5px;font-weight:800;line-height:1;box-shadow:0 2px 5px rgba(239,68,68,0.45);font-variant-numeric:tabular-nums;">0</span>
+              </button>
               <div id="selecteurEcoleSuperAdmin" style="display:flex;align-items:center;gap:6px;background:var(--orange-bg);border:1px solid var(--orange);padding:4px 10px;border-radius:8px;font-size:12.5px;">
                 <span style="font-weight:700;color:var(--navy);">🏫 École pilotée :</span>
                 <select id="selEcoleGlobalAdmin" style="padding:4px 8px;font-size:12px;border:1px solid #ddd;border-radius:6px;background:#fff;font-weight:600;" onchange="onChangerEcoleActiveSuperAdmin(this.value)">
@@ -580,7 +576,7 @@ function montageLayout(profil, pageActive) {
     }).catch(() => {});
   }
 
-  // Charger le sélecteur d'école global pour le Super Admin
+  // Charger le sélecteur d'école global et les notifications/pastilles pour le Super Admin
   if (profil?.role === "super_admin") {
     setTimeout(async () => {
       try {
@@ -600,7 +596,10 @@ function montageLayout(profil, pageActive) {
           }
         }
       } catch (_) {}
-    }, 300);
+      if (typeof rafraichirNotificationsCreateur === "function") {
+        rafraichirNotificationsCreateur();
+      }
+    }, 250);
   }
 
   // Vérifier en arrière-plan l'affiliation à une école
@@ -760,9 +759,11 @@ function changerOngletAdminNav(onglet, event) {
   const ongletNorm = normaliserOngletAdmin(onglet, roleNav);
   document.querySelectorAll("#sidebarNav a[data-nav-cle]").forEach(a => {
     const cle = a.getAttribute("data-nav-cle");
-    if (cle === "admin") a.classList.toggle("actif", !["etablissements", "bouclage", "activites"].includes(ongletNorm));
+    if (cle === "admin") a.classList.toggle("actif", !["etablissements", "bouclage", "activites", "recus", "notifications"].includes(ongletNorm));
     else if (cle === "paiementsAdmin") a.classList.toggle("actif", ongletNorm === "etablissements");
+    else if (cle === "notificationsAdmin") a.classList.toggle("actif", ongletNorm === "notifications");
     else if (cle === "bouclage") a.classList.toggle("actif", ongletNorm === "bouclage");
+    else if (cle === "recusAdmin") a.classList.toggle("actif", ongletNorm === "recus");
     else if (cle === "activitesAdmin") a.classList.toggle("actif", ongletNorm === "activites");
     else if (cle === "classes") a.classList.toggle("actif", ongletNorm === "classes");
   });
@@ -1135,12 +1136,40 @@ function getHtmlModalesGlobales(profil = null, ecoleCible = null) {
         </div>
       </div>
     </div>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         MODALE NOTIFICATIONS CRÉATEUR (NOUVEAUX COMPTES & ABONNEMENTS)
+         ═══════════════════════════════════════════════════════════════ -->
+    <div id="modaleNotificationsCreateur" class="modal-overlay" style="display:none;position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;background:rgba(15,23,42,0.72);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);z-index:9999999;align-items:flex-start;justify-content:center;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:12px;box-sizing:border-box;" onclick="if(event.target===this) fermerModaleNotificationsCreateur();">
+      <div class="modal" style="max-width:680px;width:95%;max-height:90vh;max-height:90dvh;padding:0;border-radius:16px;overflow:hidden;margin:auto;box-shadow:0 25px 50px -12px rgba(15,23,42,0.4);border:1px solid var(--border);display:flex;flex-direction:column;">
+        <div style="background:linear-gradient(135deg, var(--navy) 0%, #162C4E 100%);color:#fff;padding:18px 22px;display:flex;justify-content:space-between;align-items:center;flex-shrink:0;">
+          <div style="display:flex;align-items:center;gap:10px;">
+            <div style="width:38px;height:38px;border-radius:10px;background:rgba(255,107,0,0.2);border:1px solid rgba(255,107,0,0.45);display:flex;align-items:center;justify-content:center;font-size:20px;">🔔</div>
+            <div>
+              <h3 style="margin:0;font-size:17px;font-weight:800;color:#fff;">Notifications Créateur — Nouveaux comptes</h3>
+              <p style="margin:2px 0 0 0;font-size:12px;color:#CBD5E1;">Suivez en temps réel chaque nouveau compte ajouté sur la plateforme</p>
+            </div>
+          </div>
+          <button type="button" onclick="fermerModaleNotificationsCreateur()" style="background:none;border:none;color:#94A3B8;font-size:24px;cursor:pointer;line-height:1;padding:4px;">&times;</button>
+        </div>
+        <div style="padding:12px 20px;background:#F8FAFC;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;flex-shrink:0;">
+          <div id="resumeNotifsCreateurModal" style="font-size:12.5px;font-weight:700;color:var(--navy);">Chargement...</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-sm btn-fantome" onclick="marquerNotifsCreateurLues()" style="margin:0;padding:5px 10px;font-size:11.5px;">✅ Tout marquer comme lu</button>
+            <a href="admin.html?onglet=notifications" onclick="fermerModaleNotificationsCreateur()" class="btn btn-sm btn-or" style="margin:0;padding:5px 12px;font-size:11.5px;text-decoration:none;">Ouvrir tout l'historique →</a>
+          </div>
+        </div>
+        <div id="corpsModaleNotificationsCreateur" style="padding:16px 20px;overflow-y:auto;-webkit-overflow-scrolling:touch;flex:1;min-height:0;max-height:60vh;">
+          <div style="text-align:center;padding:24px;color:var(--muted);font-size:13px;">Chargement des nouveaux comptes...</div>
+        </div>
+      </div>
+    </div>
   `;
 }
 
 function assurerModalesGlobales(profil = null, ecoleCible = null) {
   if (typeof document === "undefined" || !document.body) return;
-  if (!document.getElementById("modaleSuggestionsGlobal") || !document.getElementById("modaleGuideFonctionnementGlobal")) {
+  if (!document.getElementById("modaleSuggestionsGlobal") || !document.getElementById("modaleGuideFonctionnementGlobal") || !document.getElementById("modaleNotificationsCreateur")) {
     let cont = document.getElementById("conteneurModalesGlobalesSah");
     if (!cont) {
       cont = document.createElement("div");
@@ -1583,6 +1612,212 @@ function verifierEtAfficherBanniereCgu() {
   } catch (_) {}
 }
 
+// ─── NOTIFICATIONS CRÉATEUR (NOUVEAUX COMPTES & PASTILLES ABONNEMENTS) ───
+const KEY_NOTIFS_CREATEUR_VUES_AT = "SAH_CREATEUR_NOTIFS_VUES_AT";
+
+function getSeuilNotifsCreateurMs() {
+  try {
+    const raw = localStorage.getItem(KEY_NOTIFS_CREATEUR_VUES_AT);
+    if (raw) {
+      const n = Number(raw);
+      if (Number.isFinite(n) && n > 0) return { explicite: true, ms: n };
+    }
+  } catch (_) {}
+  return { explicite: false, ms: Date.now() - (7 * 86400000) };
+}
+
+function estCompteNouveauPourCreateur(compte, seuil = null) {
+  if (!compte) return false;
+  const s = seuil || getSeuilNotifsCreateurMs();
+  const ts = Date.parse(compte.created_at || 0) || 0;
+  if (!s.explicite) {
+    return ts >= s.ms || compte.role === "en_attente" || !compte.role;
+  }
+  return ts > s.ms;
+}
+window.estCompteNouveauPourCreateur = estCompteNouveauPourCreateur;
+
+function _appliquerBadgeRond(id, count, maxCap = 99) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  const n = Number(count) || 0;
+  if (n > 0) {
+    el.textContent = n > maxCap ? `${maxCap}+` : String(n);
+    el.style.display = "inline-flex";
+  } else {
+    el.style.display = "none";
+  }
+}
+
+async function recupererComptesRecentsCreateur(limite = 60) {
+  if (typeof supabaseClient !== "undefined") {
+    try {
+      const { data, error } = await supabaseClient
+        .from("profiles")
+        .select("id, email, identifiant, nom_complet, titre, role, demande_role, ecole_id, classe_id, est_solo, created_at, ecoles(nom), classes(nom)")
+        .neq("role", "super_admin")
+        .order("created_at", { ascending: false })
+        .limit(limite);
+      if (!error && Array.isArray(data)) return data;
+    } catch (_) {}
+  }
+  if (typeof getLocalStore === "function") {
+    const store = getLocalStore();
+    if (store && Array.isArray(store.profiles)) {
+      return store.profiles
+        .filter(p => p && p.role !== "super_admin")
+        .sort((a, b) => (Date.parse(b.created_at || 0) || 0) - (Date.parse(a.created_at || 0) || 0))
+        .slice(0, limite);
+    }
+  }
+  return [];
+}
+window.recupererComptesRecentsCreateur = recupererComptesRecentsCreateur;
+
+async function rafraichirNotificationsCreateur() {
+  try {
+    const profil = window.MON_PROFIL_ACTIF;
+    if (!profil || profil.role !== "super_admin") return;
+
+    const [paiements, comptes] = await Promise.all([
+      (typeof listerPaiementsSuperAdmin === "function" ? listerPaiementsSuperAdmin().catch(() => []) : Promise.resolve([])),
+      recupererComptesRecentsCreateur(80).catch(() => [])
+    ]);
+
+    const nbPaiementsAttente = Array.isArray(paiements) ? paiements.filter(p => p.statut === "en_attente").length : 0;
+    const seuil = getSeuilNotifsCreateurMs();
+    const nbNouveauxComptes = Array.isArray(comptes) ? comptes.filter(c => estCompteNouveauPourCreateur(c, seuil)).length : 0;
+
+    window._SAH_CREATEUR_NOTIFS_CACHE = {
+      comptes: Array.isArray(comptes) ? comptes : [],
+      nbNouveauxComptes,
+      nbPaiementsAttente
+    };
+
+    _appliquerBadgeRond("badgeSidebarPaiementsAttente", nbPaiementsAttente);
+    _appliquerBadgeRond("badgeSousMenuPaiementsAttente", nbPaiementsAttente);
+    _appliquerBadgeRond("badgeDashboardPaiementsAttente", nbPaiementsAttente);
+    _appliquerBadgeRond("rondNbPaiementsAttente", nbPaiementsAttente);
+
+    _appliquerBadgeRond("badgeTopbarNotifComptes", nbNouveauxComptes);
+    _appliquerBadgeRond("badgeSidebarNotifComptes", nbNouveauxComptes);
+    _appliquerBadgeRond("badgeSousMenuNotifComptes", nbNouveauxComptes);
+    _appliquerBadgeRond("badgeDashboardNouveauxComptes", nbNouveauxComptes);
+
+    if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
+      window.dispatchEvent(new CustomEvent("sah:notifs-createur-maj", {
+        detail: window._SAH_CREATEUR_NOTIFS_CACHE
+      }));
+    }
+  } catch (_) {}
+}
+window.rafraichirNotificationsCreateur = rafraichirNotificationsCreateur;
+
+function _formatRoleNotifCreateur(c) {
+  if (c?.est_solo) return "👨‍🏫 Enseignant Solo";
+  const r = c?.role || "en_attente";
+  const map = {
+    directeur: "👔 Directeur",
+    enseignant: "👨‍🏫 Enseignant",
+    secretaire: "📋 Secrétaire",
+    en_attente: "⏳ En attente"
+  };
+  const lib = map[r] || r;
+  if (r === "en_attente" && c?.demande_role) {
+    return `${lib} (${map[c.demande_role] || c.demande_role})`;
+  }
+  return lib;
+}
+
+function rendreContenuModaleNotificationsCreateur() {
+  const corps = document.getElementById("corpsModaleNotificationsCreateur");
+  const resume = document.getElementById("resumeNotifsCreateurModal");
+  if (!corps) return;
+  const cache = window._SAH_CREATEUR_NOTIFS_CACHE;
+  const comptes = cache?.comptes || [];
+  const seuil = getSeuilNotifsCreateurMs();
+  const nbNonLus = comptes.filter(c => estCompteNouveauPourCreateur(c, seuil)).length;
+
+  if (resume) {
+    resume.textContent = nbNonLus > 0
+      ? `${nbNonLus} nouveau${nbNonLus > 1 ? 'x' : ''} compte${nbNonLus > 1 ? 's' : ''} ajouté${nbNonLus > 1 ? 's' : ''}`
+      : "Toutes les notifications sont à jour";
+  }
+
+  if (!comptes.length) {
+    corps.innerHTML = `<div style="text-align:center;padding:28px;color:var(--muted);font-size:13px;">Aucun compte utilisateur enregistré pour le moment.</div>`;
+    return;
+  }
+
+  corps.innerHTML = comptes.slice(0, 25).map(c => {
+    const estNouveau = estCompteNouveauPourCreateur(c, seuil);
+    const dateAff = c.created_at ? new Date(c.created_at).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" }) : "Date inconnue";
+    const ecNom = (Array.isArray(c.ecoles) ? c.ecoles[0]?.nom : c.ecoles?.nom) || (c.est_solo ? "Espace Solo" : "Sans établissement");
+    const clNom = Array.isArray(c.classes) ? c.classes[0]?.nom : c.classes?.nom;
+    const idAff = c.identifiant || (c.email && !String(c.email).endsWith("@sah-ecole.local") ? c.email : "");
+    return `
+      <div style="background:${estNouveau ? '#FFFBEB' : '#FFFFFF'};border:1.5px solid ${estNouveau ? '#F59E0B' : '#E2E8F0'};border-radius:10px;padding:12px 14px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
+        <div style="min-width:200px;flex:1;">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <strong style="color:var(--navy);font-size:13.5px;">${_escLayout((c.titre ? c.titre + ' ' : '') + (c.nom_complet || 'Utilisateur'))}</strong>
+            ${estNouveau ? `<span style="background:#EF4444;color:#fff;font-size:10px;font-weight:800;padding:2px 7px;border-radius:9999px;letter-spacing:0.3px;">NOUVEAU</span>` : ''}
+            <span class="badge badge-${c.role === 'en_attente' ? 'or' : 'bleu'}" style="font-size:10.5px;">${_escLayout(_formatRoleNotifCreateur(c))}</span>
+          </div>
+          <div style="font-size:12px;color:#475569;margin-top:4px;">
+            🏫 <b>${_escLayout(ecNom)}</b>${clNom ? ` · 📚 ${_escLayout(clNom)}` : ''}${idAff ? ` · 🔑 <code>${_escLayout(idAff)}</code>` : ''}
+          </div>
+        </div>
+        <div style="text-align:right;flex-shrink:0;">
+          <div style="font-size:11.5px;color:#64748B;font-weight:600;">🕒 ${_escLayout(dateAff)}</div>
+          <a href="admin.html?onglet=comptes" onclick="fermerModaleNotificationsCreateur()" style="display:inline-block;margin-top:5px;font-size:11.5px;font-weight:700;color:var(--orange);text-decoration:none;">Gérer le compte →</a>
+        </div>
+      </div>
+    `;
+  }).join("");
+}
+
+async function ouvrirModaleNotificationsCreateur() {
+  assurerModalesGlobales(window.MON_PROFIL_ACTIF);
+  const modal = document.getElementById("modaleNotificationsCreateur");
+  if (!modal) return;
+  modal.style.display = "flex";
+  if (!window._SAH_CREATEUR_NOTIFS_CACHE) {
+    await rafraichirNotificationsCreateur();
+  } else {
+    rafraichirNotificationsCreateur().then(() => {
+      if (modal.style.display === "flex") rendreContenuModaleNotificationsCreateur();
+    });
+  }
+  rendreContenuModaleNotificationsCreateur();
+}
+window.ouvrirModaleNotificationsCreateur = ouvrirModaleNotificationsCreateur;
+
+function fermerModaleNotificationsCreateur() {
+  const modal = document.getElementById("modaleNotificationsCreateur");
+  if (modal) modal.style.display = "none";
+}
+window.fermerModaleNotificationsCreateur = fermerModaleNotificationsCreateur;
+
+function marquerNotifsCreateurLues() {
+  try {
+    localStorage.setItem(KEY_NOTIFS_CREATEUR_VUES_AT, String(Date.now()));
+  } catch (_) {}
+  if (window._SAH_CREATEUR_NOTIFS_CACHE) {
+    window._SAH_CREATEUR_NOTIFS_CACHE.nbNouveauxComptes = 0;
+  }
+  _appliquerBadgeRond("badgeTopbarNotifComptes", 0);
+  _appliquerBadgeRond("badgeSidebarNotifComptes", 0);
+  _appliquerBadgeRond("badgeSousMenuNotifComptes", 0);
+  _appliquerBadgeRond("badgeDashboardNouveauxComptes", 0);
+  rendreContenuModaleNotificationsCreateur();
+  if (typeof window.dispatchEvent === "function") {
+    window.dispatchEvent(new CustomEvent("sah:notifs-createur-maj", {
+      detail: window._SAH_CREATEUR_NOTIFS_CACHE || { comptes: [], nbNouveauxComptes: 0, nbPaiementsAttente: 0 }
+    }));
+  }
+}
+window.marquerNotifsCreateurLues = marquerNotifsCreateurLues;
+
 // Écouteurs globaux pour synchronisation en temps réel
 if (typeof window !== "undefined") {
   window.addEventListener("sah:suggestion_recue", () => {
@@ -1592,11 +1827,15 @@ if (typeof window !== "undefined") {
     if (e && e.key === "sah_suggestions_storage") {
       actualiserPastilleSuggestions();
     }
+    if (e && e.key === KEY_NOTIFS_CREATEUR_VUES_AT) {
+      rafraichirNotificationsCreateur();
+    }
   });
   // Rafraîchissement périodique en arrière-plan pour le Super Admin
   setInterval(() => {
     if (window.MON_PROFIL_ACTIF?.role === "super_admin") {
       actualiserPastilleSuggestions();
+      rafraichirNotificationsCreateur();
     }
   }, 20000);
 }

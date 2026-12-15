@@ -47,44 +47,31 @@ function normaliserChaineAuth(str) {
  * Détermine si un profil correspond à la saisie de l'utilisateur
  */
 function correspondProfil(profil, saisie, targetEmail) {
-  if (!profil || !saisie) return false;
-  const sMin = saisie.trim().toLowerCase();
-  const sNorm = normaliserChaineAuth(sMin);
-  const sSansAt = sMin.includes("@") ? sMin.split("@")[0] : sMin;
-  const sSansAtNorm = normaliserChaineAuth(sSansAt);
-  const sDigits = sMin.replace(/[^0-9]/g, "");
+  if (!profil || typeof saisie !== "string" || !saisie || /\s/.test(saisie)) return false;
+  const sMin = saisie.toLowerCase();
 
-  // 1. Identifiant exact ou normalisé
+  // 1. Si l'utilisateur saisit une adresse e-mail, correspondance stricte sur l'e-mail uniquement
+  if (sMin.includes("@")) {
+    const emMin = profil.email ? String(profil.email).trim().toLowerCase() : "";
+    if (!emMin) return false;
+    return emMin === sMin || (Boolean(targetEmail) && emMin === String(targetEmail).toLowerCase());
+  }
+
+  // 2. Cas particulier exact du fondateur avec son identifiant court
+  if (sMin === "honore" && String(profil.email || "").trim().toLowerCase() === "honoreagbodo@gmail.com") {
+    return true;
+  }
+
+  // 3. Sinon, correspondance stricte et exacte sur l'identifiant (sans suppression d'espaces ni nom complet)
   if (profil.identifiant) {
     const idMin = String(profil.identifiant).trim().toLowerCase();
-    const idNorm = normaliserChaineAuth(idMin);
-    if (idMin === sMin || idNorm === sNorm || idNorm === sSansAtNorm || idMin === sSansAt) return true;
+    if (idMin === sMin) return true;
   }
 
-  // 2. Nom complet (ex: Paul Mensah, Mensah Paul, etc.)
-  if (profil.nom_complet) {
-    const nomMin = String(profil.nom_complet).trim().toLowerCase();
-    const nomNorm = normaliserChaineAuth(nomMin);
-    if (nomMin === sMin || nomNorm === sNorm || nomNorm === sSansAtNorm) return true;
-    // Vérifier l'inversion prénom/nom
-    const parties = nomMin.split(/\s+/).filter(Boolean);
-    if (parties.length >= 2) {
-      const inverse = parties.slice().reverse().join(" ");
-      if (inverse === sMin || normaliserChaineAuth(inverse) === sNorm) return true;
-    }
-  }
-
-  // 3. Email exact ou préfixe d'email
-  if (profil.email) {
+  // 4. Rétrocompatibilité stricte pour anciens comptes sans champ identifiant (email interne exact uniquement)
+  if (!profil.identifiant && profil.email) {
     const emMin = String(profil.email).trim().toLowerCase();
-    const emSansAt = emMin.split("@")[0];
-    if (emMin === sMin || emMin === targetEmail || emSansAt === sMin || normaliserChaineAuth(emSansAt) === sSansAtNorm) return true;
-  }
-
-  // 4. Téléphone
-  if (profil.telephone && sDigits.length >= 6) {
-    const telProfil = String(profil.telephone).replace(/[^0-9]/g, "");
-    if (telProfil.includes(sDigits) || sDigits.includes(telProfil)) return true;
+    if (emMin === sMin + "@sah-ecole.local") return true;
   }
 
   return false;
@@ -106,20 +93,26 @@ function _nettoyerProfilSession(p) {
  * - Vérification cryptographique des mots de passe (PBKDF2 / Supabase Auth) sans mot de passe maître.
  */
 async function seConnecter(emailOuIdentifiant, motDePasse, ecoleId = null) {
-  const saisie = (emailOuIdentifiant || "").trim();
-  const mdp = (motDePasse || "").trim();
+  const rawSaisie = String(emailOuIdentifiant ?? "");
+  const mdp = String(motDePasse ?? "");
 
-  if (!saisie || !mdp) {
+  if (!rawSaisie || !mdp) {
     throw new Error("Veuillez renseigner votre identifiant et votre mot de passe.");
   }
+  if (/\s/.test(rawSaisie)) {
+    throw new Error("Nom d'utilisateur ou mot de passe incorrect. L'identifiant ne doit contenir aucun espace.");
+  }
 
+  const saisie = rawSaisie;
   const saisieMin = saisie.toLowerCase();
-  const targetEmail = (saisieMin === "honore") ? "honoreagbodo@gmail.com" : resoudreEmail(saisieMin);
+  const estSaisieEmail = saisieMin.includes("@");
   const isStrictSuperAdminEmail = (
     saisieMin === "honoreagbodo@gmail.com" ||
-    saisieMin === "honore" ||
-    targetEmail === "honoreagbodo@gmail.com"
+    saisieMin === "honore"
   );
+  const targetEmail = isStrictSuperAdminEmail
+    ? "honoreagbodo@gmail.com"
+    : (estSaisieEmail ? saisieMin : (saisieMin + "@sah-ecole.local"));
 
   // 1. RÈGLE : SÉLECTION OU RÉCUPÉRATION DE L'ÉCOLE (aucune école imposée pour le créateur)
   let ecoleSelectionnee = (ecoleId && ecoleId !== "super_admin_direct" && ecoleId !== "toutes" && ecoleId !== "null")
@@ -213,51 +206,40 @@ async function seConnecter(emailOuIdentifiant, motDePasse, ecoleId = null) {
   let profilTrouve = null;
 
   if (estConnecteServeurEcole) {
-    try {
-      const { data: dbByIdent } = await supabaseClient.from("profiles")
-        .select("*")
-        .eq("identifiant", saisieMin)
-        .maybeSingle();
-      if (dbByIdent) profilTrouve = dbByIdent;
-    } catch (_) {}
-
-    if (!profilTrouve && saisieMin.includes("@")) {
+    if (!estSaisieEmail) {
+      try {
+        const { data: dbByIdent } = await supabaseClient.from("profiles")
+          .select("*")
+          .eq("identifiant", saisieMin)
+          .maybeSingle();
+        if (dbByIdent && correspondProfil(dbByIdent, saisie, targetEmail)) {
+          profilTrouve = dbByIdent;
+        }
+      } catch (_) {}
+    } else {
       try {
         const { data: dbByEmail } = await supabaseClient.from("profiles")
           .select("*")
           .eq("email", saisieMin)
           .maybeSingle();
-        if (dbByEmail) profilTrouve = dbByEmail;
+        if (dbByEmail && correspondProfil(dbByEmail, saisie, targetEmail)) {
+          profilTrouve = dbByEmail;
+        }
       } catch (_) {}
-
-      if (!profilTrouve) {
-        const prefix = saisieMin.split("@")[0];
-        try {
-          const { data: dbByPrefix } = await supabaseClient.from("profiles")
-            .select("*")
-            .eq("identifiant", prefix)
-            .maybeSingle();
-          if (dbByPrefix && correspondProfil(dbByPrefix, saisie, targetEmail)) {
-            profilTrouve = dbByPrefix;
-          }
-        } catch (_) {}
-      }
     }
 
     if (!profilTrouve && typeof supabaseClient.rpc === "function") {
       try {
-        const emailLookup = isStrictSuperAdminEmail ? "honoreagbodo@gmail.com" : targetEmail;
+        const emailLookup = isStrictSuperAdminEmail ? "honoreagbodo@gmail.com" : saisieMin;
         const { data: rpcMatch } = await supabaseClient.rpc("rechercher_profil_connexion", { p_email: emailLookup });
         const rec = Array.isArray(rpcMatch) ? rpcMatch[0] : rpcMatch;
-        if (rec && rec.id) {
+        if (rec && rec.id && correspondProfil(rec, saisie, targetEmail)) {
           profilTrouve = { ...rec, mot_de_passe: "" };
           if (rec.a_mot_de_passe === true) profilTrouve._aMotDePasseServeur = true;
         }
       } catch (_) {}
     }
-  }
-
-  if (!profilTrouve) {
+  } else {
     const store = typeof getLocalStore === "function" ? getLocalStore() : null;
     if (store && Array.isArray(store.profiles)) {
       profilTrouve = store.profiles.find(p => correspondProfil(p, saisie, targetEmail));
@@ -305,16 +287,21 @@ async function seConnecter(emailOuIdentifiant, motDePasse, ecoleId = null) {
 
   // Tentative Supabase Auth réelle (TOUJOURS exécutée si connecté à Supabase pour garantir le JWT auth.uid() pour RLS)
   const candidatsEmail = [];
-  if (isStrictSuperAdminEmail) candidatsEmail.push("honoreagbodo@gmail.com");
-  if (profilTrouve?.email && !candidatsEmail.includes(profilTrouve.email.toLowerCase())) {
-    candidatsEmail.push(profilTrouve.email.toLowerCase());
-  }
-  if (saisieMin.includes("@")) {
-    if (!candidatsEmail.includes(saisieMin)) candidatsEmail.push(saisieMin);
-    const legacyEmail = identifiantVersEmail(saisieMin);
-    if (!candidatsEmail.includes(legacyEmail)) candidatsEmail.push(legacyEmail);
-  } else if (!candidatsEmail.includes(targetEmail)) {
-    candidatsEmail.push(targetEmail);
+  if (isStrictSuperAdminEmail) {
+    candidatsEmail.push("honoreagbodo@gmail.com");
+  } else if (estSaisieEmail) {
+    if (profilTrouve?.email) {
+      const pEm = String(profilTrouve.email).trim().toLowerCase();
+      if (pEm === saisieMin) candidatsEmail.push(pEm);
+    } else {
+      candidatsEmail.push(saisieMin);
+    }
+  } else {
+    if (profilTrouve?.email) {
+      candidatsEmail.push(String(profilTrouve.email).trim().toLowerCase());
+    } else if (/^[a-z0-9._-]+$/i.test(saisieMin)) {
+      candidatsEmail.push(saisieMin + "@sah-ecole.local");
+    }
   }
 
   const estConnecteServeur = typeof supabaseClient?.estConnecteASupabase === "function" && supabaseClient.estConnecteASupabase();
@@ -353,8 +340,8 @@ async function seConnecter(emailOuIdentifiant, motDePasse, ecoleId = null) {
         erreurReseauServeur = true;
       }
     }
-    // Pour le Super Admin en ligne, un refus explicite de Supabase Auth prime sur un ancien hash local
-    if (isStrictSuperAdminEmail && !authUser && erreurAuthExplicite && !erreurReseauServeur) {
+    // En ligne, toute session doit être validée par Supabase Auth : aucun accès local sans JWT si refus serveur ou absence de candidat valide
+    if (!authUser && !erreurReseauServeur && (erreurAuthExplicite || candidatsEmail.length === 0)) {
       motDePasseValide = false;
     }
   } else if (!motDePasseValide) {
@@ -960,15 +947,7 @@ async function rechercherCompteParEmail(emailRaw) {
   if (estConnecteServeur) {
     try {
       const { data: dbByEmail } = await supabaseClient.from("profiles").select("id, email, identifiant, nom_complet, role, ecole_id, classe_id, titre").eq("email", email).maybeSingle();
-      if (dbByEmail) return { existe: true, profil: preparerApercu(dbByEmail) };
-    } catch (_) {}
-
-    const prefix = email.split("@")[0];
-    try {
-      const { data: dbByIdent } = await supabaseClient.from("profiles").select("id, email, identifiant, nom_complet, role, ecole_id, classe_id, titre").eq("identifiant", prefix).maybeSingle();
-      if (dbByIdent && correspondProfil(dbByIdent, email, email)) {
-        return { existe: true, profil: preparerApercu(dbByIdent) };
-      }
+      if (dbByEmail && correspondProfil(dbByEmail, email, email)) return { existe: true, profil: preparerApercu(dbByEmail) };
     } catch (_) {}
 
     // RPC sécurisée si la lecture anonyme directe de profiles est bloquée par RLS
@@ -977,16 +956,16 @@ async function rechercherCompteParEmail(emailRaw) {
         const { data: rpcMatch } = await supabaseClient.rpc("rechercher_profil_connexion", { p_email: email });
         if (rpcMatch) {
           const rec = Array.isArray(rpcMatch) ? rpcMatch[0] : rpcMatch;
-          if (rec && rec.id) return { existe: true, profil: preparerApercu(rec) };
+          if (rec && rec.id && correspondProfil(rec, email, email)) return { existe: true, profil: preparerApercu(rec) };
         }
       }
     } catch (_) {}
-  }
-
-  const store = typeof getLocalStore === "function" ? getLocalStore() : null;
-  if (store && Array.isArray(store.profiles)) {
-    const localMatch = store.profiles.find(p => correspondProfil(p, email, email));
-    if (localMatch) return { existe: true, profil: preparerApercu(localMatch) };
+  } else {
+    const store = typeof getLocalStore === "function" ? getLocalStore() : null;
+    if (store && Array.isArray(store.profiles)) {
+      const localMatch = store.profiles.find(p => correspondProfil(p, email, email));
+      if (localMatch) return { existe: true, profil: preparerApercu(localMatch) };
+    }
   }
 
   if (email === "honoreagbodo@gmail.com") {

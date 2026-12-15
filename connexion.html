@@ -1279,8 +1279,8 @@
             _connexionEnCours = true;
             const selectEcole = document.getElementById('selectEcole');
             let ecoleId = selectEcole ? selectEcole.value.trim() : '';
-            const identifiant = document.getElementById('email').value.trim();
-            const mdp = document.getElementById('motDePasse').value.trim();
+            const identifiant = document.getElementById('email').value;
+            const mdp = document.getElementById('motDePasse').value;
             const msg = document.getElementById('msgAlerte');
             const btn = document.getElementById('btnSubmit');
 
@@ -1292,6 +1292,10 @@
 
                 if (!identifiant || !mdp) {
                     afficherAlerte('Veuillez renseigner votre identifiant/e-mail et votre mot de passe.', 'erreur');
+                    return;
+                }
+                if (/\s/.test(identifiant)) {
+                    afficherAlerte("Nom d'utilisateur ou mot de passe incorrect. L'identifiant ne doit contenir aucun espace.", 'erreur');
                     return;
                 }
 
@@ -1727,7 +1731,7 @@
 
         async function validerConnexionGmailExistant() {
             const ecoleId = document.getElementById('gmailExistantEcole')?.value.trim() || '';
-            const mdp = document.getElementById('gmailExistantMdp')?.value.trim() || '';
+            const mdp = document.getElementById('gmailExistantMdp')?.value || '';
             const estCreateurModal = estIdentifiantCreateur(GMAIL_EMAIL_ACTUEL);
             if (!ecoleId && !estCreateurModal) {
                 afficherMsgModalGmail('Veuillez choisir votre établissement scolaire dans la liste.');

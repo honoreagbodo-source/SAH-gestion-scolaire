@@ -666,12 +666,17 @@ AS $$
       ELSE (COALESCE(trim(p.mot_de_passe), '') <> '')
     END AS a_mot_de_passe
   FROM public.profiles p
-  WHERE lower(coalesce(p.email, '')) = lower(trim(coalesce(p_email, '')))
-     OR lower(coalesce(p.identifiant, '')) = lower(trim(coalesce(p_email, '')))
-     OR (
-       trim(coalesce(p_email, '')) LIKE '%@%'
-       AND lower(coalesce(p.identifiant, '')) = lower(split_part(trim(p_email), '@', 1))
-     )
+  WHERE coalesce(p_email, '') !~ '\s'
+    AND (
+      (
+        coalesce(p_email, '') LIKE '%@%'
+        AND lower(coalesce(p.email, '')) = lower(coalesce(p_email, ''))
+      )
+      OR (
+        coalesce(p_email, '') NOT LIKE '%@%'
+        AND lower(coalesce(p.identifiant, '')) = lower(coalesce(p_email, ''))
+      )
+    )
   LIMIT 1;
 $$;
 
