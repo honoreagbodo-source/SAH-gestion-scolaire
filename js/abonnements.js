@@ -771,11 +771,19 @@ function getAbonnementEcole(ecole) {
         : (estRefuse
           ? "Paiement non confirmé"
           : (plan === "gratuit" ? "Inscription Gratuite" : (config.nom_plan || formuleActive.nom)))));
+  let classesMaxBrut = Math.max(
+    Number(config.nb_classes_max) || 0,
+    Number(ecole.classes_autorisees) || 0,
+    formuleActive.classesMax
+  );
+  if (plan === "primaire_avec_bulletin" && classesMaxBrut < 15) {
+    classesMaxBrut = 15;
+  }
   const nbClassesMax = estSolo
     ? 1
     : (estBloqueNonActif
       ? 999
-      : (plan === "gratuit" ? 999 : (Number(config.nb_classes_max) || Number(ecole.classes_autorisees) || formuleActive.classesMax)));
+      : (plan === "gratuit" ? 999 : classesMaxBrut));
   const modules = ["notes_bulletins"];
   const prix = (estBloqueNonActif || plan === "gratuit") ? 0 : (Number(config.prix) || formuleActive.prixBase);
 
