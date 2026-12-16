@@ -600,20 +600,19 @@
 
                 <div class="flex justify-between items-center pt-2 gap-2">
                     <button type="button" onclick="revenirEtapeIdentificationOtp()" class="text-xs font-semibold text-gray-500 hover:text-navy-900">← Changer de compte</button>
-                    <button type="button" id="btnEnvoyerCodeOtp" onclick="envoyerCodeOtpRecuperation()" class="px-5 py-2.5 rounded-xl text-xs font-extrabold bg-navy-900 text-white hover:bg-navy-800 shadow-sm">📧 Envoyer l'e-mail de réinitialisation →</button>
+                    <button type="button" id="btnEnvoyerCodeOtp" onclick="envoyerCodeOtpRecuperation()" class="px-5 py-2.5 rounded-xl text-xs font-extrabold bg-navy-900 text-white hover:bg-navy-800 shadow-sm">📧 Envoyer le code à 6 chiffres →</button>
                 </div>
             </div>
 
-            <!-- Étape 3 : Lien reçu par e-mail OU saisie du code + nouveau mot de passe -->
+            <!-- Étape 3 : Saisie du code à 6 chiffres + nouveau mot de passe -->
             <form id="resetStepVerifierCode" onsubmit="event.preventDefault(); validerCodeOtpEtNouveauMdp();" class="hidden space-y-3.5">
                 <div id="blocSaisieCodeOtp">
                     <div class="mb-3 p-3 rounded-xl bg-blue-50 border border-blue-200 text-[11.5px] text-blue-900 leading-relaxed">
-                        <b>Comment procéder :</b><br>
-                        1. Ouvrez votre boîte Gmail (pensez aux <i>Spams</i>) et <b>cliquez sur le lien</b> dans l'e-mail reçu pour changer votre mot de passe directement.<br>
-                        2. Ou si votre e-mail affiche un <b>code à 6 chiffres</b>, saisissez-le ci-dessous.
+                        <b>Vérification par code (SAH Gestion Scolaire) :</b><br>
+                        Ouvrez votre boîte Gmail (vérifiez aussi les <i>Spams</i>) et saisissez ci-dessous le <b>code à 6 chiffres</b> reçu.
                     </div>
-                    <label for="resetCodeOtp" class="block text-xs font-bold uppercase tracking-wider text-navy-900 mb-1">Code à 6 chiffres (si présent dans l'e-mail)</label>
-                    <input type="text" id="resetCodeOtp" inputmode="numeric" autocomplete="one-time-code" class="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-base tracking-widest text-center font-mono focus:border-navy-900 focus:bg-white focus:outline-none" placeholder="Ex: 123456">
+                    <label for="resetCodeOtp" class="block text-xs font-bold uppercase tracking-wider text-navy-900 mb-1">Code à 6 chiffres reçu par Gmail *</label>
+                    <input type="text" id="resetCodeOtp" required maxlength="6" pattern="[0-9]{6}" inputmode="numeric" autocomplete="one-time-code" class="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-base tracking-widest text-center font-mono focus:border-navy-900 focus:bg-white focus:outline-none" placeholder="Ex: 123456">
                 </div>
                 <div>
                     <label for="resetNouveauMdp1" class="block text-xs font-bold uppercase tracking-wider text-navy-900 mb-1">Nouveau mot de passe *</label>
@@ -625,7 +624,7 @@
                 </div>
                 <div class="flex justify-between items-center pt-2 gap-2">
                     <button type="button" id="btnRetourStepOtp" onclick="revenirEtape1Otp()" class="text-xs font-semibold text-gray-500 hover:text-navy-900">← Renvoyer / Changer</button>
-                    <button type="submit" id="btnValiderResetMdp" class="px-5 py-2.5 rounded-xl text-xs font-extrabold bg-gradient-to-r from-gold-500 to-gold-600 text-navy-950 hover:from-gold-600 hover:to-gold-700 shadow-sm">Valider &amp; Changer →</button>
+                    <button type="submit" id="btnValiderResetMdp" class="px-5 py-2.5 rounded-xl text-xs font-extrabold bg-gradient-to-r from-gold-500 to-gold-600 text-navy-950 hover:from-gold-600 hover:to-gold-700 shadow-sm">Valider le code &amp; Changer →</button>
                 </div>
             </form>
         </div>
@@ -1141,32 +1140,26 @@
                     }
                 }
 
-                const urlRetourReset = (typeof window !== 'undefined' && window.location)
-                    ? (window.location.origin + '/connexion.html?recovery=1')
-                    : undefined;
-
-                const { error } = await supabaseClient.auth.resetPasswordForEmail(email, {
-                    redirectTo: urlRetourReset
-                });
+                const { error } = await supabaseClient.auth.resetPasswordForEmail(email);
                 if (error) throw error;
                 OTP_CIBLE = email;
                 document.getElementById('resetStepEnvoiCode')?.classList.add('hidden');
                 document.getElementById('resetStepVerifierCode')?.classList.remove('hidden');
                 document.getElementById('blocSaisieCodeOtp')?.classList.remove('hidden');
                 const codeEl = document.getElementById('resetCodeOtp');
-                if (codeEl) { codeEl.required = false; codeEl.value = ''; }
-                afficherMsgResetMdp(`E-mail de réinitialisation envoyé à ${email} ! Cliquez sur le lien reçu dans votre Gmail (ou saisissez le code à 6 chiffres s'il figure dans l'e-mail).`, 'succes');
+                if (codeEl) { codeEl.required = true; codeEl.value = ''; setTimeout(() => codeEl.focus(), 80); }
+                afficherMsgResetMdp(`Code à 6 chiffres envoyé à ${email} ! Consultez votre boîte Gmail (ou les Spams) et saisissez le code ci-dessous.`, 'succes');
             } catch (err) {
                 const m = String(err?.message || '');
                 if (m.toLowerCase().includes('rate limit') || m.toLowerCase().includes('security purposes')) {
-                    afficherMsgResetMdp("Un e-mail vient déjà d'être envoyé récemment. Patientez quelques secondes avant de réessayer et vérifiez votre boîte Gmail (y compris les Spams).");
+                    afficherMsgResetMdp("Un code vient déjà d'être envoyé récemment. Patientez quelques secondes avant de réessayer et vérifiez votre boîte Gmail (y compris les Spams).");
                 } else if (m.toLowerCase().includes('signups not allowed')) {
                     afficherMsgResetMdp("Ce compte n'est pas encore activé pour la réinitialisation par e-mail. Contactez le directeur de votre établissement.");
                 } else {
-                    afficherMsgResetMdp(m || "Impossible d'envoyer l'e-mail de réinitialisation sur cette adresse Gmail.");
+                    afficherMsgResetMdp(m || "Impossible d'envoyer le code sur cette adresse Gmail.");
                 }
             } finally {
-                if (btn) { btn.disabled = false; btn.textContent = "📧 Envoyer l'e-mail de réinitialisation →"; }
+                if (btn) { btn.disabled = false; btn.textContent = "📧 Envoyer le code à 6 chiffres →"; }
             }
         }
 
@@ -1176,8 +1169,8 @@
             const code = (document.getElementById('resetCodeOtp')?.value || '').replace(/\s+/g, '');
             const besoinCode = !document.getElementById('blocSaisieCodeOtp')?.classList.contains('hidden');
 
-            if (besoinCode && code.length < 4) {
-                afficherMsgResetMdp('Si votre e-mail contient un lien sans code à 6 chiffres, cliquez directement sur le lien dans votre Gmail pour ouvrir automatiquement cette fenêtre et changer votre mot de passe.');
+            if (besoinCode && !/^\d{6}$/.test(code)) {
+                afficherMsgResetMdp('Veuillez saisir le code exact à 6 chiffres reçu dans votre boîte Gmail.');
                 document.getElementById('resetCodeOtp')?.focus();
                 return;
             }
@@ -1210,7 +1203,7 @@
                     if (verif.error) {
                         verif = await supabaseClient.auth.verifyOtp({ email: OTP_CIBLE, token: code, type: 'magiclink' });
                     }
-                    if (verif.error) throw new Error('Code invalide ou expiré. Vérifiez le code ou cliquez directement sur le lien reçu sur votre Gmail.');
+                    if (verif.error) throw new Error('Code à 6 chiffres invalide ou expiré. Vérifiez votre boîte Gmail ou renvoyez un nouveau code.');
                     userRec = verif.data?.user || userRec;
                 }
 
