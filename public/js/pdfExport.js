@@ -784,7 +784,7 @@ async function telechargerPdfReleve({ classe, periode, eleves, rapport, matiereU
             devoir: formaterNoteAffichage(dev, 2),
             compo: formaterNoteAffichage(comp, 2),
             moyenne: (res && res.moyenneGenerale !== undefined) ? formaterNoteAffichage(res.moyenneGenerale, 2) : "—",
-            rang: res ? formatRangFr(res.rang) : "—"
+            rang: res ? formatRangFr(res, "", el.sexe) : "—"
           };
         });
 
@@ -859,17 +859,17 @@ async function telechargerPdfReleve({ classe, periode, eleves, rapport, matiereU
 
           ligne.total = (res && res.total !== undefined) ? formaterNoteAffichage(res.total, 2) : "—";
           ligne.moyenne = (res && res.moyenneGenerale !== undefined) ? formaterNoteAffichage(res.moyenneGenerale, 2) : "—";
-          ligne.rang = res ? formatRangFr(res.rang) : "—";
+          ligne.rang = res ? formatRangFr(res, "", el.sexe) : "—";
           return ligne;
         });
 
         const totalLargeurUtile = 283;
         const colNumWidth = 7;
-        const colNomWidth = 43;
+        const colNomWidth = 41;
         const colSexeWidth = 8;
         const colTotalWidth = 13;
         const colMoyWidth = 15;
-        const colRangWidth = 12;
+        const colRangWidth = 14;
         const totalColonnesFixes = colNumWidth + colNomWidth + colSexeWidth + colTotalWidth + colMoyWidth + colRangWidth;
         const nbSubCols = matieres.length * 2;
         const largeurColDevComp = Math.max(8, Number(((totalLargeurUtile - totalColonnesFixes) / nbSubCols).toFixed(2)));
@@ -958,17 +958,17 @@ async function telechargerPdfReleve({ classe, periode, eleves, rapport, matiereU
 
           ligne.total = (res && res.total !== undefined) ? formaterNoteAffichage(res.total, 2) : "—";
           ligne.moyenne = (res && res.moyenneGenerale !== undefined) ? formaterNoteAffichage(res.moyenneGenerale, 2) : "—";
-          ligne.rang = res ? formatRangFr(res.rang) : "—";
+          ligne.rang = res ? formatRangFr(res, "", el.sexe) : "—";
           return ligne;
         });
 
         const totalLargeurUtile = 283;
         const colNumWidth = 7.5;
-        const colNomWidth = 49;
+        const colNomWidth = 47;
         const colSexeWidth = 8.5;
         const colTotalWidth = 14;
         const colMoyWidth = 16;
-        const colRangWidth = 13;
+        const colRangWidth = 15;
         const totalColonnesFixes = colNumWidth + colNomWidth + colSexeWidth + colTotalWidth + colMoyWidth + colRangWidth;
         const largeurMatiere = Math.max(12, Number(((totalLargeurUtile - totalColonnesFixes) / matieres.length).toFixed(2)));
 
@@ -1131,7 +1131,7 @@ async function telechargerPdfMerite({ classe, periode, rapport, matiereUniquemen
 
       // Tableau des élèves classés
       const lignes = rapport.resultats.map(r => [
-        formatRangFr(r.rang),
+        formatRangFr(r),
         r.nom,
         r.sexe || "-",
         formaterNoteAffichage(r.total, 2),
@@ -1500,7 +1500,7 @@ async function chargerContexteBulletinCollegePdf({ classe, periode, eleves = nul
           annuelle = vals.reduce((s, v) => s + v, 0) / vals.length;
         }
       }
-      moyennesTrimestresParEleve[el.id] = { t1, t2, t3, annuelle, rangAnnuel: null };
+      moyennesTrimestresParEleve[el.id] = { t1, t2, t3, annuelle, rangAnnuel: null, rangAnnuelLettre: "", sexe: el.sexe || "" };
     });
 
     if (trimIdx === 3) {
@@ -1508,15 +1508,29 @@ async function chargerContexteBulletinCollegePdf({ classe, periode, eleves = nul
         .map(el => ({ id: el.id, nom: el.nom || "", ann: moyennesTrimestresParEleve[el.id]?.annuelle }))
         .filter(x => x.ann !== null && !isNaN(x.ann))
         .sort((a, b) => (b.ann - a.ann) || a.nom.localeCompare(b.nom));
-      let rAnn = 1;
-      candidatsAnn.forEach((item, idx) => {
-        if (idx > 0 && Math.abs(item.ann - candidatsAnn[idx - 1].ann) > 0.0001) {
-          rAnn = idx + 1;
-        }
-        if (moyennesTrimestresParEleve[item.id]) {
-          moyennesTrimestresParEleve[item.id].rangAnnuel = rAnn;
-        }
-      });
+      if (typeof attribuerRangsAvecExAequo === "function") {
+        attribuerRangsAvecExAequo(
+          candidatsAnn,
+          (item) => item.ann,
+          (item, rAnn, lettreAnn) => {
+            if (moyennesTrimestresParEleve[item.id]) {
+              moyennesTrimestresParEleve[item.id].rangAnnuel = rAnn;
+              moyennesTrimestresParEleve[item.id].rangAnnuelLettre = lettreAnn;
+            }
+          }
+        );
+      } else {
+        let rAnn = 1;
+        candidatsAnn.forEach((item, idx) => {
+          if (idx > 0 && Math.abs(item.ann - candidatsAnn[idx - 1].ann) > 0.0001) {
+            rAnn = idx + 1;
+          }
+          if (moyennesTrimestresParEleve[item.id]) {
+            moyennesTrimestresParEleve[item.id].rangAnnuel = rAnn;
+            moyennesTrimestresParEleve[item.id].rangAnnuelLettre = "";
+          }
+        });
+      }
     }
   }
 
@@ -1813,7 +1827,11 @@ function dessinerPageBulletinCollege(doc, classe, periode, eleve, res, nbTotal, 
         sumCoef += det.coeff;
         sumMoyCoef += det.moyCoef;
         const app = typeof getAppreciationCollege === "function" ? getAppreciationCollege(det.moySur20) : "-";
-        const rangTxt = det.rang ? (typeof formatRangCollegeFr === "function" ? formatRangCollegeFr(det.rang) : formatRangFr(det.rang)) : "-";
+        const rangTxt = det.rang
+          ? (typeof formatRangCollegeFr === "function"
+              ? formatRangCollegeFr(det.rang, det.rangLettre || "", eleve.sexe || det.sexe || "")
+              : formatRangFr(det.rang, det.rangLettre || "", eleve.sexe || det.sexe || ""))
+          : "-";
         bodyRows.push([
           { content: item.label, styles: { halign: "left" } },
           formaterVirgulePdf(det.n1, 1),
@@ -1920,9 +1938,9 @@ function dessinerPageBulletinCollege(doc, classe, periode, eleve, res, nbTotal, 
       5: { cellWidth: 14.5, fontStyle: "bold", fontSize: 9.6 },
       6: { cellWidth: 9.5, fontSize: 9.4 },
       7: { cellWidth: 14.5, fontStyle: "bold", fontSize: 9.5 },
-      8: { cellWidth: 13.5, fontStyle: "bold", fontSize: 9.2 },
-      9: { cellWidth: 24, fontSize: 8.1 },
-      10: { cellWidth: 24, fontSize: 7.7 },
+      8: { cellWidth: 14.5, fontStyle: "bold", fontSize: 9.0 },
+      9: { cellWidth: 23.5, fontSize: 8.1 },
+      10: { cellWidth: 23.5, fontSize: 7.7 },
       11: { cellWidth: 18 }
     }
   });
@@ -1935,7 +1953,9 @@ function dessinerPageBulletinCollege(doc, classe, periode, eleve, res, nbTotal, 
 
   const moyTrim = totalCoeffsDefinitif > 0 ? (totalPointsDefinitif / totalCoeffsDefinitif) : (res.moyenneGenerale || 0);
   const moyEnLettres = typeof nombreEnLettresFr === "function" ? nombreEnLettresFr(moyTrim) : formaterVirgulePdf(moyTrim, 2);
-  const rangEleveTxt = typeof formatRangCollegeFr === "function" ? formatRangCollegeFr(res.rang || 1) : formatRangFr(res.rang || 1);
+  const rangEleveTxt = typeof formatRangCollegeFr === "function"
+    ? formatRangCollegeFr(res.rang || 1, res.rangLettre || "", eleve.sexe || res.sexe || "")
+    : formatRangFr(res.rang || 1, res.rangLettre || "", eleve.sexe || res.sexe || "");
 
   const recH = 10.2;
   doc.setLineWidth(0.7);
@@ -2018,7 +2038,9 @@ function dessinerPageBulletinCollege(doc, classe, periode, eleve, res, nbTotal, 
   const valT2 = trimIdx === 2 ? formaterVirgulePdf(moyTrim, 2) : (trimData.t2 !== null && trimData.t2 !== undefined ? formaterVirgulePdf(trimData.t2, 2) : "");
   const valT3 = trimIdx === 3 ? formaterVirgulePdf(moyTrim, 2) : (trimData.t3 !== null && trimData.t3 !== undefined ? formaterVirgulePdf(trimData.t3, 2) : "");
   const valAnn = (trimIdx === 3 && trimData.annuelle !== null && trimData.annuelle !== undefined) ? formaterVirgulePdf(trimData.annuelle, 2) : "";
-  const valRangAnn = (trimIdx === 3 && trimData.rangAnnuel) ? formatRangCollegeFr(trimData.rangAnnuel) : "";
+  const valRangAnn = (trimIdx === 3 && trimData.rangAnnuel)
+    ? formatRangCollegeFr(trimData.rangAnnuel, trimData.rangAnnuelLettre || "", eleve.sexe || trimData.sexe || "")
+    : "";
 
   const lignesTrim = [
     ["Trimestre", "Moyenne", true],
@@ -2320,7 +2342,7 @@ function dessinerPageBulletin(doc, classe, periode, eleve, res, nbTotal, estNouv
   const txtTotal = `Total : ${formaterNoteAffichage(res.total, 2)} / ${res.totalMax || '—'} (${formaterNoteAffichage(res.pourcentage, 1)}%)`;
   doc.text(txtTotal, 16, finalY + 12.5);
   doc.text(`Moyenne : ${formaterNoteAffichage(res.moyenneGenerale, 2)} / 20`, 80, finalY + 12.5);
-  doc.text(`Rang : ${formatRangFr(res.rang || 1)} sur ${nbTotal || 1}`, 130, finalY + 12.5);
+  doc.text(`Rang : ${formatRangFr(res.rang || 1, res.rangLettre || "", eleve.sexe || res.sexe || "")} sur ${nbTotal || 1}`, 130, finalY + 12.5);
   doc.text(`Mention : ${res.mention || "—"}`, 168, finalY + 12.5);
 
   // Cadre Décision
@@ -2680,11 +2702,17 @@ async function telechargerPdfCouponAcces(coupon, ecole = null) {
     const nomEcole = (typeof extraireNomEcole === "function" ? extraireNomEcole(ecoleFinale, "ÉTABLISSEMENT SCOLAIRE") : (ecoleFinale.nom || "ÉTABLISSEMENT SCOLAIRE")).toUpperCase();
     const lieuEcole = [ecoleFinale.lieu, ecoleFinale.tel].filter(Boolean).join(" • ");
 
+    const matieresListe = typeof parserMatieresProfil === "function"
+      ? parserMatieresProfil(coupon?.matiere)
+      : (coupon?.matiere ? String(coupon.matiere).split(",").map(s => s.trim()).filter(Boolean) : []);
+    const matiereLibelle = matieresListe.length ? matieresListe.join(", ") : "";
+    const cleRecup = String(coupon?.cleRecuperation || "").trim();
+
     // Cadre principal du coupon (carte centrée, élégante et imprimable)
     const x = 18;
     const y = 20;
     const w = 174;
-    const h = 152;
+    const h = 152 + (matiereLibelle ? 9 : 0) + (cleRecup ? 10 : 0);
 
     doc.setFillColor(255, 255, 255);
     doc.setDrawColor(15, 23, 42);
@@ -2728,10 +2756,6 @@ async function telechargerPdfCouponAcces(coupon, ecole = null) {
       super_admin: "Administrateur"
     };
     const roleLibelle = roleMap[coupon?.role] || coupon?.role || "Personnel";
-    const matieresListe = typeof parserMatieresProfil === "function"
-      ? parserMatieresProfil(coupon?.matiere)
-      : (coupon?.matiere ? String(coupon.matiere).split(",").map(s => s.trim()).filter(Boolean) : []);
-    const matiereLibelle = matieresListe.length ? matieresListe.join(", ") : "";
 
     const lignes = [
       ["Nom complet", coupon?.nom || "—"],
@@ -2743,6 +2767,9 @@ async function telechargerPdfCouponAcces(coupon, ecole = null) {
     }
     lignes.push(["Identifiant de connexion", coupon?.identifiant || "—"]);
     lignes.push(["Mot de passe initial", coupon?.motDePasse || "—"]);
+    if (cleRecup) {
+      lignes.push(["Clé de récupération", cleRecup]);
+    }
     if (coupon?.lienConnexion) {
       lignes.push(["Adresse de connexion", coupon.lienConnexion]);
     }
@@ -2766,10 +2793,16 @@ async function telechargerPdfCouponAcces(coupon, ecole = null) {
         1: { fontStyle: "bold", fillColor: [255, 255, 255] }
       },
       didParseCell: (data) => {
-        if (data.column.index === 1 && (lignes[data.row.index]?.[0] === "Identifiant de connexion" || lignes[data.row.index]?.[0] === "Mot de passe initial")) {
+        const lbl = lignes[data.row.index]?.[0];
+        if (data.column.index === 1 && (lbl === "Identifiant de connexion" || lbl === "Mot de passe initial")) {
           data.cell.styles.fillColor = [254, 249, 195];
           data.cell.styles.textColor = [15, 23, 42];
           data.cell.styles.fontSize = 11;
+        }
+        if (data.column.index === 1 && lbl === "Clé de récupération") {
+          data.cell.styles.fillColor = [236, 253, 245];
+          data.cell.styles.textColor = [6, 95, 70];
+          data.cell.styles.fontSize = 10.5;
         }
       }
     });
@@ -2780,20 +2813,20 @@ async function telechargerPdfCouponAcces(coupon, ecole = null) {
     doc.setFillColor(248, 250, 252);
     doc.setDrawColor(217, 119, 6);
     doc.setLineWidth(0.35);
-    doc.roundedRect(x + 8, finTableauY, w - 16, 18, 2, 2, "FD");
+    doc.roundedRect(x + 8, finTableauY, w - 16, 20, 2, 2, "FD");
 
     doc.setFont("helvetica", "bold");
     doc.setFontSize(8.5);
     doc.setTextColor(180, 83, 9);
-    doc.text("Instructions de première connexion :", x + 12, finTableauY + 6);
+    doc.text("Instructions de première connexion & récupération :", x + 12, finTableauY + 5.5);
 
     doc.setFont("helvetica", "normal");
-    doc.setFontSize(8.2);
+    doc.setFontSize(8);
     doc.setTextColor(51, 65, 85);
     doc.text(
-      `Sélectionnez "${nomEcole}" sur la page de connexion, puis saisissez votre identifiant et votre mot de passe ci-dessus.`,
+      `Sélectionnez "${nomEcole}" sur la page de connexion avec votre identifiant et mot de passe. Conservez précieusement votre clé de récupération personnelle.`,
       x + 12,
-      finTableauY + 11.5,
+      finTableauY + 10.5,
       { maxWidth: w - 24 }
     );
 

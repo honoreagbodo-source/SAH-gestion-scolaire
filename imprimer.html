@@ -861,7 +861,7 @@ function genererPageReleve(classe, periode, eleves, rapport) {
         }).join("")}
         <td style="font-weight:bold;">${res ? _escImp(res.total) : "-"}</td>
         <td style="font-weight:bold;">${res ? _escImp(res.moyenneGenerale.toFixed(2)) : "-"}</td>
-        <td style="font-weight:bold;">${res ? _escImp(formatRangFr(res.rang)) : "-"}</td>
+        <td style="font-weight:bold;">${res ? _escImp(formatRangFr(res, "", e.sexe)) : "-"}</td>
       </tr>`;
   });
 
@@ -972,7 +972,7 @@ function genererPageMerite(classe, periode, rapport) {
         <tbody>
           ${rapport.resultats.map(r => `
             <tr>
-              <td style="font-weight:bold;">${_escImp(formatRangFr(r.rang))}</td>
+              <td style="font-weight:bold;">${_escImp(formatRangFr(r))}</td>
               <td class="col-nom">${_escImp(r.nom)}</td>
               <td>${_escImp(r.sexe || "-")}</td>
               <td>${_escImp(r.total)}</td>
@@ -1237,7 +1237,7 @@ function genererHtmlBulletinCollege(classe, periode, eleve, res, nbTotal, effect
         sumC += det.coeff;
         sumMC += det.moyCoef;
         const app = typeof getAppreciationCollege === "function" ? getAppreciationCollege(det.moySur20) : "-";
-        const rTxt = det.rang ? (typeof formatRangCollegeFr === "function" ? formatRangCollegeFr(det.rang) : formatRangFr(det.rang)) : "-";
+        const rTxt = det.rang ? (typeof formatRangCollegeFr === "function" ? formatRangCollegeFr(det.rang, det.rangLettre || "", eleve.sexe || det.sexe || "") : formatRangFr(det.rang, det.rangLettre || "", eleve.sexe || det.sexe || "")) : "-";
         rowsHtml += `<tr>
           <td style="text-align:left;font-weight:700;">${esc(it.label)}</td>
           <td>${fmtV(det.n1, 1)}</td>
@@ -1275,12 +1275,16 @@ function genererHtmlBulletinCollege(classe, periode, eleve, res, nbTotal, effect
 
   const moyTrim = totalCoef > 0 ? (totalPts / totalCoef) : (res.moyenneGenerale || 0);
   const moyLettres = typeof nombreEnLettresFr === "function" ? nombreEnLettresFr(moyTrim) : fmtV(moyTrim, 2);
-  const rangTxt = typeof formatRangCollegeFr === "function" ? formatRangCollegeFr(res.rang || 1) : formatRangFr(res.rang || 1);
+  const rangTxt = typeof formatRangCollegeFr === "function"
+    ? formatRangCollegeFr(res.rang || 1, res.rangLettre || "", eleve.sexe || res.sexe || "")
+    : formatRangFr(res.rang || 1, res.rangLettre || "", eleve.sexe || res.sexe || "");
   const valT1 = trimIdx === 1 ? fmtV(moyTrim, 2) : (trimData.t1 != null ? fmtV(trimData.t1, 2) : "");
   const valT2 = trimIdx === 2 ? fmtV(moyTrim, 2) : (trimData.t2 != null ? fmtV(trimData.t2, 2) : "");
   const valT3 = trimIdx === 3 ? fmtV(moyTrim, 2) : (trimData.t3 != null ? fmtV(trimData.t3, 2) : "");
   const valAnn = (trimIdx === 3 && trimData.annuelle != null) ? fmtV(trimData.annuelle, 2) : "";
-  const valRangAnn = (trimIdx === 3 && trimData.rangAnnuel) ? formatRangCollegeFr(trimData.rangAnnuel) : "";
+  const valRangAnn = (trimIdx === 3 && trimData.rangAnnuel)
+    ? formatRangCollegeFr(trimData.rangAnnuel, trimData.rangAnnuelLettre || "", eleve.sexe || trimData.sexe || "")
+    : "";
 
   const moyPourConseil = (trimIdx === 3 && trimData.annuelle !== null && trimData.annuelle !== undefined)
     ? trimData.annuelle
@@ -1518,7 +1522,7 @@ function genererHtmlBulletin(classe, periode, eleve, res, nbTotal, effectifClass
       <div class="bulletin-recap">
         <div>${college ? `Total : <b>${esc(res.total)}</b>` : `Total : <b>${esc(res.total)} / ${esc(res.totalMax)} pts (${esc((res.pourcentage || 0).toFixed(1))}%)</b>`}</div>
         <div>Moyenne : <b>${esc(res.moyenneGenerale.toFixed(2))} / 20</b></div>
-        <div>Rang : <b>${esc(formatRangFr(res.rang))} / ${nbTotal}</b></div>
+        <div>Rang : <b>${esc(formatRangFr(res.rang || 1, res.rangLettre || "", eleve.sexe || res.sexe || ""))} / ${nbTotal}</b></div>
         <div>Mention : <b>${esc(res.mention)}</b></div>
       </div>
 

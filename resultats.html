@@ -102,11 +102,14 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 28px;
+    min-width: 30px;
+    width: auto;
     height: 28px;
-    border-radius: 50%;
+    padding: 0 8px;
+    border-radius: 8px;
     font-weight: 700;
     font-size: 12px;
+    white-space: nowrap;
   }
   .rang-or { background: #fef08a; color: #854d0e; border: 1px solid #facc15; }
   .rang-argent { background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; }
@@ -996,7 +999,7 @@ function genererVueReleve() {
           <td>${escapeHtml(affDev)}</td>
           <td>${escapeHtml(affComp)}</td>
           <td style="font-weight:bold; background:#f9fafb;">${res ? res.moyenneGenerale.toFixed(2) : "-"}</td>
-          <td style="font-weight:bold; background:#f9fafb;">${res ? escapeHtml(formatRangFr(res.rang)) : "-"}</td>
+          <td style="font-weight:bold; background:#f9fafb;">${res ? escapeHtml(formatRangFr(res, "", eleve.sexe)) : "-"}</td>
         </tr>`;
     });
 
@@ -1090,7 +1093,7 @@ function genererVueReleve() {
         }).join("")}
         <td style="font-weight:bold; background:#f9fafb;">${res ? res.total : "-"}</td>
         <td style="font-weight:bold; background:#f9fafb;">${res ? res.moyenneGenerale.toFixed(2) : "-"}</td>
-        <td style="font-weight:bold; background:#f9fafb;">${res ? formatRangFr(res.rang) : "-"}</td>
+        <td style="font-weight:bold; background:#f9fafb;">${res ? escapeHtml(formatRangFr(res, "", eleve.sexe)) : "-"}</td>
       </tr>`;
   });
 
@@ -1164,7 +1167,7 @@ function genererVueMerite() {
         <table>
           <thead>
             <tr>
-              <th style="width:60px; text-align:center;">Rang</th>
+              <th style="width:82px; text-align:center;">Rang</th>
               <th>Nom & Prénoms</th>
               <th style="width:50px; text-align:center;">Sexe</th>
               ${EST_MAITRE_COLLEGE ? "" : `<th style="text-align:center;">Total Points</th>`}
@@ -1184,7 +1187,7 @@ function genererVueMerite() {
     html += `
       <tr>
         <td style="text-align:center;">
-          <span class="badge-rang ${classeRang}">${r.rang}</span>
+          <span class="badge-rang ${classeRang}">${escapeHtml(formatRangFr(r))}</span>
         </td>
         <td><b>${escapeHtml(r.nom)}</b></td>
         <td style="text-align:center;">${escapeHtml(r.sexe || "-")}</td>

@@ -549,84 +549,178 @@
         </div>
     </div>
 
-    <!-- Modale réinitialisation par code (utilisateurs d'établissement uniquement — interdite au compte Créateur) -->
+    <!-- Modale Récupération sécurisée SAH (Clé personnelle & Assistance SAH — sans e-mail ni téléphone, interdite au compte Créateur) -->
     <div id="modalResetMdp" class="hidden fixed inset-0 z-[130] bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4" onclick="if(event.target===this) fermerModalResetMdp();">
-        <div class="bg-white rounded-3xl shadow-2xl max-w-md w-full p-6 sm:p-7 border border-gray-200 relative max-h-[92vh] overflow-y-auto">
-            <button type="button" onclick="fermerModalResetMdp()" class="absolute top-4 right-4 text-gray-400 hover:text-gray-700 text-xl leading-none p-1">&times;</button>
+        <div class="bg-white rounded-3xl shadow-2xl max-w-lg w-full p-6 sm:p-7 border border-gray-200 relative max-h-[92vh] overflow-y-auto">
+            <button type="button" onclick="fermerModalResetMdp()" class="absolute top-4 right-4 text-gray-400 hover:text-gray-700 text-xl leading-none p-1" aria-label="Fermer">&times;</button>
             <div class="mb-4">
-                <span class="text-[11px] font-extrabold uppercase tracking-wider text-gold-600">Restauration sécurisée par Gmail</span>
+                <span class="text-[11px] font-extrabold uppercase tracking-wider text-gold-600">Récupération sécurisée SAH</span>
                 <h3 class="text-xl font-extrabold font-serif text-navy-900 mt-0.5">Mot de passe oublié</h3>
-                <p class="text-xs text-gray-500 mt-1" id="resetMdpEmailInfo">Identifiez d'abord votre compte et votre établissement avant la réinitialisation.</p>
+                <p class="text-xs text-gray-500 mt-1" id="resetMdpEmailInfo">Réinitialisez votre accès avec votre clé personnelle ou demandez l'assistance SAH.</p>
             </div>
+
+            <!-- Sélecteur principal : Clé personnelle vs Assistance SAH -->
+            <div id="recupModeTabs" class="grid grid-cols-2 gap-2 mb-4">
+                <button type="button" id="recupTabCle" onclick="basculerModeRecuperation('cle')" class="py-2.5 px-3 rounded-xl text-xs font-extrabold border-2 border-navy-900 bg-navy-900 text-white transition cursor-pointer">
+                    🔑 Clé personnelle
+                </button>
+                <button type="button" id="recupTabAssistance" onclick="basculerModeRecuperation('assistance')" class="py-2.5 px-3 rounded-xl text-xs font-extrabold border-2 border-gray-200 bg-white text-gray-700 hover:border-navy-900 transition cursor-pointer">
+                    🛟 Assistance SAH
+                </button>
+            </div>
+
             <div id="resetMdpMsg" class="hidden mb-4 p-3 rounded-xl text-xs font-medium border"></div>
 
-            <!-- Étape 1 : Identification précise du compte (École, Fonction, Identifiant/Nom) -->
-            <form id="resetStepIdentification" onsubmit="event.preventDefault(); verifierCompteAvantOtp();" class="space-y-3.5">
-                <div>
-                    <label for="otpEcoleId" class="block text-xs font-bold uppercase tracking-wider text-navy-900 mb-1">Établissement scolaire *</label>
-                    <input type="search" id="rechercheOtpEcoleId" autocomplete="off" oninput="filtrerSelectEcolesConnexionCible('otpEcoleId', this.value)" class="w-full px-3 py-2 mb-1.5 bg-gray-50 border border-gray-200 rounded-xl text-xs focus:border-navy-900 focus:bg-white focus:outline-none" placeholder="🔍 Rechercher votre établissement...">
-                    <select id="otpEcoleId" required class="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-xl text-sm font-semibold focus:border-navy-900 focus:outline-none">
-                        <option value="">-- Choisissez votre établissement --</option>
-                    </select>
-                </div>
-                <div>
-                    <label for="otpRole" class="block text-xs font-bold uppercase tracking-wider text-navy-900 mb-1">Fonction dans l'établissement *</label>
-                    <select id="otpRole" required class="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-xl text-sm font-semibold focus:border-navy-900 focus:outline-none">
-                        <option value="directeur">Directeur / Fondateur d'école</option>
-                        <option value="enseignant">Enseignant(e)</option>
-                        <option value="secretaire">Secrétaire</option>
-                    </select>
-                </div>
-                <div>
-                    <label for="otpIdentifiant" class="block text-xs font-bold uppercase tracking-wider text-navy-900 mb-1">Identifiant ou Nom complet *</label>
-                    <input type="text" id="otpIdentifiant" required class="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:border-navy-900 focus:bg-white focus:outline-none" placeholder="Ex: paul.mensah ou Paul Mensah">
-                </div>
-                <div class="flex justify-end gap-2 pt-2">
-                    <button type="button" onclick="fermerModalResetMdp()" class="px-4 py-2.5 rounded-xl text-xs font-semibold text-gray-600 hover:bg-gray-100">Annuler</button>
-                    <button type="submit" id="btnVerifierCompteOtp" class="px-5 py-2.5 rounded-xl text-xs font-extrabold bg-navy-900 text-white hover:bg-navy-800 shadow-sm">Rechercher ce compte →</button>
-                </div>
-            </form>
+            <!-- ═══ MODE 1 : CLÉ PERSONNELLE ═══ -->
+            <div id="recupModeCle">
+                <!-- Étape 1 : Identifiant + Clé personnelle -->
+                <form id="recupCleStep1" onsubmit="event.preventDefault(); verifierCleRecupModal();" class="space-y-3.5">
+                    <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-[11.5px] text-amber-900 leading-relaxed">
+                        Saisissez votre <b>identifiant</b> et votre <b>clé personnelle SAH</b>. Après réinitialisation, cette clé est immédiatement invalidée et remplacée par une nouvelle clé.
+                    </div>
+                    <div>
+                        <label for="recupCleEcoleId" class="block text-xs font-bold uppercase tracking-wider text-navy-900 mb-1">Établissement scolaire</label>
+                        <input type="search" id="rechercheRecupCleEcoleId" autocomplete="off" oninput="filtrerSelectEcolesConnexionCible('recupCleEcoleId', this.value)" class="w-full px-3 py-2 mb-1.5 bg-gray-50 border border-gray-200 rounded-xl text-xs focus:border-navy-900 focus:bg-white focus:outline-none" placeholder="🔍 Rechercher votre établissement...">
+                        <select id="recupCleEcoleId" class="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-xl text-sm font-semibold focus:border-navy-900 focus:outline-none">
+                            <option value="">-- Choisissez votre établissement --</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="recupCleIdentifiant" class="block text-xs font-bold uppercase tracking-wider text-navy-900 mb-1">Identifiant ou e-mail *</label>
+                        <input type="text" id="recupCleIdentifiant" required autocomplete="username" class="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:border-navy-900 focus:bg-white focus:outline-none" placeholder="Ex: paul.mensah ou nom@gmail.com">
+                    </div>
+                    <div>
+                        <label for="recupCleSecret" class="block text-xs font-bold uppercase tracking-wider text-navy-900 mb-1">Clé de récupération personnelle *</label>
+                        <input type="text" id="recupCleSecret" required autocomplete="off" spellcheck="false" class="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-mono uppercase tracking-wider focus:border-navy-900 focus:bg-white focus:outline-none" placeholder="SAH-XXXX-XXXX-XXXX-XXXX">
+                    </div>
+                    <div class="flex justify-between items-center pt-2 gap-2">
+                        <button type="button" onclick="basculerModeRecuperation('assistance')" class="text-xs font-semibold text-orange-700 hover:underline bg-transparent border-0 p-0 cursor-pointer">Clé perdue ? Demander l'assistance SAH →</button>
+                        <button type="submit" id="btnVerifierCleRecup" class="px-5 py-2.5 rounded-xl text-xs font-extrabold bg-navy-900 text-white hover:bg-navy-800 shadow-sm cursor-pointer">Vérifier la clé →</button>
+                    </div>
+                </form>
 
-            <!-- Étape 2 : Confirmation du Gmail et envoi du code -->
-            <div id="resetStepEnvoiCode" class="hidden space-y-3.5">
-                <div id="otpResumeCompte" class="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900"></div>
-                <div id="otpAlerteAucunContact" class="hidden p-3.5 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-900 leading-relaxed"></div>
-
-                <div id="blocOtpEmail">
-                    <label for="otpInputEmail" class="block text-xs font-bold uppercase tracking-wider text-navy-900 mb-1">Confirmez votre adresse Gmail / E-mail *</label>
-                    <input type="email" id="otpInputEmail" class="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:border-navy-900 focus:bg-white focus:outline-none" placeholder="exemple@gmail.com" onkeydown="if(event.key==='Enter'){event.preventDefault(); envoyerCodeOtpRecuperation();}">
-                    <p class="text-[11px] text-gray-500 mt-1" id="otpHintEmail"></p>
-                </div>
-
-                <div class="flex justify-between items-center pt-2 gap-2">
-                    <button type="button" onclick="revenirEtapeIdentificationOtp()" class="text-xs font-semibold text-gray-500 hover:text-navy-900">← Changer de compte</button>
-                    <button type="button" id="btnEnvoyerCodeOtp" onclick="envoyerCodeOtpRecuperation()" class="px-5 py-2.5 rounded-xl text-xs font-extrabold bg-navy-900 text-white hover:bg-navy-800 shadow-sm">📧 Envoyer le code à 6 chiffres →</button>
-                </div>
+                <!-- Étape 2 : Nouveau mot de passe après vérification de la clé -->
+                <form id="recupCleStep2" onsubmit="event.preventDefault(); validerNouveauMdpCleModal();" class="hidden space-y-3.5">
+                    <div id="recupCleResumeCompte" class="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900"></div>
+                    <div>
+                        <label for="recupCleMdp1" class="block text-xs font-bold uppercase tracking-wider text-navy-900 mb-1">Nouveau mot de passe *</label>
+                        <input type="password" id="recupCleMdp1" required minlength="6" autocomplete="new-password" class="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:border-navy-900 focus:bg-white focus:outline-none" placeholder="Minimum 6 caractères">
+                    </div>
+                    <div>
+                        <label for="recupCleMdp2" class="block text-xs font-bold uppercase tracking-wider text-navy-900 mb-1">Confirmer le nouveau mot de passe *</label>
+                        <input type="password" id="recupCleMdp2" required minlength="6" autocomplete="new-password" class="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:border-navy-900 focus:bg-white focus:outline-none" placeholder="Retapez le mot de passe">
+                    </div>
+                    <div class="flex justify-between items-center pt-2 gap-2">
+                        <button type="button" onclick="revenirEtape1CleRecup()" class="text-xs font-semibold text-gray-500 hover:text-navy-900 bg-transparent border-0 p-0 cursor-pointer">← Retour</button>
+                        <button type="submit" id="btnValiderNouveauMdpCle" class="px-5 py-2.5 rounded-xl text-xs font-extrabold bg-gradient-to-r from-gold-500 to-gold-600 text-navy-950 hover:from-gold-600 hover:to-gold-700 shadow-sm cursor-pointer">Valider &amp; Changer →</button>
+                    </div>
+                </form>
             </div>
 
-            <!-- Étape 3 : Saisie du code à 6 chiffres + nouveau mot de passe -->
-            <form id="resetStepVerifierCode" onsubmit="event.preventDefault(); validerCodeOtpEtNouveauMdp();" class="hidden space-y-3.5">
-                <div id="blocSaisieCodeOtp">
-                    <div class="mb-3 p-3 rounded-xl bg-blue-50 border border-blue-200 text-[11.5px] text-blue-900 leading-relaxed">
-                        <b>Vérification par code (SAH Gestion Scolaire) :</b><br>
-                        Ouvrez votre boîte Gmail (vérifiez aussi les <i>Spams</i>) et saisissez ci-dessous le <b>code à 6 chiffres</b> reçu.
+            <!-- ═══ MODE 2 : ASSISTANCE SAH (MOT DE PASSE OUBLIÉ + CLÉ PERDUE) ═══ -->
+            <div id="recupModeAssistance" class="hidden space-y-3.5">
+                <div class="grid grid-cols-2 gap-2 bg-slate-100 p-1 rounded-xl">
+                    <button type="button" id="assistSubTabDemande" onclick="basculerSousModeAssistance('demande')" class="py-2 px-2.5 rounded-lg text-[11.5px] font-bold bg-white text-navy-900 shadow-sm cursor-pointer">📝 Demander l'assistance</button>
+                    <button type="button" id="assistSubTabCode" onclick="basculerSousModeAssistance('code')" class="py-2 px-2.5 rounded-lg text-[11.5px] font-bold text-gray-600 cursor-pointer">🎟️ J'ai un code temporaire</button>
+                </div>
+
+                <!-- Sous-mode A : Envoyer une demande d'assistance -->
+                <form id="recupAssistBlocDemande" onsubmit="event.preventDefault(); soumettreDemandeAssistanceModal();" class="space-y-3">
+                    <div class="p-3 rounded-xl bg-blue-50 border border-blue-200 text-[11.5px] text-blue-900 leading-relaxed">
+                        Si vous avez perdu votre mot de passe <b>et</b> votre clé personnelle, envoyez une demande ci-dessous. L'administrateur SAH vérifiera votre identité et générera un <b>code temporaire à usage unique</b>.
                     </div>
-                    <label for="resetCodeOtp" class="block text-xs font-bold uppercase tracking-wider text-navy-900 mb-1">Code à 6 chiffres reçu par Gmail *</label>
-                    <input type="text" id="resetCodeOtp" required maxlength="6" pattern="[0-9]{6}" inputmode="numeric" autocomplete="one-time-code" class="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-base tracking-widest text-center font-mono focus:border-navy-900 focus:bg-white focus:outline-none" placeholder="Ex: 123456">
+                    <div>
+                        <label for="recupAssistEcoleId" class="block text-xs font-bold uppercase tracking-wider text-navy-900 mb-1">Établissement scolaire *</label>
+                        <input type="search" id="rechercheRecupAssistEcoleId" autocomplete="off" oninput="filtrerSelectEcolesConnexionCible('recupAssistEcoleId', this.value)" class="w-full px-3 py-2 mb-1.5 bg-gray-50 border border-gray-200 rounded-xl text-xs focus:border-navy-900 focus:bg-white focus:outline-none" placeholder="🔍 Rechercher votre établissement...">
+                        <select id="recupAssistEcoleId" class="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-xl text-sm font-semibold focus:border-navy-900 focus:outline-none">
+                            <option value="">-- Choisissez votre établissement --</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="recupAssistIdentifiant" class="block text-xs font-bold uppercase tracking-wider text-navy-900 mb-1">Identifiant ou e-mail du compte *</label>
+                        <input type="text" id="recupAssistIdentifiant" required class="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:border-navy-900 focus:bg-white focus:outline-none" placeholder="Ex: paul.mensah ou nom@gmail.com">
+                    </div>
+                    <div>
+                        <label for="recupAssistNomDeclare" class="block text-xs font-bold uppercase tracking-wider text-navy-900 mb-1">Nom et prénom(s) complets *</label>
+                        <input type="text" id="recupAssistNomDeclare" required class="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:border-navy-900 focus:bg-white focus:outline-none" placeholder="Pour vérification d'identité par l'administrateur">
+                    </div>
+                    <div>
+                        <label for="recupAssistMotif" class="block text-xs font-bold uppercase tracking-wider text-navy-900 mb-1">Précision / contact (optionnel)</label>
+                        <input type="text" id="recupAssistMotif" class="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:border-navy-900 focus:bg-white focus:outline-none" placeholder="Ex: Clé perdue — joignable au 90 00 00 00">
+                    </div>
+                    <div class="flex justify-end gap-2 pt-1">
+                        <button type="button" onclick="fermerModalResetMdp()" class="px-4 py-2.5 rounded-xl text-xs font-semibold text-gray-600 hover:bg-gray-100">Fermer</button>
+                        <button type="submit" id="btnEnvoyerDemandeAssist" class="px-5 py-2.5 rounded-xl text-xs font-extrabold bg-navy-900 text-white hover:bg-navy-800 shadow-sm cursor-pointer">Envoyer la demande →</button>
+                    </div>
+                </form>
+
+                <!-- Confirmation après envoi -->
+                <div id="recupAssistDemandeOk" class="hidden space-y-3 p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-950">
+                    <div class="font-extrabold text-sm">✅ Demande d'assistance enregistrée</div>
+                    <p id="recupAssistDemandeOkText" class="leading-relaxed text-emerald-900"></p>
+                    <div class="flex flex-wrap gap-2 pt-1">
+                        <button type="button" onclick="basculerSousModeAssistance('code')" class="px-4 py-2 rounded-xl text-xs font-extrabold bg-navy-900 text-white hover:bg-navy-800 cursor-pointer">🎟️ Saisir le code temporaire reçu →</button>
+                        <button type="button" onclick="fermerModalResetMdp()" class="px-4 py-2 rounded-xl text-xs font-semibold bg-white border border-emerald-300 text-emerald-900 cursor-pointer">Fermer</button>
+                    </div>
                 </div>
-                <div>
-                    <label for="resetNouveauMdp1" class="block text-xs font-bold uppercase tracking-wider text-navy-900 mb-1">Nouveau mot de passe *</label>
-                    <input type="password" id="resetNouveauMdp1" required minlength="8" autocomplete="new-password" class="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:border-navy-900 focus:bg-white focus:outline-none" placeholder="Minimum 8 caractères">
+
+                <!-- Sous-mode B : Saisir le code temporaire fourni par l'administrateur SAH -->
+                <form id="recupAssistBlocCode" onsubmit="event.preventDefault(); validerCodeAssistanceModal();" class="hidden space-y-3">
+                    <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-[11.5px] text-amber-900 leading-relaxed">
+                        Saisissez le <b>code temporaire à usage unique</b> transmis par l'administrateur SAH (valable 24h) pour définir votre nouveau mot de passe.
+                    </div>
+                    <div>
+                        <label for="recupAssistCodeEcoleId" class="block text-xs font-bold uppercase tracking-wider text-navy-900 mb-1">Établissement scolaire</label>
+                        <input type="search" id="rechercheRecupAssistCodeEcoleId" autocomplete="off" oninput="filtrerSelectEcolesConnexionCible('recupAssistCodeEcoleId', this.value)" class="w-full px-3 py-2 mb-1.5 bg-gray-50 border border-gray-200 rounded-xl text-xs focus:border-navy-900 focus:bg-white focus:outline-none" placeholder="🔍 Rechercher votre établissement...">
+                        <select id="recupAssistCodeEcoleId" class="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-xl text-sm font-semibold focus:border-navy-900 focus:outline-none">
+                            <option value="">-- Choisissez votre établissement --</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="recupAssistCodeIdentifiant" class="block text-xs font-bold uppercase tracking-wider text-navy-900 mb-1">Identifiant ou e-mail *</label>
+                        <input type="text" id="recupAssistCodeIdentifiant" required class="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:border-navy-900 focus:bg-white focus:outline-none" placeholder="Ex: paul.mensah ou nom@gmail.com">
+                    </div>
+                    <div>
+                        <label for="recupAssistCodeTemp" class="block text-xs font-bold uppercase tracking-wider text-navy-900 mb-1">Code temporaire SAH *</label>
+                        <input type="text" id="recupAssistCodeTemp" required autocomplete="off" spellcheck="false" class="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-base font-mono uppercase tracking-widest text-center focus:border-navy-900 focus:bg-white focus:outline-none" placeholder="TMP-XXXX-XXXX">
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div>
+                            <label for="recupAssistCodeMdp1" class="block text-xs font-bold uppercase tracking-wider text-navy-900 mb-1">Nouveau mot de passe *</label>
+                            <input type="password" id="recupAssistCodeMdp1" required minlength="6" autocomplete="new-password" class="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:border-navy-900 focus:bg-white focus:outline-none" placeholder="Minimum 6 caractères">
+                        </div>
+                        <div>
+                            <label for="recupAssistCodeMdp2" class="block text-xs font-bold uppercase tracking-wider text-navy-900 mb-1">Confirmer *</label>
+                            <input type="password" id="recupAssistCodeMdp2" required minlength="6" autocomplete="new-password" class="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:border-navy-900 focus:bg-white focus:outline-none" placeholder="Retapez">
+                        </div>
+                    </div>
+                    <div class="flex justify-end gap-2 pt-1">
+                        <button type="button" onclick="fermerModalResetMdp()" class="px-4 py-2.5 rounded-xl text-xs font-semibold text-gray-600 hover:bg-gray-100">Annuler</button>
+                        <button type="submit" id="btnValiderCodeAssist" class="px-5 py-2.5 rounded-xl text-xs font-extrabold bg-gradient-to-r from-gold-500 to-gold-600 text-navy-950 hover:from-gold-600 hover:to-gold-700 shadow-sm cursor-pointer">Valider le code &amp; Changer →</button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- ═══ ÉTAPE FINALE : MOT DE PASSE MODIFIÉ + NOUVELLE CLÉ PERSONNELLE ═══ -->
+            <div id="recupSuccesStep" class="hidden space-y-4">
+                <div class="p-4 rounded-2xl bg-emerald-50 border-2 border-emerald-300 text-emerald-950 space-y-2">
+                    <div class="font-extrabold text-sm">✅ Mot de passe modifié avec succès !</div>
+                    <p class="text-xs text-emerald-900 leading-relaxed">
+                        Votre ancienne clé (ou code temporaire) a été <b>définitivement invalidée</b>. Voici votre <b>nouvelle clé de récupération personnelle</b> — copiez-la ou téléchargez-la dès maintenant :
+                    </p>
+                    <div class="bg-white border border-emerald-300 rounded-xl p-3 text-center">
+                        <div class="text-[10px] font-extrabold uppercase tracking-wider text-gray-500 mb-1">Nouvelle clé personnelle SAH</div>
+                        <div id="recupNouvelleCleValeur" class="font-mono font-black text-base sm:text-lg tracking-wider text-navy-900 select-all">SAH-XXXX-XXXX-XXXX-XXXX</div>
+                    </div>
+                    <div class="flex flex-wrap gap-2 pt-1">
+                        <button type="button" id="btnCopierNouvelleCle" onclick="copierNouvelleCleRecupModal()" class="flex-1 py-2 px-3 rounded-xl text-xs font-bold bg-navy-900 text-white hover:bg-navy-800 cursor-pointer">📋 Copier la clé</button>
+                        <button type="button" onclick="telechargerNouvelleCleRecupModal()" class="flex-1 py-2 px-3 rounded-xl text-xs font-bold bg-white border border-navy-900 text-navy-900 hover:bg-gray-50 cursor-pointer">📥 Télécharger (.txt)</button>
+                    </div>
                 </div>
-                <div>
-                    <label for="resetNouveauMdp2" class="block text-xs font-bold uppercase tracking-wider text-navy-900 mb-1">Confirmer le mot de passe *</label>
-                    <input type="password" id="resetNouveauMdp2" required minlength="8" autocomplete="new-password" class="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:border-navy-900 focus:bg-white focus:outline-none" placeholder="Retapez le mot de passe">
-                </div>
-                <div class="flex justify-between items-center pt-2 gap-2">
-                    <button type="button" id="btnRetourStepOtp" onclick="revenirEtape1Otp()" class="text-xs font-semibold text-gray-500 hover:text-navy-900">← Renvoyer / Changer</button>
-                    <button type="submit" id="btnValiderResetMdp" class="px-5 py-2.5 rounded-xl text-xs font-extrabold bg-gradient-to-r from-gold-500 to-gold-600 text-navy-950 hover:from-gold-600 hover:to-gold-700 shadow-sm">Valider le code &amp; Changer →</button>
-                </div>
-            </form>
+                <button type="button" onclick="terminerRecuperationEtConnecter()" class="w-full py-3 rounded-xl text-xs sm:text-sm font-extrabold bg-gradient-to-r from-gold-500 to-gold-600 text-navy-950 hover:from-gold-600 hover:to-gold-700 shadow-sm cursor-pointer">
+                    🔐 Aller à la connexion →
+                </button>
+            </div>
         </div>
     </div>
 
@@ -846,253 +940,16 @@
 
         const MSG_BLOCAGE_RESET_CREATEUR = "La réinitialisation en ligne n'est pas disponible pour ce compte.";
 
-        let OTP_CIBLE = '';
-        let OTP_COMPTE_IDENTIFIE = null;
-        let RECOVERY_USER_SESSION = null;
-
-        function revenirEtapeIdentificationOtp() {
-            RECOVERY_USER_SESSION = null;
-            OTP_COMPTE_IDENTIFIE = null;
-            document.getElementById('resetMdpMsg')?.classList.add('hidden');
-            document.getElementById('resetStepIdentification')?.classList.remove('hidden');
-            document.getElementById('resetStepEnvoiCode')?.classList.add('hidden');
-            document.getElementById('resetStepVerifierCode')?.classList.add('hidden');
-        }
-
-        function revenirEtape1Otp() {
-            if (!OTP_COMPTE_IDENTIFIE) {
-                revenirEtapeIdentificationOtp();
-                return;
-            }
-            RECOVERY_USER_SESSION = null;
-            document.getElementById('resetMdpMsg')?.classList.add('hidden');
-            document.getElementById('resetStepIdentification')?.classList.add('hidden');
-            document.getElementById('resetStepEnvoiCode')?.classList.remove('hidden');
-            document.getElementById('resetStepVerifierCode')?.classList.add('hidden');
-            document.getElementById('blocSaisieCodeOtp')?.classList.remove('hidden');
-            const codeEl = document.getElementById('resetCodeOtp');
-            if (codeEl) codeEl.required = false;
-        }
-
-        function ouvrirModalRecuperationOtp(preSaisie = '') {
-            const val = String(preSaisie || '').trim();
-            if (estIdentifiantCreateur(val)) {
-                afficherAlerte(MSG_BLOCAGE_RESET_CREATEUR, 'erreur');
-                return;
-            }
-            const modal = document.getElementById('modalResetMdp');
-            if (!modal) return;
-            revenirEtapeIdentificationOtp();
-
-            const selEcoleModal = document.getElementById('otpEcoleId');
-            const ecoleActuelle = document.getElementById('selectEcole')?.value.trim() || '';
-            remplirSelectEcolesModal(selEcoleModal, ecoleActuelle);
-
-            const identInput = document.getElementById('otpIdentifiant');
-            if (identInput) identInput.value = val;
-
-            const info = document.getElementById('resetMdpEmailInfo');
-            if (info) {
-                info.textContent = "Renseignez d'abord l'établissement, votre fonction et votre identifiant avant l'envoi de l'e-mail.";
-            }
-
-            modal.classList.remove('hidden');
-            setTimeout(() => {
-                if (!selEcoleModal?.value) selEcoleModal?.focus();
-                else identInput?.focus();
-            }, 80);
-        }
-
-        async function verifierCompteAvantOtp() {
-            document.getElementById('resetMdpMsg')?.classList.add('hidden');
-            const ecoleId = document.getElementById('otpEcoleId')?.value.trim() || '';
-            const role = document.getElementById('otpRole')?.value.trim() || '';
-            const identifiant = document.getElementById('otpIdentifiant')?.value.trim() || '';
-
-            if (!ecoleId) {
-                afficherMsgResetMdp('Veuillez choisir votre établissement scolaire.');
-                document.getElementById('otpEcoleId')?.focus();
-                return;
-            }
-            if (!role || role === 'super_admin') {
-                afficherMsgResetMdp('Veuillez sélectionner une fonction d\'établissement valide.');
-                return;
-            }
-            if (!identifiant) {
-                afficherMsgResetMdp('Veuillez indiquer votre identifiant ou nom complet.');
-                document.getElementById('otpIdentifiant')?.focus();
-                return;
-            }
-            if (estIdentifiantCreateur(identifiant)) {
-                afficherMsgResetMdp(MSG_BLOCAGE_RESET_CREATEUR);
-                return;
-            }
-
-            const btn = document.getElementById('btnVerifierCompteOtp');
-            if (btn) { btn.disabled = true; btn.textContent = 'Recherche...'; }
-
-            try {
-                let trouve = null;
-
-                if (typeof supabaseClient !== 'undefined' && typeof supabaseClient.rpc === 'function') {
-                    const { data: rpcRes, error: rpcErr } = await supabaseClient.rpc('verifier_compte_pour_recuperation', {
-                        p_ecole_id: ecoleId,
-                        p_role: role,
-                        p_identifiant: identifiant
-                    });
-                    if (!rpcErr && rpcRes) {
-                        const row = Array.isArray(rpcRes) ? rpcRes[0] : rpcRes;
-                        if (row && row.trouve) {
-                            trouve = row;
-                        } else if (row && row.trouve === false) {
-                            throw new Error("Aucun compte ne correspond à cet établissement, cette fonction et cet identifiant.");
-                        }
-                    }
-                }
-
-                // Fallback si le RPC n'est pas encore déployé sur Supabase
-                if (!trouve && typeof rechercherCompteParEmail === 'function' && identifiant.includes('@')) {
-                    const rech = await rechercherCompteParEmail(identifiant.toLowerCase());
-                    if (rech?.existe && rech.profil) {
-                        if (rech.profil.role === 'super_admin' || estIdentifiantCreateur(rech.profil.email || rech.profil.identifiant)) {
-                            throw new Error(MSG_BLOCAGE_RESET_CREATEUR);
-                        }
-                        if (rech.profil.ecole_id && String(rech.profil.ecole_id) !== String(ecoleId)) {
-                            throw new Error("Aucun compte ne correspond à cet établissement, cette fonction et cet identifiant.");
-                        }
-                        if (rech.profil.role && String(rech.profil.role).toLowerCase() !== role.toLowerCase()) {
-                            throw new Error("Aucun compte ne correspond à cet établissement, cette fonction et cet identifiant.");
-                        }
-                        const ecOpt = document.getElementById('otpEcoleId')?.selectedOptions?.[0]?.textContent || '';
-                        const em = String(rech.profil.email || '').toLowerCase();
-                        const emValide = em.includes('@') && !em.endsWith('@sah-ecole.local');
-                        const telBrutFb = String(rech.profil.telephone || '').replace(/[^0-9+]/g, '');
-                        trouve = {
-                            trouve: true,
-                            nom_ecole: ecOpt,
-                            nom_complet: rech.profil.nom_complet || identifiant,
-                            role: rech.profil.role || role,
-                            a_email: emValide,
-                            email_masque: emValide ? (em.split('@')[0].slice(0, 2) + '***@' + em.split('@')[1]) : '',
-                            a_telephone: telBrutFb.length >= 6,
-                            tel_masque: telBrutFb.length >= 4 ? ('•••• ' + telBrutFb.slice(-4)) : '',
-                            _modeFallback: true
-                        };
-                    }
-                }
-
-                if (!trouve || !trouve.trouve) {
-                    throw new Error("Compte introuvable pour cet établissement, cette fonction et cet identifiant.");
-                }
-
-                OTP_COMPTE_IDENTIFIE = {
-                    ecole_id: ecoleId,
-                    role,
-                    identifiant,
-                    ...trouve
-                };
-
-                const libRole = {
-                    directeur: 'Directeur',
-                    enseignant: 'Enseignant',
-                    secretaire: 'Secrétaire'
-                }[role] || role;
-
-                const resumeEl = document.getElementById('otpResumeCompte');
-                if (resumeEl) {
-                    resumeEl.innerHTML = `
-                        <div class="font-bold text-sm text-emerald-950">✅ Compte trouvé : ${escHtmlConn(trouve.nom_complet || identifiant)}</div>
-                        <div class="text-emerald-800 mt-0.5">${escHtmlConn(libRole)} · ${escHtmlConn(trouve.nom_ecole || 'Établissement')}</div>
-                    `;
-                }
-
-                const alerteAucunEl = document.getElementById('otpAlerteAucunContact');
-                const blocOtpEmailEl = document.getElementById('blocOtpEmail');
-                const btnEnvoyerOtpEl = document.getElementById('btnEnvoyerCodeOtp');
-                if (alerteAucunEl) {
-                    if (!trouve.a_email) {
-                        alerteAucunEl.innerHTML = `
-                            <b>⚠️ Aucune adresse Gmail / e-mail réelle n'est enregistrée sur ce compte.</b><br>
-                            Contactez le <b>Directeur</b> de votre établissement pour qu'il ajoute votre Gmail dans <i>Administration → Comptes</i> ou vous génère un nouvel accès avec votre Gmail.
-                        `;
-                        alerteAucunEl.classList.remove('hidden');
-                        blocOtpEmailEl?.classList.add('hidden');
-                        btnEnvoyerOtpEl?.classList.add('hidden');
-                    } else {
-                        alerteAucunEl.classList.add('hidden');
-                        blocOtpEmailEl?.classList.remove('hidden');
-                        btnEnvoyerOtpEl?.classList.remove('hidden');
-                    }
-                }
-
-                const hintEm = document.getElementById('otpHintEmail');
-                if (hintEm) {
-                    hintEm.textContent = trouve.a_email && trouve.email_masque
-                        ? `Adresse enregistrée : ${trouve.email_masque}`
-                        : "Aucune adresse Gmail n'est enregistrée sur ce compte.";
-                }
-
-                document.getElementById('resetStepIdentification')?.classList.add('hidden');
-                document.getElementById('resetStepEnvoiCode')?.classList.remove('hidden');
-
-                const inpEm = document.getElementById('otpInputEmail');
-                if (inpEm) inpEm.value = (identifiant.includes('@') && !identifiant.toLowerCase().endsWith('@sah-ecole.local')) ? identifiant.toLowerCase() : '';
-            } catch (err) {
-                afficherMsgResetMdp(err?.message || "Impossible d'identifier ce compte.");
-            } finally {
-                if (btn) { btn.disabled = false; btn.textContent = 'Rechercher ce compte →'; }
-            }
-        }
-
-        function demanderReinitialisationMdp() {
-            const saisie = (document.getElementById('email')?.value || '').trim();
-            if (estIdentifiantCreateur(saisie)) {
-                afficherAlerte(MSG_BLOCAGE_RESET_CREATEUR, 'erreur');
-                return;
-            }
-            ouvrirModalRecuperationOtp(saisie);
-        }
-
-        function demanderReinitialisationMdpModal() {
-            const saisie = (GMAIL_EMAIL_ACTUEL || document.getElementById('gmailInputEmail')?.value || '').trim();
-            if (estIdentifiantCreateur(saisie)) {
-                afficherMsgModalGmail(MSG_BLOCAGE_RESET_CREATEUR);
-                return;
-            }
-            fermerModalGmail();
-            ouvrirModalRecuperationOtp(saisie);
-        }
-
-        function ouvrirModalResetMdp(session = null) {
-            const emailUser = String(session?.user?.email || '').toLowerCase();
-            if (estIdentifiantCreateur(emailUser)) {
-                try { supabaseClient?.auth?.signOut?.(); } catch (_) {}
-                afficherAlerte(MSG_BLOCAGE_RESET_CREATEUR, 'erreur');
-                return;
-            }
-            RECOVERY_USER_SESSION = session || RECOVERY_USER_SESSION;
-            const modal = document.getElementById('modalResetMdp');
-            if (!modal) return;
-            const info = document.getElementById('resetMdpEmailInfo');
-            if (info) {
-                info.textContent = emailUser
-                    ? `Compte concerné : ${emailUser}. Choisissez votre nouveau mot de passe (minimum 8 caractères).`
-                    : 'Saisissez votre nouveau mot de passe sécurisé (minimum 8 caractères).';
-            }
-            document.getElementById('resetMdpMsg')?.classList.add('hidden');
-            document.getElementById('resetStepIdentification')?.classList.add('hidden');
-            document.getElementById('resetStepEnvoiCode')?.classList.add('hidden');
-            document.getElementById('resetStepVerifierCode')?.classList.remove('hidden');
-            document.getElementById('blocSaisieCodeOtp')?.classList.add('hidden');
-            const codeEl = document.getElementById('resetCodeOtp');
-            if (codeEl) codeEl.required = false;
-            const m1 = document.getElementById('resetNouveauMdp1');
-            const m2 = document.getElementById('resetNouveauMdp2');
-            if (m1) m1.value = '';
-            if (m2) m2.value = '';
-            modal.classList.remove('hidden');
-            setTimeout(() => m1?.focus(), 80);
-        }
+        let RECUP_STATE = {
+            mode: 'cle',
+            sousModeAssist: 'demande',
+            ecoleId: '',
+            identifiant: '',
+            cleVerifiee: '',
+            nouvelleCle: '',
+            nomComplet: '',
+            ecoleNom: ''
+        };
 
         function fermerModalResetMdp() {
             document.getElementById('modalResetMdp')?.classList.add('hidden');
@@ -1108,74 +965,320 @@
             box.classList.remove('hidden');
         }
 
-        async function envoyerCodeOtpRecuperation() {
+        function basculerModeRecuperation(mode) {
+            RECUP_STATE.mode = mode === 'assistance' ? 'assistance' : 'cle';
             document.getElementById('resetMdpMsg')?.classList.add('hidden');
-            if (!OTP_COMPTE_IDENTIFIE) {
-                revenirEtapeIdentificationOtp();
-                afficherMsgResetMdp("Identifiez d'abord le compte à restaurer.");
-                return;
-            }
-            const btn = document.getElementById('btnEnvoyerCodeOtp');
-            const email = (document.getElementById('otpInputEmail')?.value || '').trim().toLowerCase();
-            if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.endsWith('@sah-ecole.local')) {
-                afficherMsgResetMdp('Veuillez saisir une véritable adresse Gmail ou e-mail personnelle.');
-                return;
-            }
-            if (estIdentifiantCreateur(email)) {
-                afficherMsgResetMdp(MSG_BLOCAGE_RESET_CREATEUR);
-                return;
-            }
-            if (btn) { btn.disabled = true; btn.textContent = 'Vérification & envoi...'; }
-            try {
-                if (!OTP_COMPTE_IDENTIFIE._modeFallback && typeof supabaseClient.rpc === 'function') {
-                    const { data: matchOk, error: errMatch } = await supabaseClient.rpc('verifier_contact_recuperation', {
-                        p_ecole_id: OTP_COMPTE_IDENTIFIE.ecole_id,
-                        p_role: OTP_COMPTE_IDENTIFIE.role,
-                        p_identifiant: OTP_COMPTE_IDENTIFIE.identifiant,
-                        p_canal: 'email',
-                        p_contact: email
-                    });
-                    if (!errMatch && matchOk === false) {
-                        throw new Error("Cette adresse Gmail ne correspond pas à celle enregistrée pour ce compte.");
-                    }
-                }
+            document.getElementById('recupSuccesStep')?.classList.add('hidden');
+            document.getElementById('recupModeTabs')?.classList.remove('hidden');
 
-                const { error } = await supabaseClient.auth.resetPasswordForEmail(email);
-                if (error) throw error;
-                OTP_CIBLE = email;
-                document.getElementById('resetStepEnvoiCode')?.classList.add('hidden');
-                document.getElementById('resetStepVerifierCode')?.classList.remove('hidden');
-                document.getElementById('blocSaisieCodeOtp')?.classList.remove('hidden');
-                const codeEl = document.getElementById('resetCodeOtp');
-                if (codeEl) { codeEl.required = true; codeEl.value = ''; setTimeout(() => codeEl.focus(), 80); }
-                afficherMsgResetMdp(`Code à 6 chiffres envoyé à ${email} ! Consultez votre boîte Gmail (ou les Spams) et saisissez le code ci-dessous.`, 'succes');
-            } catch (err) {
-                const m = String(err?.message || '');
-                if (m.toLowerCase().includes('rate limit') || m.toLowerCase().includes('security purposes')) {
-                    afficherMsgResetMdp("Un code vient déjà d'être envoyé récemment. Patientez quelques secondes avant de réessayer et vérifiez votre boîte Gmail (y compris les Spams).");
-                } else if (m.toLowerCase().includes('signups not allowed')) {
-                    afficherMsgResetMdp("Ce compte n'est pas encore activé pour la réinitialisation par e-mail. Contactez le directeur de votre établissement.");
-                } else {
-                    afficherMsgResetMdp(m || "Impossible d'envoyer le code sur cette adresse Gmail.");
+            const tabCle = document.getElementById('recupTabCle');
+            const tabAssist = document.getElementById('recupTabAssistance');
+            const blocCle = document.getElementById('recupModeCle');
+            const blocAssist = document.getElementById('recupModeAssistance');
+
+            if (RECUP_STATE.mode === 'cle') {
+                blocCle?.classList.remove('hidden');
+                blocAssist?.classList.add('hidden');
+                if (tabCle) tabCle.className = 'py-2.5 px-3 rounded-xl text-xs font-extrabold border-2 border-navy-900 bg-navy-900 text-white transition cursor-pointer';
+                if (tabAssist) tabAssist.className = 'py-2.5 px-3 rounded-xl text-xs font-extrabold border-2 border-gray-200 bg-white text-gray-700 hover:border-navy-900 transition cursor-pointer';
+                revenirEtape1CleRecup();
+            } else {
+                blocCle?.classList.add('hidden');
+                blocAssist?.classList.remove('hidden');
+                if (tabAssist) tabAssist.className = 'py-2.5 px-3 rounded-xl text-xs font-extrabold border-2 border-navy-900 bg-navy-900 text-white transition cursor-pointer';
+                if (tabCle) tabCle.className = 'py-2.5 px-3 rounded-xl text-xs font-extrabold border-2 border-gray-200 bg-white text-gray-700 hover:border-navy-900 transition cursor-pointer';
+                const idSaisi = document.getElementById('recupCleIdentifiant')?.value.trim() || '';
+                const ecSaisi = document.getElementById('recupCleEcoleId')?.value || '';
+                if (idSaisi) {
+                    const aId = document.getElementById('recupAssistIdentifiant');
+                    const cId = document.getElementById('recupAssistCodeIdentifiant');
+                    if (aId && !aId.value) aId.value = idSaisi;
+                    if (cId && !cId.value) cId.value = idSaisi;
                 }
-            } finally {
-                if (btn) { btn.disabled = false; btn.textContent = "📧 Envoyer le code à 6 chiffres →"; }
+                if (ecSaisi) {
+                    const aEc = document.getElementById('recupAssistEcoleId');
+                    const cEc = document.getElementById('recupAssistCodeEcoleId');
+                    if (aEc && !aEc.value) aEc.value = ecSaisi;
+                    if (cEc && !cEc.value) cEc.value = ecSaisi;
+                }
+                basculerSousModeAssistance(RECUP_STATE.sousModeAssist || 'demande');
             }
         }
 
-        async function validerCodeOtpEtNouveauMdp() {
-            const m1 = (document.getElementById('resetNouveauMdp1')?.value || '').trim();
-            const m2 = (document.getElementById('resetNouveauMdp2')?.value || '').trim();
-            const code = (document.getElementById('resetCodeOtp')?.value || '').replace(/\s+/g, '');
-            const besoinCode = !document.getElementById('blocSaisieCodeOtp')?.classList.contains('hidden');
+        function basculerSousModeAssistance(sousMode) {
+            RECUP_STATE.sousModeAssist = sousMode === 'code' ? 'code' : 'demande';
+            document.getElementById('resetMdpMsg')?.classList.add('hidden');
+            const tabDem = document.getElementById('assistSubTabDemande');
+            const tabCode = document.getElementById('assistSubTabCode');
+            const blocDem = document.getElementById('recupAssistBlocDemande');
+            const blocOk = document.getElementById('recupAssistDemandeOk');
+            const blocCode = document.getElementById('recupAssistBlocCode');
 
-            if (besoinCode && !/^\d{6}$/.test(code)) {
-                afficherMsgResetMdp('Veuillez saisir le code exact à 6 chiffres reçu dans votre boîte Gmail.');
-                document.getElementById('resetCodeOtp')?.focus();
+            blocOk?.classList.add('hidden');
+            if (RECUP_STATE.sousModeAssist === 'demande') {
+                blocDem?.classList.remove('hidden');
+                blocCode?.classList.add('hidden');
+                if (tabDem) tabDem.className = 'py-2 px-2.5 rounded-lg text-[11.5px] font-bold bg-white text-navy-900 shadow-sm cursor-pointer';
+                if (tabCode) tabCode.className = 'py-2 px-2.5 rounded-lg text-[11.5px] font-bold text-gray-600 cursor-pointer';
+            } else {
+                blocDem?.classList.add('hidden');
+                blocCode?.classList.remove('hidden');
+                if (tabCode) tabCode.className = 'py-2 px-2.5 rounded-lg text-[11.5px] font-bold bg-white text-navy-900 shadow-sm cursor-pointer';
+                if (tabDem) tabDem.className = 'py-2 px-2.5 rounded-lg text-[11.5px] font-bold text-gray-600 cursor-pointer';
+            }
+        }
+
+        function revenirEtape1CleRecup() {
+            document.getElementById('resetMdpMsg')?.classList.add('hidden');
+            document.getElementById('recupCleStep1')?.classList.remove('hidden');
+            document.getElementById('recupCleStep2')?.classList.add('hidden');
+            document.getElementById('recupSuccesStep')?.classList.add('hidden');
+            const m1 = document.getElementById('recupCleMdp1');
+            const m2 = document.getElementById('recupCleMdp2');
+            if (m1) m1.value = '';
+            if (m2) m2.value = '';
+        }
+
+        function ouvrirModalRecuperationSah(preSaisie = '') {
+            const val = String(preSaisie || '').trim();
+            if (estIdentifiantCreateur(val)) {
+                afficherAlerte(MSG_BLOCAGE_RESET_CREATEUR, 'erreur');
                 return;
             }
-            if (m1.length < 8) {
-                afficherMsgResetMdp('Le nouveau mot de passe doit contenir au moins 8 caractères.');
+            const modal = document.getElementById('modalResetMdp');
+            if (!modal) return;
+
+            RECUP_STATE = {
+                mode: 'cle',
+                sousModeAssist: 'demande',
+                ecoleId: '',
+                identifiant: val,
+                cleVerifiee: '',
+                nouvelleCle: '',
+                nomComplet: '',
+                ecoleNom: ''
+            };
+
+            const ecoleActuelle = document.getElementById('selectEcole')?.value.trim() || '';
+            ['recupCleEcoleId', 'recupAssistEcoleId', 'recupAssistCodeEcoleId'].forEach(selId => {
+                remplirSelectEcolesModal(document.getElementById(selId), ecoleActuelle);
+            });
+
+            ['recupCleIdentifiant', 'recupAssistIdentifiant', 'recupAssistCodeIdentifiant'].forEach(inpId => {
+                const el = document.getElementById(inpId);
+                if (el) el.value = val;
+            });
+            ['recupCleSecret', 'recupCleMdp1', 'recupCleMdp2', 'recupAssistNomDeclare', 'recupAssistMotif', 'recupAssistCodeTemp', 'recupAssistCodeMdp1', 'recupAssistCodeMdp2'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.value = '';
+            });
+
+            basculerModeRecuperation('cle');
+            modal.classList.remove('hidden');
+            setTimeout(() => {
+                const target = !val ? document.getElementById('recupCleIdentifiant') : document.getElementById('recupCleSecret');
+                target?.focus();
+            }, 80);
+        }
+
+        function demanderReinitialisationMdp() {
+            const saisie = (document.getElementById('email')?.value || '').trim();
+            if (estIdentifiantCreateur(saisie)) {
+                afficherAlerte(MSG_BLOCAGE_RESET_CREATEUR, 'erreur');
+                return;
+            }
+            ouvrirModalRecuperationSah(saisie);
+        }
+
+        function demanderReinitialisationMdpModal() {
+            const saisie = (GMAIL_EMAIL_ACTUEL || document.getElementById('gmailInputEmail')?.value || '').trim();
+            if (estIdentifiantCreateur(saisie)) {
+                afficherMsgModalGmail(MSG_BLOCAGE_RESET_CREATEUR);
+                return;
+            }
+            fermerModalGmail();
+            ouvrirModalRecuperationSah(saisie);
+        }
+
+        async function verifierCleRecupModal() {
+            document.getElementById('resetMdpMsg')?.classList.add('hidden');
+            const ecoleId = document.getElementById('recupCleEcoleId')?.value.trim() || '';
+            const identifiant = document.getElementById('recupCleIdentifiant')?.value.trim() || '';
+            const cle = document.getElementById('recupCleSecret')?.value.trim() || '';
+
+            if (!identifiant) {
+                afficherMsgResetMdp('Veuillez saisir votre identifiant ou adresse e-mail.');
+                document.getElementById('recupCleIdentifiant')?.focus();
+                return;
+            }
+            if (estIdentifiantCreateur(identifiant)) {
+                afficherMsgResetMdp(MSG_BLOCAGE_RESET_CREATEUR);
+                return;
+            }
+            if (!ecoleId && !identifiant.includes('@')) {
+                afficherMsgResetMdp('Veuillez choisir votre établissement scolaire dans la liste.');
+                document.getElementById('recupCleEcoleId')?.focus();
+                return;
+            }
+            if (!cle || normaliserSecretRecuperation(cle).length < 12) {
+                afficherMsgResetMdp('Veuillez saisir votre clé personnelle complète (format SAH-XXXX-XXXX-XXXX-XXXX).');
+                document.getElementById('recupCleSecret')?.focus();
+                return;
+            }
+
+            const btn = document.getElementById('btnVerifierCleRecup');
+            if (btn) { btn.disabled = true; btn.textContent = 'Vérification...'; }
+
+            try {
+                const res = await verifierCleRecuperationCompte({
+                    ecoleId: ecoleId || null,
+                    identifiant,
+                    cle
+                });
+                RECUP_STATE.ecoleId = ecoleId || '';
+                RECUP_STATE.identifiant = res.identifiant || identifiant;
+                RECUP_STATE.cleVerifiee = cle;
+                RECUP_STATE.nomComplet = res.nom_complet || identifiant;
+                RECUP_STATE.ecoleNom = res.nom_ecole || '';
+
+                const libRole = { directeur: 'Directeur', enseignant: 'Enseignant', secretaire: 'Secrétaire' }[res.role] || res.role || '';
+                const resumeEl = document.getElementById('recupCleResumeCompte');
+                if (resumeEl) {
+                    resumeEl.innerHTML = `
+                        <div class="font-bold text-sm text-emerald-950">✅ Clé personnelle vérifiée : ${escHtmlConn(res.nom_complet || identifiant)}</div>
+                        <div class="text-emerald-800 mt-0.5">${libRole ? escHtmlConn(libRole) + ' · ' : ''}${escHtmlConn(res.nom_ecole || 'Établissement scolaire')}</div>
+                    `;
+                }
+                document.getElementById('recupCleStep1')?.classList.add('hidden');
+                document.getElementById('recupCleStep2')?.classList.remove('hidden');
+                setTimeout(() => document.getElementById('recupCleMdp1')?.focus(), 60);
+            } catch (err) {
+                afficherMsgResetMdp(err?.message || 'Clé personnelle ou identifiant invalide.');
+            } finally {
+                if (btn) { btn.disabled = false; btn.textContent = 'Vérifier la clé →'; }
+            }
+        }
+
+        function afficherSuccesRecuperationAvecNouvelleCle({ nouvelleCle, identifiant, nomComplet, ecoleId, ecoleNom }) {
+            RECUP_STATE.nouvelleCle = nouvelleCle || '';
+            RECUP_STATE.identifiant = identifiant || RECUP_STATE.identifiant;
+            RECUP_STATE.nomComplet = nomComplet || RECUP_STATE.nomComplet;
+            RECUP_STATE.ecoleId = ecoleId || RECUP_STATE.ecoleId;
+            RECUP_STATE.ecoleNom = ecoleNom || RECUP_STATE.ecoleNom;
+
+            document.getElementById('resetMdpMsg')?.classList.add('hidden');
+            document.getElementById('recupModeTabs')?.classList.add('hidden');
+            document.getElementById('recupModeCle')?.classList.add('hidden');
+            document.getElementById('recupModeAssistance')?.classList.add('hidden');
+
+            const cleEl = document.getElementById('recupNouvelleCleValeur');
+            if (cleEl) cleEl.textContent = nouvelleCle || 'Clé renouvelée';
+            document.getElementById('recupSuccesStep')?.classList.remove('hidden');
+        }
+
+        async function validerNouveauMdpCleModal() {
+            document.getElementById('resetMdpMsg')?.classList.add('hidden');
+            const m1 = document.getElementById('recupCleMdp1')?.value || '';
+            const m2 = document.getElementById('recupCleMdp2')?.value || '';
+            if (m1.length < 6) {
+                afficherMsgResetMdp('Le nouveau mot de passe doit contenir au moins 6 caractères.');
+                return;
+            }
+            if (m1 !== m2) {
+                afficherMsgResetMdp('Les deux mots de passe saisis ne correspondent pas.');
+                return;
+            }
+            const btn = document.getElementById('btnValiderNouveauMdpCle');
+            if (btn) { btn.disabled = true; btn.textContent = 'Mise à jour...'; }
+
+            try {
+                const res = await reinitialiserMdpAvecCleRecuperation({
+                    ecoleId: RECUP_STATE.ecoleId || null,
+                    identifiant: RECUP_STATE.identifiant,
+                    cle: RECUP_STATE.cleVerifiee,
+                    nouveauMdp: m1
+                });
+                afficherSuccesRecuperationAvecNouvelleCle({
+                    nouvelleCle: res.nouvelle_cle,
+                    identifiant: res.identifiant || RECUP_STATE.identifiant,
+                    nomComplet: res.nom_complet || RECUP_STATE.nomComplet,
+                    ecoleId: RECUP_STATE.ecoleId,
+                    ecoleNom: RECUP_STATE.ecoleNom
+                });
+            } catch (err) {
+                afficherMsgResetMdp(err?.message || 'Impossible de modifier le mot de passe.');
+            } finally {
+                if (btn) { btn.disabled = false; btn.textContent = 'Valider & Changer →'; }
+            }
+        }
+
+        async function soumettreDemandeAssistanceModal() {
+            document.getElementById('resetMdpMsg')?.classList.add('hidden');
+            const ecoleId = document.getElementById('recupAssistEcoleId')?.value.trim() || '';
+            const identifiant = document.getElementById('recupAssistIdentifiant')?.value.trim() || '';
+            const nomDeclare = document.getElementById('recupAssistNomDeclare')?.value.trim() || '';
+            const motif = document.getElementById('recupAssistMotif')?.value.trim() || '';
+
+            if (!identifiant || estIdentifiantCreateur(identifiant)) {
+                afficherMsgResetMdp(estIdentifiantCreateur(identifiant) ? MSG_BLOCAGE_RESET_CREATEUR : 'Veuillez saisir votre identifiant.');
+                return;
+            }
+            if (!ecoleId && !identifiant.includes('@')) {
+                afficherMsgResetMdp('Veuillez choisir votre établissement scolaire.');
+                return;
+            }
+            if (!nomDeclare) {
+                afficherMsgResetMdp('Veuillez saisir votre nom complet pour permettre la vérification de votre identité.');
+                return;
+            }
+
+            const btn = document.getElementById('btnEnvoyerDemandeAssist');
+            if (btn) { btn.disabled = true; btn.textContent = 'Envoi...'; }
+            try {
+                const res = await creerDemandeAssistanceRecuperation({
+                    ecoleId: ecoleId || null,
+                    identifiant,
+                    nomDeclare,
+                    motif
+                });
+                const cId = document.getElementById('recupAssistCodeIdentifiant');
+                const cEc = document.getElementById('recupAssistCodeEcoleId');
+                if (cId) cId.value = identifiant;
+                if (cEc && ecoleId) cEc.value = ecoleId;
+
+                document.getElementById('recupAssistBlocDemande')?.classList.add('hidden');
+                const okTxt = document.getElementById('recupAssistDemandeOkText');
+                if (okTxt) okTxt.textContent = res.message || "Votre demande a été transmise à l'administrateur SAH. Dès vérification de votre identité, saisissez le code temporaire reçu dans l'onglet « J'ai un code temporaire ».";
+                document.getElementById('recupAssistDemandeOk')?.classList.remove('hidden');
+            } catch (err) {
+                afficherMsgResetMdp(err?.message || "Impossible d'envoyer la demande d'assistance.");
+            } finally {
+                if (btn) { btn.disabled = false; btn.textContent = 'Envoyer la demande →'; }
+            }
+        }
+
+        async function validerCodeAssistanceModal() {
+            document.getElementById('resetMdpMsg')?.classList.add('hidden');
+            const ecoleId = document.getElementById('recupAssistCodeEcoleId')?.value.trim() || '';
+            const identifiant = document.getElementById('recupAssistCodeIdentifiant')?.value.trim() || '';
+            const codeTemporaire = document.getElementById('recupAssistCodeTemp')?.value.trim() || '';
+            const m1 = document.getElementById('recupAssistCodeMdp1')?.value || '';
+            const m2 = document.getElementById('recupAssistCodeMdp2')?.value || '';
+
+            if (!identifiant || estIdentifiantCreateur(identifiant)) {
+                afficherMsgResetMdp(estIdentifiantCreateur(identifiant) ? MSG_BLOCAGE_RESET_CREATEUR : 'Veuillez saisir votre identifiant.');
+                return;
+            }
+            if (!ecoleId && !identifiant.includes('@')) {
+                afficherMsgResetMdp('Veuillez choisir votre établissement scolaire.');
+                return;
+            }
+            if (!codeTemporaire || normaliserSecretRecuperation(codeTemporaire).length < 6) {
+                afficherMsgResetMdp('Veuillez saisir le code temporaire complet (ex: TMP-XXXX-XXXX).');
+                return;
+            }
+            if (m1.length < 6) {
+                afficherMsgResetMdp('Le nouveau mot de passe doit contenir au moins 6 caractères.');
                 return;
             }
             if (m1 !== m2) {
@@ -1183,85 +1286,67 @@
                 return;
             }
 
-            const btn = document.getElementById('btnValiderResetMdp');
-            if (btn) {
-                btn.disabled = true;
-                btn.textContent = 'Enregistrement...';
-            }
-
+            const btn = document.getElementById('btnValiderCodeAssist');
+            if (btn) { btn.disabled = true; btn.textContent = 'Validation...'; }
             try {
-                let userRec = RECOVERY_USER_SESSION?.user || null;
-
-                if (besoinCode) {
-                    if (!OTP_CIBLE) throw new Error('Adresse Gmail cible manquante. Recommencez la demande.');
-                    if (estIdentifiantCreateur(OTP_CIBLE)) throw new Error(MSG_BLOCAGE_RESET_CREATEUR);
-
-                    let verif = await supabaseClient.auth.verifyOtp({ email: OTP_CIBLE, token: code, type: 'recovery' });
-                    if (verif.error) {
-                        verif = await supabaseClient.auth.verifyOtp({ email: OTP_CIBLE, token: code, type: 'email' });
-                    }
-                    if (verif.error) {
-                        verif = await supabaseClient.auth.verifyOtp({ email: OTP_CIBLE, token: code, type: 'magiclink' });
-                    }
-                    if (verif.error) throw new Error('Code à 6 chiffres invalide ou expiré. Vérifiez votre boîte Gmail ou renvoyez un nouveau code.');
-                    userRec = verif.data?.user || userRec;
-                }
-
-                const emailVerifie = String(userRec?.email || OTP_CIBLE || '').toLowerCase();
-                if (estIdentifiantCreateur(emailVerifie)) {
-                    try { await supabaseClient.auth.signOut(); } catch (_) {}
-                    throw new Error(MSG_BLOCAGE_RESET_CREATEUR);
-                }
-
-                const { data, error } = await supabaseClient.auth.updateUser({ password: m1 });
-                if (error) throw error;
-                userRec = data?.user || userRec;
-                const emailUser = String(userRec?.email || emailVerifie || '').toLowerCase();
-
-                if (typeof hacherMotDePasse === 'function') {
-                    const hashMdp = await hacherMotDePasse(m1);
-                    if (userRec?.id && hashMdp) {
-                        try {
-                            await supabaseClient.from('profiles').update({ mot_de_passe: hashMdp }).eq('id', userRec.id);
-                        } catch (_) {}
-                        try {
-                            if (typeof getLocalStore === 'function' && typeof saveLocalStore === 'function') {
-                                const store = getLocalStore();
-                                if (Array.isArray(store?.profiles)) {
-                                    const p = store.profiles.find(x => x.id === userRec.id || (emailUser && String(x.email || '').toLowerCase() === emailUser));
-                                    if (p) {
-                                        p.mot_de_passe = hashMdp;
-                                        saveLocalStore(store);
-                                    }
-                                }
-                            }
-                        } catch (_) {}
-                    }
-                }
-
-                try { await supabaseClient.auth.signOut(); } catch (_) {}
-                if (emailUser) {
-                    const emailInput = document.getElementById('email');
-                    if (emailInput) {
-                        emailInput.value = emailUser;
-                        actualiserEtatCreateurConnexion();
-                    }
-                }
-                try { history.replaceState(null, '', window.location.pathname + window.location.search); } catch (_) {}
-                afficherMsgResetMdp('✅ Code vérifié et nouveau mot de passe enregistré ! Vous pouvez maintenant vous connecter.', 'succes');
-                afficherAlerte('Votre nouveau mot de passe est actif. Sélectionnez votre école et connectez-vous.', 'succes');
-                setTimeout(() => {
-                    fermerModalResetMdp();
-                    document.getElementById('motDePasse')?.focus();
-                }, 1000);
+                const res = await reinitialiserMdpAvecCodeAssistance({
+                    ecoleId: ecoleId || null,
+                    identifiant,
+                    codeTemporaire,
+                    nouveauMdp: m1
+                });
+                const ecNom = document.getElementById('recupAssistCodeEcoleId')?.selectedOptions?.[0]?.textContent || '';
+                afficherSuccesRecuperationAvecNouvelleCle({
+                    nouvelleCle: res.nouvelle_cle,
+                    identifiant: res.identifiant || identifiant,
+                    nomComplet: res.nom_complet || '',
+                    ecoleId,
+                    ecoleNom: ecNom
+                });
             } catch (err) {
-                afficherMsgResetMdp(err?.message || 'Impossible de vérifier le code ou de modifier le mot de passe.');
+                afficherMsgResetMdp(err?.message || 'Code temporaire invalide ou expiré.');
             } finally {
-                if (btn) {
-                    btn.disabled = false;
-                    btn.textContent = 'Vérifier & Changer →';
+                if (btn) { btn.disabled = false; btn.textContent = 'Valider le code & Changer →'; }
+            }
+        }
+
+        async function copierNouvelleCleRecupModal() {
+            const cle = RECUP_STATE.nouvelleCle || document.getElementById('recupNouvelleCleValeur')?.textContent || '';
+            const ok = await copierTexteSecurise(cle);
+            const btn = document.getElementById('btnCopierNouvelleCle');
+            if (ok && btn) {
+                const orig = btn.textContent;
+                btn.textContent = '✅ Clé copiée !';
+                setTimeout(() => { btn.textContent = orig; }, 1800);
+            }
+        }
+
+        function telechargerNouvelleCleRecupModal() {
+            telechargerCleRecuperationTxt({
+                cle: RECUP_STATE.nouvelleCle || '',
+                identifiant: RECUP_STATE.identifiant || '',
+                nomComplet: RECUP_STATE.nomComplet || '',
+                ecoleNom: RECUP_STATE.ecoleNom || ''
+            });
+        }
+
+        function terminerRecuperationEtConnecter() {
+            if (RECUP_STATE.ecoleId) {
+                const sel = document.getElementById('selectEcole');
+                if (sel && Array.from(sel.options).some(o => o.value === RECUP_STATE.ecoleId)) {
+                    sel.value = RECUP_STATE.ecoleId;
                 }
             }
+            if (RECUP_STATE.identifiant) {
+                const emailInput = document.getElementById('email');
+                if (emailInput) {
+                    emailInput.value = RECUP_STATE.identifiant;
+                    actualiserEtatCreateurConnexion();
+                }
+            }
+            fermerModalResetMdp();
+            afficherAlerte('Mot de passe mis à jour ! Conservez votre nouvelle clé personnelle et connectez-vous.', 'succes');
+            document.getElementById('motDePasse')?.focus();
         }
 
         let _connexionEnCours = false;
@@ -1413,7 +1498,9 @@
             const searchMap = {
                 gmailExistantEcole: 'rechercheGmailExistantEcole',
                 gmailRejEcole: 'rechercheGmailRejEcole',
-                otpEcoleId: 'rechercheOtpEcoleId'
+                recupCleEcoleId: 'rechercheRecupCleEcoleId',
+                recupAssistEcoleId: 'rechercheRecupAssistEcoleId',
+                recupAssistCodeEcoleId: 'rechercheRecupAssistCodeEcoleId'
             };
             const searchInputId = searchMap[selectEl.id];
             if (searchInputId) {
@@ -1946,15 +2033,87 @@
 
                 try { localStorage.setItem('SAH_CONDITIONS_ACCEPTEES_V1', 'true'); } catch (_) {}
 
+                let clePersoGeneree = '';
+                try {
+                    if (estDemandeRejoindre && typeof recupererCleCompteCree === 'function') {
+                        clePersoGeneree = await recupererCleCompteCree(userId, ecoleIdCible) || '';
+                    }
+                } catch (_) {}
+
                 if (estDemandeRejoindre) {
                     try { await supabaseClient?.auth?.signOut?.(); } catch (_) {}
-                    afficherMsgModalGmail("⏳ Demande envoyée ! Le directeur de l'établissement doit valider votre accès avant votre première connexion (ou utilisez directement les identifiants fournis par votre directeur).", 'succes');
+                    const blocCleMsg = clePersoGeneree
+                        ? ` Clé de récupération personnelle : ${clePersoGeneree} (notez-la soigneusement).`
+                        : '';
+                    afficherMsgModalGmail(`⏳ Demande envoyée ! Le directeur de l'établissement doit valider votre accès avant votre première connexion.${blocCleMsg}`, 'succes');
+                    if (clePersoGeneree && typeof telechargerCleRecuperationTxt === 'function') {
+                        const msgEl = document.getElementById('gmailModalMsg');
+                        if (msgEl) {
+                            const wrap = document.createElement('div');
+                            wrap.className = 'mt-2 flex flex-wrap gap-2';
+                            const btnCopy = document.createElement('button');
+                            btnCopy.type = 'button';
+                            btnCopy.className = 'px-3 py-1.5 rounded-lg text-[11px] font-bold bg-navy-900 text-white cursor-pointer';
+                            btnCopy.textContent = '📋 Copier ma clé';
+                            btnCopy.onclick = () => copierTexteSecurise(clePersoGeneree);
+                            const btnDl = document.createElement('button');
+                            btnDl.type = 'button';
+                            btnDl.className = 'px-3 py-1.5 rounded-lg text-[11px] font-bold bg-white border border-navy-900 text-navy-900 cursor-pointer';
+                            btnDl.textContent = '📥 Télécharger (.txt)';
+                            btnDl.onclick = () => telechargerCleRecuperationTxt({ cle: clePersoGeneree, identifiant, nomComplet });
+                            wrap.appendChild(btnCopy);
+                            wrap.appendChild(btnDl);
+                            msgEl.appendChild(wrap);
+                        }
+                    }
                     btn.disabled = false;
                     btn.textContent = 'Demande envoyée ✓';
                     return;
                 }
 
                 await connecterProfilDirectement(profilCree, ecoleIdCible, { authVerifie: true });
+                try {
+                    if (typeof obtenirOuInitialiserMaCleRecuperation === 'function') {
+                        const resCle = await obtenirOuInitialiserMaCleRecuperation(false);
+                        clePersoGeneree = resCle?.cle || '';
+                    }
+                } catch (_) {}
+
+                if (clePersoGeneree) {
+                    afficherMsgModalGmail('✅ Compte ouvert avec succès ! Sauvegardez votre clé de récupération personnelle avant de continuer :', 'succes');
+                    const msgEl = document.getElementById('gmailModalMsg');
+                    if (msgEl) {
+                        const card = document.createElement('div');
+                        card.className = 'mt-2 p-2.5 bg-white border border-emerald-300 rounded-xl text-center';
+                        card.innerHTML = `<div class="text-[10px] font-bold uppercase text-gray-500 mb-1">Clé personnelle SAH</div><div class="font-mono font-black text-sm text-navy-900 select-all">${escHtmlConn(clePersoGeneree)}</div>`;
+                        const acts = document.createElement('div');
+                        acts.className = 'mt-2 flex flex-wrap gap-2 justify-center';
+                        const bCopy = document.createElement('button');
+                        bCopy.type = 'button';
+                        bCopy.className = 'px-3 py-1.5 rounded-lg text-[11px] font-bold bg-navy-900 text-white cursor-pointer';
+                        bCopy.textContent = '📋 Copier';
+                        bCopy.onclick = async () => { await copierTexteSecurise(clePersoGeneree); bCopy.textContent = '✅ Copiée'; };
+                        const bDl = document.createElement('button');
+                        bDl.type = 'button';
+                        bDl.className = 'px-3 py-1.5 rounded-lg text-[11px] font-bold bg-white border border-navy-900 text-navy-900 cursor-pointer';
+                        bDl.textContent = '📥 Télécharger (.txt)';
+                        bDl.onclick = () => telechargerCleRecuperationTxt({ cle: clePersoGeneree, identifiant, nomComplet });
+                        const bGo = document.createElement('button');
+                        bGo.type = 'button';
+                        bGo.className = 'px-3 py-1.5 rounded-lg text-[11px] font-extrabold bg-gold-500 text-navy-950 cursor-pointer';
+                        bGo.textContent = 'Accéder à mon espace →';
+                        bGo.onclick = () => { window.location.href = 'index.html?vue=dashboard'; };
+                        acts.appendChild(bCopy);
+                        acts.appendChild(bDl);
+                        acts.appendChild(bGo);
+                        card.appendChild(acts);
+                        msgEl.appendChild(card);
+                    }
+                    btn.disabled = true;
+                    btn.textContent = 'Compte prêt ✓';
+                    return;
+                }
+
                 afficherMsgModalGmail('✅ Compte ouvert avec succès ! Redirection en cours...', 'succes');
                 setTimeout(() => { window.location.href = 'index.html?vue=dashboard'; }, 700);
 
@@ -1967,56 +2126,6 @@
 
         // Init
         document.addEventListener('DOMContentLoaded', async () => {
-            let recoveryModalOuvert = false;
-            try {
-                const hash = window.location.hash || '';
-                const search = window.location.search || '';
-                const hashParams = new URLSearchParams(hash.startsWith('#') ? hash.slice(1) : hash);
-                const searchParams = new URLSearchParams(search);
-                const errDesc = hashParams.get('error_description') || searchParams.get('error_description');
-                if (errDesc) {
-                    afficherAlerte('Le lien de réinitialisation a expiré ou est invalide. Cliquez à nouveau sur « Mot de passe oublié ? » pour recevoir un nouveau lien.', 'erreur');
-                }
-
-                if (typeof supabaseClient !== 'undefined' && supabaseClient.auth && typeof supabaseClient.auth.onAuthStateChange === 'function') {
-                    supabaseClient.auth.onAuthStateChange((event, session) => {
-                        if (event === 'PASSWORD_RECOVERY') {
-                            recoveryModalOuvert = true;
-                            ouvrirModalResetMdp(session);
-                        }
-                    });
-                }
-
-                const estRetourRecovery =
-                    hash.includes('type=recovery') ||
-                    search.includes('type=recovery') ||
-                    searchParams.get('recovery') === '1' ||
-                    hash.includes('type=magiclink') ||
-                    hash.includes('access_token=') ||
-                    searchParams.has('code');
-                if (estRetourRecovery) {
-                    if (searchParams.has('code') && typeof supabaseClient?.realClient?.auth?.exchangeCodeForSession === 'function') {
-                        try { await supabaseClient.realClient.auth.exchangeCodeForSession(searchParams.get('code')); } catch (_) {}
-                    }
-                    const tenterOuvertureRecovery = async () => {
-                        if (recoveryModalOuvert) return true;
-                        try {
-                            const sessRes = await supabaseClient?.auth?.getSession?.();
-                            if (sessRes?.data?.session) {
-                                recoveryModalOuvert = true;
-                                ouvrirModalResetMdp(sessRes.data.session);
-                                return true;
-                            }
-                        } catch (_) {}
-                        return false;
-                    };
-                    if (!(await tenterOuvertureRecovery())) {
-                        setTimeout(tenterOuvertureRecovery, 350);
-                        setTimeout(tenterOuvertureRecovery, 900);
-                    }
-                }
-            } catch (_) {}
-
             await chargerListeEcoles();
             actualiserEtatCreateurConnexion();
 

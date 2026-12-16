@@ -54,6 +54,7 @@ const SOUS_RUBRIQUES_ADMIN = [
   { onglet: "comptes",        icone: "👥", titre: "Comptes & Rôles",  desc: "Validation, rôles & accès", roles: ["super_admin", "directeur"] },
   { onglet: "abonnement",     icone: "💳", titre: "Abonnement",       desc: "Formule & quotas", roles: ["super_admin", "directeur"] },
   { onglet: "recus",          icone: "🧾", titre: "Reçus d'abonnement", desc: "Télécharger et gérer les reçus", roles: ["super_admin"] },
+  { onglet: "assistance",     icone: "🛟", titre: "Assistance Mots de passe", desc: "Vérifier & générer codes", roles: ["super_admin"], badgeId: "badgeSousMenuAssistanceMdp" },
   { onglet: "activites",      icone: "👁️", titre: "Connexions & Activités", desc: "Journal en direct des utilisateurs", roles: ["super_admin"] }
 ];
 
@@ -85,6 +86,10 @@ function normaliserOngletAdmin(rawVal, role) {
     recus: "recus",
     recus_abonnement: "recus",
     sectionRecus: "recus",
+    assistance: "assistance",
+    assistance_mdp: "assistance",
+    recuperation: "assistance",
+    sectionAssistanceMdp: "assistance",
     activites: "activites",
     activites_utilisateurs: "activites",
     connexions: "activites",
@@ -94,7 +99,7 @@ function normaliserOngletAdmin(rawVal, role) {
   if (role === "secretaire") {
     return (cible === "bouclage") ? "bouclage" : "classes";
   }
-  if ((cible === "etablissements" || cible === "activites" || cible === "recus" || cible === "notifications") && role !== "super_admin") {
+  if ((cible === "etablissements" || cible === "activites" || cible === "recus" || cible === "notifications" || cible === "assistance") && role !== "super_admin") {
     cible = "classes";
   }
   return cible;
@@ -113,6 +118,7 @@ const LIENS_NAV = [
   { cle: "bouclage",    href: "admin.html?onglet=bouclage",     icone: "🔒", label: "Boucler une composition", roles: ["super_admin","directeur","secretaire"] },
   { cle: "paiementsAdmin", href: "admin.html?onglet=etablissements#sectionPaiementsAttenteSuperAdmin", icone: "💳", label: "Valider un abonnement", roles: ["super_admin"], badgeId: "badgeSidebarPaiementsAttente" },
   { cle: "notificationsAdmin", href: "admin.html?onglet=notifications", icone: "🔔", label: "Nouveaux comptes", roles: ["super_admin"], badgeId: "badgeSidebarNotifComptes" },
+  { cle: "assistanceAdmin", href: "admin.html?onglet=assistance", icone: "🛟", label: "Assistance Mots de passe", roles: ["super_admin"], badgeId: "badgeSidebarAssistanceMdp" },
   { cle: "recusAdmin", href: "admin.html?onglet=recus", icone: "🧾", label: "Reçus d'abonnement", roles: ["super_admin"] },
   { cle: "activitesAdmin", href: "admin.html?onglet=activites", icone: "👁️", label: "Connexions & Activités", roles: ["super_admin"] }
 ];
@@ -356,7 +362,7 @@ function montageLayout(profil, pageActive) {
                   `;
                 }).join("");
 
-              const estActifMain = pageActive === "admin" && !["etablissements", "bouclage", "activites", "recus", "notifications"].includes(ongletAdminActuel);
+              const estActifMain = pageActive === "admin" && !["etablissements", "bouclage", "activites", "recus", "notifications", "assistance"].includes(ongletAdminActuel);
               const onclickMain = pageActive === "admin"
                 ? `onclick="window.changerOngletAdminNav('classes', event)"`
                 : "";
@@ -391,6 +397,9 @@ function montageLayout(profil, pageActive) {
             } else if (l.cle === "notificationsAdmin") {
               estActifMain = pageActive === "admin" && ongletAdminCourant === "notifications";
               if (pageActive === "admin") onclickDirect = `onclick="window.changerOngletAdminNav('notifications', event)"`;
+            } else if (l.cle === "assistanceAdmin") {
+              estActifMain = pageActive === "admin" && ongletAdminCourant === "assistance";
+              if (pageActive === "admin") onclickDirect = `onclick="window.changerOngletAdminNav('assistance', event)"`;
             } else if (l.cle === "bouclage") {
               estActifMain = pageActive === "admin" && ongletAdminCourant === "bouclage";
               if (pageActive === "admin") onclickDirect = `onclick="window.changerOngletAdminNav('bouclage', event)"`;
@@ -409,6 +418,11 @@ function montageLayout(profil, pageActive) {
             return `<a href="${l.href}" data-nav-cle="${l.cle}" data-module="${l.moduleReq || ''}" class="${estActifMain ? 'actif' : ''}" ${onclickDirect} style="display:flex;align-items:center;">${l.icone} <span style="margin-left:8px;">${labelLien}</span>${badgeVerrou}${badgeExtra}</a>`;
           }).join("")}
           <div class="sidebar-section-titre" style="margin-top:16px;border-top:1px solid rgba(255,255,255,0.12);padding-top:12px;">ℹ️ AIDE & INFORMATIONS</div>
+          ${(profil?.role && profil.role !== "super_admin" && profil.role !== "en_attente") ? `
+            <a href="javascript:void(0)" onclick="ouvrirModaleMaCleRecuperation()" id="lienSidebarMaCleRecuperation" style="display:flex;align-items:center;cursor:pointer;color:#FDE68A;">
+              🔑 <span style="margin-left:8px;">Clé de récupération</span>
+            </a>
+          ` : ''}
           <a href="javascript:void(0)" onclick="ouvrirModaleSuggestions(window.MON_PROFIL_ACTIF?.role === 'super_admin' ? 'liste' : 'form')" id="lienSidebarSuggestions" style="display:flex;align-items:center;cursor:pointer;">
             💡 <span style="margin-left:8px;">Boîte à suggestions</span>
             <span id="badgeSidebarSuggestions" style="display:none;font-size:10px;padding:2px 6px;border-radius:10px;margin-left:auto;font-weight:700;"></span>
@@ -759,9 +773,10 @@ function changerOngletAdminNav(onglet, event) {
   const ongletNorm = normaliserOngletAdmin(onglet, roleNav);
   document.querySelectorAll("#sidebarNav a[data-nav-cle]").forEach(a => {
     const cle = a.getAttribute("data-nav-cle");
-    if (cle === "admin") a.classList.toggle("actif", !["etablissements", "bouclage", "activites", "recus", "notifications"].includes(ongletNorm));
+    if (cle === "admin") a.classList.toggle("actif", !["etablissements", "bouclage", "activites", "recus", "notifications", "assistance"].includes(ongletNorm));
     else if (cle === "paiementsAdmin") a.classList.toggle("actif", ongletNorm === "etablissements");
     else if (cle === "notificationsAdmin") a.classList.toggle("actif", ongletNorm === "notifications");
+    else if (cle === "assistanceAdmin") a.classList.toggle("actif", ongletNorm === "assistance");
     else if (cle === "bouclage") a.classList.toggle("actif", ongletNorm === "bouclage");
     else if (cle === "recusAdmin") a.classList.toggle("actif", ongletNorm === "recus");
     else if (cle === "activitesAdmin") a.classList.toggle("actif", ongletNorm === "activites");
@@ -1164,12 +1179,48 @@ function getHtmlModalesGlobales(profil = null, ecoleCible = null) {
         </div>
       </div>
     </div>
+    <!-- ═══════════════════════════════════════════════════════════════
+         MODALE CLÉ DE RÉCUPÉRATION PERSONNELLE (COPIER / TÉLÉCHARGER / RÉGÉNÉRER)
+         ═══════════════════════════════════════════════════════════════ -->
+    <div id="modaleMaCleRecuperationGlobal" class="modal-overlay" style="display:none;position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;background:rgba(15,23,42,0.75);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);z-index:9999999;align-items:center;justify-content:center;overflow-y:auto;padding:12px;box-sizing:border-box;" onclick="if(event.target===this) fermerModaleMaCleRecuperation();">
+      <div class="modal" style="max-width:500px;width:95%;padding:0;border-radius:16px;overflow:hidden;margin:auto;box-shadow:0 25px 50px -12px rgba(15,23,42,0.45);border:1px solid var(--border);background:#fff;">
+        <div style="background:linear-gradient(135deg, var(--navy) 0%, #162C4E 100%);color:#fff;padding:18px 22px;display:flex;justify-content:space-between;align-items:center;">
+          <div style="display:flex;align-items:center;gap:10px;">
+            <div style="width:38px;height:38px;border-radius:10px;background:rgba(245,158,11,0.2);border:1px solid rgba(245,158,11,0.45);display:flex;align-items:center;justify-content:center;font-size:20px;">🔑</div>
+            <div>
+              <h3 style="margin:0;font-size:17px;font-weight:800;color:#fff;">Ma clé de récupération personnelle</h3>
+              <p style="margin:2px 0 0 0;font-size:12px;color:#CBD5E1;">Réinitialisez votre mot de passe sans e-mail ni téléphone</p>
+            </div>
+          </div>
+          <button type="button" onclick="fermerModaleMaCleRecuperation()" style="background:none;border:none;color:#94A3B8;font-size:24px;cursor:pointer;line-height:1;padding:4px;">&times;</button>
+        </div>
+        <div style="padding:20px 22px;">
+          <p style="margin:0 0 12px 0;font-size:13px;color:#334155;line-height:1.55;">
+            Conservez cette clé unique en lieu sûr. Si vous l'utilisez pour réinitialiser votre mot de passe, elle est automatiquement remplacée par une nouvelle clé.
+          </p>
+          <div id="maCleRecuperationStatut" style="display:none;margin-bottom:12px;padding:10px 12px;border-radius:8px;font-size:12.5px;font-weight:600;"></div>
+          <div style="background:#FFFBEB;border:2px dashed #D97706;border-radius:12px;padding:14px;text-align:center;margin-bottom:14px;">
+            <div style="font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:0.06em;color:#92400E;margin-bottom:6px;">Clé personnelle SAH</div>
+            <div id="maCleRecuperationValeur" style="font-family:monospace;font-size:17px;font-weight:900;letter-spacing:1.1px;color:#0A192F;word-break:break-all;user-select:all;">Chargement...</div>
+            <div id="maCleRecuperationMeta" style="font-size:11px;color:#78350F;margin-top:6px;"></div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+            <button type="button" id="btnCopierMaCleGlobal" class="btn btn-primaire btn-sm" style="flex:1;min-width:130px;margin:0;" onclick="copierMaCleRecuperationGlobal()">📋 Copier</button>
+            <button type="button" class="btn btn-or btn-sm" style="flex:1;min-width:130px;margin:0;" onclick="telechargerMaCleRecuperationGlobal()">📥 Télécharger (.txt)</button>
+          </div>
+          <div style="border-top:1px solid #E2E8F0;padding-top:12px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <button type="button" id="btnRegenererMaCleGlobal" class="btn btn-fantome btn-sm" style="margin:0;color:#B45309;border-color:#FCD34D;" onclick="regenererMaCleRecuperationGlobal()">🔄 Générer une nouvelle clé</button>
+            <button type="button" class="btn btn-fantome btn-sm" style="margin:0;" onclick="fermerModaleMaCleRecuperation()">Fermer</button>
+          </div>
+        </div>
+      </div>
+    </div>
   `;
 }
 
 function assurerModalesGlobales(profil = null, ecoleCible = null) {
   if (typeof document === "undefined" || !document.body) return;
-  if (!document.getElementById("modaleSuggestionsGlobal") || !document.getElementById("modaleGuideFonctionnementGlobal") || !document.getElementById("modaleNotificationsCreateur")) {
+  if (!document.getElementById("modaleSuggestionsGlobal") || !document.getElementById("modaleGuideFonctionnementGlobal") || !document.getElementById("modaleNotificationsCreateur") || !document.getElementById("modaleMaCleRecuperationGlobal")) {
     let cont = document.getElementById("conteneurModalesGlobalesSah");
     if (!cont) {
       cont = document.createElement("div");
@@ -1180,6 +1231,122 @@ function assurerModalesGlobales(profil = null, ecoleCible = null) {
   }
 }
 window.assurerModalesGlobales = assurerModalesGlobales;
+
+let _MA_CLE_RECUP_CACHE = null;
+
+async function ouvrirModaleMaCleRecuperation() {
+  try {
+    const sb = document.getElementById("sidebarEl");
+    const ov = document.getElementById("overlayMobile");
+    if (sb) sb.classList.remove("ouvert");
+    if (ov) ov.classList.remove("actif");
+  } catch (_) {}
+
+  const profil = window.MON_PROFIL_ACTIF || null;
+  assurerModalesGlobales(profil);
+  const modal = document.getElementById("modaleMaCleRecuperationGlobal");
+  if (!modal) return;
+  modal.style.display = "flex";
+
+  const valEl = document.getElementById("maCleRecuperationValeur");
+  const metaEl = document.getElementById("maCleRecuperationMeta");
+  const statEl = document.getElementById("maCleRecuperationStatut");
+  if (statEl) statEl.style.display = "none";
+  if (valEl) valEl.textContent = "Chargement sécurisé...";
+  if (metaEl) metaEl.textContent = "";
+
+  try {
+    if (typeof obtenirOuInitialiserMaCleRecuperation !== "function") {
+      throw new Error("Module de clé de récupération indisponible.");
+    }
+    const res = await obtenirOuInitialiserMaCleRecuperation(false);
+    _MA_CLE_RECUP_CACHE = res;
+    if (valEl) valEl.textContent = res.cle || res.cle_apercu || "Clé non disponible";
+    if (metaEl) {
+      const idTxt = res.identifiant || profil?.identifiant || profil?.email || "";
+      metaEl.textContent = idTxt ? `Identifiant : ${idTxt}` : "";
+    }
+    if (!res.cle && res.cle_apercu && statEl) {
+      statEl.style.display = "block";
+      statEl.style.background = "#EFF6FF";
+      statEl.style.color = "#1E3A8A";
+      statEl.style.border = "1px solid #BFDBFE";
+      statEl.textContent = "Par sécurité, la clé en clair n'est affichée qu'à sa génération. Cliquez sur « Générer une nouvelle clé » pour en obtenir une nouvelle à copier/télécharger.";
+    }
+  } catch (err) {
+    if (valEl) valEl.textContent = "Indisponible";
+    if (statEl) {
+      statEl.style.display = "block";
+      statEl.style.background = "#FEF2F2";
+      statEl.style.color = "#991B1B";
+      statEl.style.border = "1px solid #FECACA";
+      statEl.textContent = err?.message || "Impossible de charger votre clé personnelle.";
+    }
+  }
+}
+window.ouvrirModaleMaCleRecuperation = ouvrirModaleMaCleRecuperation;
+
+function fermerModaleMaCleRecuperation() {
+  const modal = document.getElementById("modaleMaCleRecuperationGlobal");
+  if (modal) modal.style.display = "none";
+}
+window.fermerModaleMaCleRecuperation = fermerModaleMaCleRecuperation;
+
+async function copierMaCleRecuperationGlobal() {
+  const cle = _MA_CLE_RECUP_CACHE?.cle || "";
+  if (!cle || typeof copierTexteSecurise !== "function") return;
+  const ok = await copierTexteSecurise(cle);
+  const btn = document.getElementById("btnCopierMaCleGlobal");
+  if (ok && btn) {
+    btn.textContent = "✅ Clé copiée !";
+    setTimeout(() => { btn.textContent = "📋 Copier"; }, 1800);
+  }
+}
+window.copierMaCleRecuperationGlobal = copierMaCleRecuperationGlobal;
+
+function telechargerMaCleRecuperationGlobal() {
+  const cle = _MA_CLE_RECUP_CACHE?.cle || "";
+  if (!cle || typeof telechargerCleRecuperationTxt !== "function") return;
+  const profil = window.MON_PROFIL_ACTIF || {};
+  const ecNom = (typeof extraireNomEcole === "function" ? extraireNomEcole(window.ECOLE_ACTIVE_CONFIG || profil.ecoles, "") : (window.ECOLE_ACTIVE_CONFIG?.nom || "")) || "";
+  telechargerCleRecuperationTxt({
+    cle,
+    identifiant: _MA_CLE_RECUP_CACHE?.identifiant || profil.identifiant || profil.email || "",
+    nomComplet: _MA_CLE_RECUP_CACHE?.nom_complet || profil.nom_complet || "",
+    ecoleNom: ecNom
+  });
+}
+window.telechargerMaCleRecuperationGlobal = telechargerMaCleRecuperationGlobal;
+
+async function regenererMaCleRecuperationGlobal() {
+  const btn = document.getElementById("btnRegenererMaCleGlobal");
+  const statEl = document.getElementById("maCleRecuperationStatut");
+  const valEl = document.getElementById("maCleRecuperationValeur");
+  if (btn) { btn.disabled = true; btn.textContent = "Génération..."; }
+  try {
+    const res = await obtenirOuInitialiserMaCleRecuperation(true);
+    _MA_CLE_RECUP_CACHE = res;
+    if (valEl) valEl.textContent = res.cle || "";
+    if (statEl) {
+      statEl.style.display = "block";
+      statEl.style.background = "#ECFDF5";
+      statEl.style.color = "#065F46";
+      statEl.style.border = "1px solid #A7F3D0";
+      statEl.textContent = "✅ Nouvelle clé générée ! L'ancienne clé est immédiatement invalidée.";
+    }
+  } catch (err) {
+    if (statEl) {
+      statEl.style.display = "block";
+      statEl.style.background = "#FEF2F2";
+      statEl.style.color = "#991B1B";
+      statEl.style.border = "1px solid #FECACA";
+      statEl.textContent = err?.message || "Impossible de générer une nouvelle clé.";
+    }
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = "🔄 Générer une nouvelle clé"; }
+  }
+}
+window.regenererMaCleRecuperationGlobal = regenererMaCleRecuperationGlobal;
 
 // ─── GESTION DE LA BOÎTE À SUGGESTIONS ───
 function ouvrirModaleSuggestions(vue = 'form') {
@@ -1679,19 +1846,22 @@ async function rafraichirNotificationsCreateur() {
     const profil = window.MON_PROFIL_ACTIF;
     if (!profil || profil.role !== "super_admin") return;
 
-    const [paiements, comptes] = await Promise.all([
+    const [paiements, comptes, demandesAssistance] = await Promise.all([
       (typeof listerPaiementsSuperAdmin === "function" ? listerPaiementsSuperAdmin().catch(() => []) : Promise.resolve([])),
-      recupererComptesRecentsCreateur(80).catch(() => [])
+      recupererComptesRecentsCreateur(80).catch(() => []),
+      (typeof listerDemandesAssistanceRecuperation === "function" ? listerDemandesAssistanceRecuperation().catch(() => []) : Promise.resolve([]))
     ]);
 
     const nbPaiementsAttente = Array.isArray(paiements) ? paiements.filter(p => p.statut === "en_attente").length : 0;
     const seuil = getSeuilNotifsCreateurMs();
     const nbNouveauxComptes = Array.isArray(comptes) ? comptes.filter(c => estCompteNouveauPourCreateur(c, seuil)).length : 0;
+    const nbAssistanceAttente = Array.isArray(demandesAssistance) ? demandesAssistance.filter(d => d.statut === "en_attente").length : 0;
 
     window._SAH_CREATEUR_NOTIFS_CACHE = {
       comptes: Array.isArray(comptes) ? comptes : [],
       nbNouveauxComptes,
-      nbPaiementsAttente
+      nbPaiementsAttente,
+      nbAssistanceAttente
     };
 
     _appliquerBadgeRond("badgeSidebarPaiementsAttente", nbPaiementsAttente);
@@ -1703,6 +1873,10 @@ async function rafraichirNotificationsCreateur() {
     _appliquerBadgeRond("badgeSidebarNotifComptes", nbNouveauxComptes);
     _appliquerBadgeRond("badgeSousMenuNotifComptes", nbNouveauxComptes);
     _appliquerBadgeRond("badgeDashboardNouveauxComptes", nbNouveauxComptes);
+
+    _appliquerBadgeRond("badgeSidebarAssistanceMdp", nbAssistanceAttente);
+    _appliquerBadgeRond("badgeSousMenuAssistanceMdp", nbAssistanceAttente);
+    _appliquerBadgeRond("badgePanneauAssistanceMdp", nbAssistanceAttente);
 
     if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
       window.dispatchEvent(new CustomEvent("sah:notifs-createur-maj", {

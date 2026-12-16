@@ -1092,6 +1092,619 @@ async function connecterProfilDirectement(profilSource, ecoleIdChoisie, options 
   return profilFinal;
 }
 
+// ============================================================
+//  SYSTÈME DE RÉCUPÉRATION SÉCURISÉ (CLÉ PERSONNELLE & ASSISTANCE SAH)
+// ============================================================
+const SAH_RECUP_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+const MSG_BLOCAGE_RECUP_CREATEUR = "La réinitialisation en ligne n'est pas disponible pour ce compte.";
+
+function _estCompteCreateurProtege(identifiantOuEmail) {
+  const s = String(identifiantOuEmail || "").trim().toLowerCase();
+  return s === "honore" || s === "honoreagbodo@gmail.com";
+}
+
+function _genererSecretSah(groupes, tailleGroupe, prefixe) {
+  const total = Math.max(1, groupes) * Math.max(1, tailleGroupe);
+  const bytes = new Uint8Array(total);
+  if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < total; i++) bytes[i] = Math.floor(Math.random() * 256);
+  }
+  let res = "";
+  let pos = 0;
+  for (let g = 0; g < groupes; g++) {
+    if (g > 0) res += "-";
+    for (let k = 0; k < tailleGroupe; k++) {
+      res += SAH_RECUP_ALPHABET[bytes[pos] % SAH_RECUP_ALPHABET.length];
+      pos++;
+    }
+  }
+  return prefixe ? `${prefixe}-${res}` : res;
+}
+
+function genererCleRecuperationLocale() {
+  return _genererSecretSah(4, 4, "SAH");
+}
+
+function genererCodeTemporaireLocal() {
+  return _genererSecretSah(2, 4, "TMP");
+}
+
+function normaliserSecretRecuperation(valeur) {
+  return String(valeur || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+}
+
+function construireApercuCle(cle) {
+  const norm = normaliserSecretRecuperation(cle);
+  if (!norm) return "";
+  return `SAH-••••-••••-••••-${norm.slice(-4)}`;
+}
+
+async function hacherSecretLocal(valeur) {
+  const norm = normaliserSecretRecuperation(valeur);
+  if (!norm) return "";
+  if (typeof hacherMotDePasse === "function") {
+    return await hacherMotDePasse(norm);
+  }
+  return `sha256_norm$${norm}`;
+}
+
+async function verifierSecretLocal(valeur, hashStocke) {
+  const norm = normaliserSecretRecuperation(valeur);
+  if (!norm || !hashStocke) return false;
+  if (typeof verifierMotDePasseHash === "function" && (String(hashStocke).startsWith("pbkdf2_sha256$") || String(hashStocke).startsWith("sha256_v1$"))) {
+    return await verifierMotDePasseHash(norm, hashStocke);
+  }
+  return normaliserSecretRecuperation(hashStocke) === norm;
+}
+
+async function copierTexteSecurise(texte) {
+  const val = String(texte || "").trim();
+  if (!val) return false;
+  try {
+    if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      await navigator.clipboard.writeText(val);
+      return true;
+    }
+  } catch (_) {}
+  try {
+    if (typeof document !== "undefined") {
+      const ta = document.createElement("textarea");
+      ta.value = val;
+      ta.setAttribute("readonly", "");
+      ta.style.cssText = "position:fixed;left:-9999px;top:-9999px;opacity:0;";
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand("copy");
+      document.body.removeChild(ta);
+      return Boolean(ok);
+    }
+  } catch (_) {}
+  return false;
+}
+
+function telechargerCleRecuperationTxt({ cle, identifiant = "", nomComplet = "", ecoleNom = "" } = {}) {
+  const clePropre = String(cle || "").trim();
+  if (!clePropre || typeof document === "undefined") return false;
+  const dateFr = new Date().toLocaleString("fr-FR", { dateStyle: "long", timeStyle: "short" });
+  const lignes = [
+    "============================================================",
+    "SAH GESTION SCOLAIRE — CLÉ DE RÉCUPÉRATION PERSONNELLE",
+    "============================================================",
+    "",
+    `Date d'édition : ${dateFr}`,
+    nomComplet ? `Titulaire     : ${nomComplet}` : null,
+    ecoleNom ? `Établissement  : ${ecoleNom}` : null,
+    identifiant ? `Identifiant    : ${identifiant}` : null,
+    "",
+    `CLÉ PERSONNELLE : ${clePropre}`,
+    "",
+    "IMPORTANT :",
+    "- Conservez cette clé dans un endroit sûr et confidentiel.",
+    "- Elle permet de réinitialiser votre mot de passe sans e-mail ni téléphone.",
+    "- Chaque clé est à usage unique : après utilisation, elle est",
+    "  automatiquement invalidée et remplacée par une nouvelle clé.",
+    "- En cas de perte du mot de passe ET de la clé, utilisez l'option",
+    "  « Assistance SAH » depuis la page de connexion.",
+    "============================================================",
+    ""
+  ].filter(Boolean).join("\r\n");
+
+  const slug = String(identifiant || nomComplet || "compte")
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, "_")
+    .replace(/^_+|_+$/g, "") || "compte";
+  const nomFichier = `Cle_Recuperation_SAH_${slug}.txt`;
+  const blob = new Blob([lignes], { type: "text/plain;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = nomFichier;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => {
+    try { document.body.removeChild(a); } catch (_) {}
+    try { URL.revokeObjectURL(url); } catch (_) {}
+  }, 1500);
+  return true;
+}
+
+function _trouverProfilLocalPourRecup(store, ecoleId, identifiant) {
+  if (!store || !Array.isArray(store.profiles)) return null;
+  const s = String(identifiant || "").trim().toLowerCase();
+  if (!s || /\s/.test(s) || _estCompteCreateurProtege(s)) return null;
+
+  const estMatch = (p) => {
+    if (!p || p.role === "super_admin" || _estCompteCreateurProtege(p.email || p.identifiant)) return false;
+    const iden = String(p.identifiant || "").trim().toLowerCase();
+    const em = String(p.email || "").trim().toLowerCase();
+    if (iden && iden === s) return true;
+    if (em && em === s) return true;
+    if (!iden && em === `${s}@sah-ecole.local`) return true;
+    return false;
+  };
+
+  if (ecoleId) {
+    return store.profiles.find(p => String(p.ecole_id || "") === String(ecoleId) && estMatch(p)) || null;
+  }
+  if (s.includes("@")) {
+    const matches = store.profiles.filter(estMatch);
+    return matches.length === 1 ? matches[0] : null;
+  }
+  return null;
+}
+
+async function _upsertCleLocale(userId, ecoleId, incrementerRotation = false) {
+  const store = typeof getLocalStore === "function" ? getLocalStore() : null;
+  if (!store) return null;
+  if (!Array.isArray(store.recuperation_cles)) store.recuperation_cles = [];
+  const cle = genererCleRecuperationLocale();
+  const cleHash = await hacherSecretLocal(cle);
+  const apercu = construireApercuCle(cle);
+  const nowIso = new Date().toISOString();
+  const idx = store.recuperation_cles.findIndex(r => String(r.user_id) === String(userId));
+  const prevRot = idx >= 0 ? (Number(store.recuperation_cles[idx].rotations_count) || 0) : 0;
+  const rec = {
+    user_id: userId,
+    ecole_id: ecoleId || (idx >= 0 ? store.recuperation_cles[idx].ecole_id : null),
+    cle_hash: cleHash,
+    cle_apercu: apercu,
+    _cle_locale: cle,
+    rotations_count: incrementerRotation ? prevRot + 1 : prevRot,
+    tentatives_echec: 0,
+    bloque_jusqu_a: null,
+    derniere_utilisation_at: incrementerRotation ? nowIso : (idx >= 0 ? store.recuperation_cles[idx].derniere_utilisation_at : null),
+    updated_at: nowIso,
+    created_at: idx >= 0 ? store.recuperation_cles[idx].created_at : nowIso
+  };
+  if (idx >= 0) store.recuperation_cles[idx] = rec;
+  else store.recuperation_cles.push(rec);
+  if (typeof saveLocalStore === "function") saveLocalStore(store);
+  return { cle, rec };
+}
+
+function _synchroniserMdpLocalStore(identifiant, ecoleId, hashMdp, userId = null) {
+  try {
+    if (!hashMdp || typeof getLocalStore !== "function" || typeof saveLocalStore !== "function") return;
+    const store = getLocalStore();
+    if (!Array.isArray(store?.profiles)) return;
+    const s = String(identifiant || "").trim().toLowerCase();
+    const prof = store.profiles.find(p =>
+      (userId && String(p.id) === String(userId)) ||
+      ((!ecoleId || String(p.ecole_id || "") === String(ecoleId)) &&
+        (String(p.identifiant || "").toLowerCase() === s || String(p.email || "").toLowerCase() === s))
+    );
+    if (prof) {
+      prof.mot_de_passe = hashMdp;
+      saveLocalStore(store);
+    }
+  } catch (_) {}
+}
+
+async function obtenirOuInitialiserMaCleRecuperation(regenerer = false) {
+  const estEnLigne = typeof supabaseClient?.estConnecteASupabase === "function" && supabaseClient.estConnecteASupabase();
+  if (estEnLigne && typeof supabaseClient.rpc === "function") {
+    const { data, error } = await supabaseClient.rpc("obtenir_ou_initialiser_ma_cle_recuperation", {
+      p_generer_nouvelle: Boolean(regenerer)
+    });
+    if (error) throw new Error(error.message || "Impossible de récupérer votre clé personnelle.");
+    if (data && data.ok === false) throw new Error(data.message || "Clé indisponible pour ce compte.");
+    if (data && data.ok) return data;
+  }
+
+  const profil = await getMonProfil().catch(() => null);
+  if (!profil || !profil.id) {
+    throw new Error("Connexion requise pour accéder à votre clé de récupération.");
+  }
+  if (profil.role === "super_admin" || _estCompteCreateurProtege(profil.email || profil.identifiant)) {
+    throw new Error(MSG_BLOCAGE_RECUP_CREATEUR);
+  }
+  const store = typeof getLocalStore === "function" ? getLocalStore() : null;
+  if (!store) throw new Error("Stockage local indisponible.");
+  if (!Array.isArray(store.recuperation_cles)) store.recuperation_cles = [];
+  let rec = store.recuperation_cles.find(r => String(r.user_id) === String(profil.id));
+  let nouvellementGeneree = false;
+  if (!rec || regenerer || !rec._cle_locale) {
+    const res = await _upsertCleLocale(profil.id, profil.ecole_id || null, Boolean(rec && regenerer));
+    rec = res.rec;
+    nouvellementGeneree = true;
+  }
+  return {
+    ok: true,
+    cle: rec._cle_locale,
+    cle_apercu: rec.cle_apercu,
+    rotations_count: rec.rotations_count || 0,
+    updated_at: rec.updated_at,
+    nouvellement_generee: nouvellementGeneree,
+    identifiant: profil.identifiant || profil.email || "",
+    nom_complet: profil.nom_complet || ""
+  };
+}
+
+async function recupererCleCompteCree(userId, ecoleId = null) {
+  if (!userId) return null;
+  const estEnLigne = typeof supabaseClient?.estConnecteASupabase === "function" && supabaseClient.estConnecteASupabase();
+  if (estEnLigne && typeof supabaseClient.rpc === "function") {
+    try {
+      const { data, error } = await supabaseClient.rpc("generer_cle_recuperation_compte_cree", {
+        p_user_id: userId
+      });
+      if (!error && data?.ok && data.cle) return data.cle;
+    } catch (_) {}
+  }
+
+  const store = typeof getLocalStore === "function" ? getLocalStore() : null;
+  if (store) {
+    if (!Array.isArray(store.recuperation_cles)) store.recuperation_cles = [];
+    const ex = store.recuperation_cles.find(r => String(r.user_id) === String(userId));
+    if (ex && ex._cle_locale && !(ex.rotations_count > 0)) return ex._cle_locale;
+    if (!ex) {
+      const created = await _upsertCleLocale(userId, ecoleId, false);
+      return created?.cle || null;
+    }
+  }
+  return null;
+}
+
+async function verifierCleRecuperationCompte({ ecoleId = null, identifiant = "", cle = "" }) {
+  const idClean = String(identifiant || "").trim();
+  const cleClean = String(cle || "").trim();
+  if (!idClean || /\s/.test(idClean)) {
+    throw new Error("Veuillez saisir votre identifiant sans espace.");
+  }
+  if (_estCompteCreateurProtege(idClean)) {
+    throw new Error(MSG_BLOCAGE_RECUP_CREATEUR);
+  }
+  if (normaliserSecretRecuperation(cleClean).length < 12) {
+    throw new Error("Veuillez saisir votre clé de récupération personnelle complète.");
+  }
+
+  const estEnLigne = typeof supabaseClient?.estConnecteASupabase === "function" && supabaseClient.estConnecteASupabase();
+  if (estEnLigne && typeof supabaseClient.rpc === "function") {
+    const { data, error } = await supabaseClient.rpc("verifier_cle_recuperation_utilisateur", {
+      p_ecole_id: ecoleId || null,
+      p_identifiant: idClean,
+      p_cle: cleClean
+    });
+    if (error) throw new Error(error.message || "Erreur lors de la vérification de la clé.");
+    if (!data || data.ok !== true) {
+      throw new Error(data?.message || "Identifiant, établissement ou clé de récupération invalide.");
+    }
+    return data;
+  }
+
+  // Repli hors-ligne / test local
+  const store = typeof getLocalStore === "function" ? getLocalStore() : null;
+  const prof = _trouverProfilLocalPourRecup(store, ecoleId, idClean);
+  if (!prof) throw new Error("Identifiant, établissement ou clé de récupération invalide.");
+  const rec = (store.recuperation_cles || []).find(r => String(r.user_id) === String(prof.id));
+  if (!rec) throw new Error("Aucune clé personnelle configurée pour ce compte.");
+  if (rec.bloque_jusqu_a && Date.parse(rec.bloque_jusqu_a) > Date.now()) {
+    throw new Error("Trop de tentatives incorrectes. Réessayez plus tard ou demandez l'assistance SAH.");
+  }
+  const ok = await verifierSecretLocal(cleClean, rec.cle_hash);
+  if (!ok) {
+    rec.tentatives_echec = (Number(rec.tentatives_echec) || 0) + 1;
+    if (rec.tentatives_echec >= 5) {
+      rec.bloque_jusqu_a = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+    }
+    saveLocalStore(store);
+    throw new Error("Identifiant, établissement ou clé de récupération invalide.");
+  }
+  rec.tentatives_echec = 0;
+  rec.bloque_jusqu_a = null;
+  saveLocalStore(store);
+  const ec = (store.ecoles || []).find(e => String(e.id) === String(prof.ecole_id));
+  return {
+    ok: true,
+    nom_complet: prof.nom_complet || prof.identifiant || "",
+    identifiant: prof.identifiant || prof.email || "",
+    role: prof.role || "",
+    nom_ecole: ec?.nom || "Établissement scolaire"
+  };
+}
+
+async function reinitialiserMdpAvecCleRecuperation({ ecoleId = null, identifiant = "", cle = "", nouveauMdp = "" }) {
+  const idClean = String(identifiant || "").trim();
+  const cleClean = String(cle || "").trim();
+  const mdp = String(nouveauMdp || "");
+  if (!idClean || /\s/.test(idClean)) throw new Error("Identifiant invalide.");
+  if (_estCompteCreateurProtege(idClean)) throw new Error(MSG_BLOCAGE_RECUP_CREATEUR);
+  if (mdp.length < 6) throw new Error("Le nouveau mot de passe doit contenir au moins 6 caractères.");
+  if (typeof hacherMotDePasse !== "function") throw new Error("Module cryptographique indisponible.");
+
+  const hashMdp = await hacherMotDePasse(mdp);
+  const estEnLigne = typeof supabaseClient?.estConnecteASupabase === "function" && supabaseClient.estConnecteASupabase();
+
+  if (estEnLigne && typeof supabaseClient.rpc === "function") {
+    const { data, error } = await supabaseClient.rpc("reinitialiser_mdp_avec_cle_recuperation", {
+      p_ecole_id: ecoleId || null,
+      p_identifiant: idClean,
+      p_cle: cleClean,
+      p_nouveau_mdp: mdp,
+      p_hash_mdp: hashMdp
+    });
+    if (error) throw new Error(error.message || "Impossible de réinitialiser le mot de passe.");
+    if (!data || data.ok !== true) {
+      throw new Error(data?.message || "Clé de récupération invalide ou déjà utilisée.");
+    }
+    _synchroniserMdpLocalStore(idClean, ecoleId, hashMdp);
+    return data;
+  }
+
+  // Repli hors-ligne / test local
+  const store = typeof getLocalStore === "function" ? getLocalStore() : null;
+  const prof = _trouverProfilLocalPourRecup(store, ecoleId, idClean);
+  if (!prof) throw new Error("Identifiant, établissement ou clé de récupération invalide.");
+  const rec = (store.recuperation_cles || []).find(r => String(r.user_id) === String(prof.id));
+  if (!rec) throw new Error("Aucune clé personnelle configurée pour ce compte.");
+  if (rec.bloque_jusqu_a && Date.parse(rec.bloque_jusqu_a) > Date.now()) {
+    throw new Error("Trop de tentatives incorrectes. Réessayez plus tard.");
+  }
+  const ok = await verifierSecretLocal(cleClean, rec.cle_hash);
+  if (!ok) {
+    rec.tentatives_echec = (Number(rec.tentatives_echec) || 0) + 1;
+    if (rec.tentatives_echec >= 5) rec.bloque_jusqu_a = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+    saveLocalStore(store);
+    throw new Error("Clé de récupération invalide ou déjà utilisée.");
+  }
+  prof.mot_de_passe = hashMdp;
+  saveLocalStore(store);
+  const rotated = await _upsertCleLocale(prof.id, prof.ecole_id, true);
+  return {
+    ok: true,
+    nouvelle_cle: rotated.cle,
+    identifiant: prof.identifiant || prof.email || "",
+    nom_complet: prof.nom_complet || ""
+  };
+}
+
+async function creerDemandeAssistanceRecuperation({ ecoleId = null, identifiant = "", nomDeclare = "", motif = "" }) {
+  const idClean = String(identifiant || "").trim();
+  if (!idClean || /\s/.test(idClean)) throw new Error("Veuillez saisir votre identifiant sans espace.");
+  if (_estCompteCreateurProtege(idClean)) throw new Error(MSG_BLOCAGE_RECUP_CREATEUR);
+
+  const estEnLigne = typeof supabaseClient?.estConnecteASupabase === "function" && supabaseClient.estConnecteASupabase();
+  if (estEnLigne && typeof supabaseClient.rpc === "function") {
+    const { data, error } = await supabaseClient.rpc("creer_demande_assistance_recuperation", {
+      p_ecole_id: ecoleId || null,
+      p_identifiant: idClean,
+      p_nom_declare: String(nomDeclare || "").trim(),
+      p_motif: String(motif || "").trim()
+    });
+    if (error) throw new Error(error.message || "Impossible d'envoyer la demande d'assistance.");
+    if (!data || data.ok !== true) {
+      throw new Error(data?.message || "Aucun compte trouvé pour cet établissement et cet identifiant.");
+    }
+    return data;
+  }
+
+  const store = typeof getLocalStore === "function" ? getLocalStore() : null;
+  const prof = _trouverProfilLocalPourRecup(store, ecoleId, idClean);
+  if (!prof) throw new Error("Aucun compte trouvé avec cet établissement et cet identifiant.");
+  if (!Array.isArray(store.demandes_recuperation_assistance)) store.demandes_recuperation_assistance = [];
+  const ex = store.demandes_recuperation_assistance.find(d => String(d.user_id) === String(prof.id) && d.statut === "en_attente");
+  if (ex) {
+    ex.nom_declare = String(nomDeclare || ex.nom_declare || "").trim();
+    ex.motif = String(motif || ex.motif || "").trim();
+    ex.updated_at = new Date().toISOString();
+    saveLocalStore(store);
+    return { ok: true, demande_id: ex.id, message: "Votre demande d'assistance est déjà en attente de validation par l'administrateur SAH." };
+  }
+  const ec = (store.ecoles || []).find(e => String(e.id) === String(prof.ecole_id));
+  const demId = typeof genererUUID === "function" ? genererUUID() : `dem-${Date.now()}`;
+  store.demandes_recuperation_assistance.push({
+    id: demId,
+    user_id: prof.id,
+    ecole_id: prof.ecole_id || null,
+    ecole_nom: ec?.nom || "",
+    identifiant: prof.identifiant || prof.email || "",
+    nom_complet: prof.nom_complet || "",
+    nom_declare: String(nomDeclare || "").trim(),
+    role: prof.role || "",
+    telephone: prof.telephone || "",
+    motif: String(motif || "").trim(),
+    statut: "en_attente",
+    code_temporaire_hash: null,
+    code_apercu: "",
+    code_expires_at: null,
+    tentatives_code: 0,
+    created_at: new Date().toISOString(),
+    updated_at: new Date().toISOString()
+  });
+  saveLocalStore(store);
+  return {
+    ok: true,
+    demande_id: demId,
+    message: "Demande d'assistance envoyée à l'administrateur SAH. Dès vérification de votre identité, vous recevrez un code temporaire à usage unique."
+  };
+}
+
+async function listerDemandesAssistanceRecuperation() {
+  const estEnLigne = typeof supabaseClient?.estConnecteASupabase === "function" && supabaseClient.estConnecteASupabase();
+  if (estEnLigne && typeof supabaseClient.rpc === "function") {
+    const { data, error } = await supabaseClient.rpc("lister_demandes_assistance_recuperation");
+    if (error) throw new Error(error.message || "Erreur lors du chargement des demandes d'assistance.");
+    return Array.isArray(data) ? data : [];
+  }
+  const store = typeof getLocalStore === "function" ? getLocalStore() : null;
+  const list = Array.isArray(store?.demandes_recuperation_assistance) ? store.demandes_recuperation_assistance : [];
+  const now = Date.now();
+  let modifie = false;
+  list.forEach(d => {
+    if (d.statut === "autorisee" && d.code_expires_at && Date.parse(d.code_expires_at) < now) {
+      d.statut = "expiree";
+      d.code_temporaire_hash = null;
+      modifie = true;
+    }
+  });
+  if (modifie && typeof saveLocalStore === "function") saveLocalStore(store);
+  return list.slice().sort((a, b) => (Date.parse(b.created_at || 0) || 0) - (Date.parse(a.created_at || 0) || 0));
+}
+
+async function autoriserDemandeAssistanceRecuperation(demandeId) {
+  if (!demandeId) throw new Error("Identifiant de demande manquant.");
+  const estEnLigne = typeof supabaseClient?.estConnecteASupabase === "function" && supabaseClient.estConnecteASupabase();
+  if (estEnLigne && typeof supabaseClient.rpc === "function") {
+    const { data, error } = await supabaseClient.rpc("autoriser_demande_assistance_recuperation", {
+      p_demande_id: demandeId
+    });
+    if (error) throw new Error(error.message || "Impossible d'autoriser la réinitialisation.");
+    if (!data || data.ok !== true) throw new Error(data?.message || "Impossible d'autoriser cette demande.");
+    return data;
+  }
+  const store = typeof getLocalStore === "function" ? getLocalStore() : null;
+  const list = Array.isArray(store?.demandes_recuperation_assistance) ? store.demandes_recuperation_assistance : [];
+  const dem = list.find(d => String(d.id) === String(demandeId));
+  if (!dem) throw new Error("Demande introuvable.");
+  if (dem.statut === "utilisee" || dem.statut === "refusee") throw new Error("Demande déjà clôturée.");
+  const code = genererCodeTemporaireLocal();
+  const codeHash = await hacherSecretLocal(code);
+  const expIso = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+  const norm = normaliserSecretRecuperation(code);
+  dem.statut = "autorisee";
+  dem.code_temporaire_hash = codeHash;
+  dem.code_apercu = `TMP-••••-${norm.slice(-4)}`;
+  dem.code_expires_at = expIso;
+  dem.tentatives_code = 0;
+  dem.autorise_at = new Date().toISOString();
+  dem.updated_at = dem.autorise_at;
+  list.forEach(o => {
+    if (String(o.user_id) === String(dem.user_id) && String(o.id) !== String(dem.id) && (o.statut === "en_attente" || o.statut === "autorisee")) {
+      o.statut = "expiree";
+      o.code_temporaire_hash = null;
+    }
+  });
+  saveLocalStore(store);
+  return {
+    ok: true,
+    demande_id: dem.id,
+    code_temporaire: code,
+    code_apercu: dem.code_apercu,
+    expires_at: expIso,
+    identifiant: dem.identifiant,
+    nom_complet: dem.nom_complet,
+    ecole_nom: dem.ecole_nom
+  };
+}
+
+async function refuserDemandeAssistanceRecuperation(demandeId, raison = "") {
+  if (!demandeId) throw new Error("Identifiant de demande manquant.");
+  const estEnLigne = typeof supabaseClient?.estConnecteASupabase === "function" && supabaseClient.estConnecteASupabase();
+  if (estEnLigne && typeof supabaseClient.rpc === "function") {
+    const { data, error } = await supabaseClient.rpc("refuser_demande_assistance_recuperation", {
+      p_demande_id: demandeId,
+      p_raison: String(raison || "").trim()
+    });
+    if (error) throw new Error(error.message || "Impossible de refuser la demande.");
+    if (data && data.ok === false) throw new Error(data.message || "Refus impossible.");
+    return data || { ok: true };
+  }
+  const store = typeof getLocalStore === "function" ? getLocalStore() : null;
+  const dem = (store?.demandes_recuperation_assistance || []).find(d => String(d.id) === String(demandeId));
+  if (!dem) throw new Error("Demande introuvable.");
+  dem.statut = "refusee";
+  dem.code_temporaire_hash = null;
+  dem.raison_refus = String(raison || "").trim();
+  dem.updated_at = new Date().toISOString();
+  saveLocalStore(store);
+  return { ok: true };
+}
+
+async function reinitialiserMdpAvecCodeAssistance({ ecoleId = null, identifiant = "", codeTemporaire = "", nouveauMdp = "" }) {
+  const idClean = String(identifiant || "").trim();
+  const codeClean = String(codeTemporaire || "").trim();
+  const mdp = String(nouveauMdp || "");
+  if (!idClean || /\s/.test(idClean)) throw new Error("Identifiant invalide.");
+  if (_estCompteCreateurProtege(idClean)) throw new Error(MSG_BLOCAGE_RECUP_CREATEUR);
+  if (normaliserSecretRecuperation(codeClean).length < 6) throw new Error("Code temporaire invalide.");
+  if (mdp.length < 6) throw new Error("Le nouveau mot de passe doit contenir au moins 6 caractères.");
+  if (typeof hacherMotDePasse !== "function") throw new Error("Module cryptographique indisponible.");
+
+  const hashMdp = await hacherMotDePasse(mdp);
+  const estEnLigne = typeof supabaseClient?.estConnecteASupabase === "function" && supabaseClient.estConnecteASupabase();
+
+  if (estEnLigne && typeof supabaseClient.rpc === "function") {
+    const { data, error } = await supabaseClient.rpc("reinitialiser_mdp_avec_code_assistance", {
+      p_ecole_id: ecoleId || null,
+      p_identifiant: idClean,
+      p_code_temporaire: codeClean,
+      p_nouveau_mdp: mdp,
+      p_hash_mdp: hashMdp
+    });
+    if (error) throw new Error(error.message || "Impossible de valider le code temporaire.");
+    if (!data || data.ok !== true) {
+      throw new Error(data?.message || "Code temporaire invalide ou expiré.");
+    }
+    _synchroniserMdpLocalStore(idClean, ecoleId, hashMdp);
+    return data;
+  }
+
+  // Repli hors-ligne / test local
+  const store = typeof getLocalStore === "function" ? getLocalStore() : null;
+  const prof = _trouverProfilLocalPourRecup(store, ecoleId, idClean);
+  if (!prof) throw new Error("Identifiant, établissement ou code temporaire invalide.");
+  const dem = (store.demandes_recuperation_assistance || [])
+    .filter(d => String(d.user_id) === String(prof.id) && d.statut === "autorisee")
+    .sort((a, b) => (Date.parse(b.autorise_at || 0) || 0) - (Date.parse(a.autorise_at || 0) || 0))[0];
+  if (!dem) throw new Error("Aucune autorisation active trouvée pour ce compte.");
+  if (dem.code_expires_at && Date.parse(dem.code_expires_at) < Date.now()) {
+    dem.statut = "expiree";
+    dem.code_temporaire_hash = null;
+    saveLocalStore(store);
+    throw new Error("Ce code temporaire a expiré.");
+  }
+  if ((dem.tentatives_code || 0) >= 5) {
+    dem.statut = "expiree";
+    dem.code_temporaire_hash = null;
+    saveLocalStore(store);
+    throw new Error("Code bloqué après trop de tentatives erronées.");
+  }
+  const ok = await verifierSecretLocal(codeClean, dem.code_temporaire_hash);
+  if (!ok) {
+    dem.tentatives_code = (dem.tentatives_code || 0) + 1;
+    if (dem.tentatives_code >= 5) {
+      dem.statut = "expiree";
+      dem.code_temporaire_hash = null;
+    }
+    saveLocalStore(store);
+    throw new Error("Code temporaire incorrect ou expiré.");
+  }
+  prof.mot_de_passe = hashMdp;
+  dem.statut = "utilisee";
+  dem.code_temporaire_hash = null;
+  dem.utilisee_at = new Date().toISOString();
+  saveLocalStore(store);
+  const rotated = await _upsertCleLocale(prof.id, prof.ecole_id, true);
+  return {
+    ok: true,
+    nouvelle_cle: rotated.cle,
+    identifiant: prof.identifiant || prof.email || "",
+    nom_complet: prof.nom_complet || ""
+  };
+}
+
 if (typeof window !== "undefined") {
   window.purgerSessionLocale = purgerSessionLocale;
   window.normaliserChaineAuth = normaliserChaineAuth;
@@ -1107,4 +1720,18 @@ if (typeof window !== "undefined") {
   window.estEmailReelValide = estEmailReelValide;
   window.rechercherCompteParEmail = rechercherCompteParEmail;
   window.connecterProfilDirectement = connecterProfilDirectement;
+  window.genererCleRecuperationLocale = genererCleRecuperationLocale;
+  window.genererCodeTemporaireLocal = genererCodeTemporaireLocal;
+  window.normaliserSecretRecuperation = normaliserSecretRecuperation;
+  window.copierTexteSecurise = copierTexteSecurise;
+  window.telechargerCleRecuperationTxt = telechargerCleRecuperationTxt;
+  window.obtenirOuInitialiserMaCleRecuperation = obtenirOuInitialiserMaCleRecuperation;
+  window.recupererCleCompteCree = recupererCleCompteCree;
+  window.verifierCleRecuperationCompte = verifierCleRecuperationCompte;
+  window.reinitialiserMdpAvecCleRecuperation = reinitialiserMdpAvecCleRecuperation;
+  window.creerDemandeAssistanceRecuperation = creerDemandeAssistanceRecuperation;
+  window.listerDemandesAssistanceRecuperation = listerDemandesAssistanceRecuperation;
+  window.autoriserDemandeAssistanceRecuperation = autoriserDemandeAssistanceRecuperation;
+  window.refuserDemandeAssistanceRecuperation = refuserDemandeAssistanceRecuperation;
+  window.reinitialiserMdpAvecCodeAssistance = reinitialiserMdpAvecCodeAssistance;
 }

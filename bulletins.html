@@ -42,16 +42,19 @@
     gap: 14px;
   }
   .badge-rang-bul {
-    min-width: 32px;
+    min-width: 38px;
+    width: auto;
     height: 32px;
+    padding: 0 8px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    border-radius: 50%;
+    border-radius: 8px;
     background: #f3f0e8;
     color: var(--navy);
     font-weight: bold;
     font-size: 13px;
+    white-space: nowrap;
   }
   .bulletin-actions {
     display: flex;
@@ -432,7 +435,7 @@ function afficherListeBulletins() {
     html += `
       <div class="carte-eleve-bulletin">
         <div class="bulletin-infos-eleve">
-          <span class="badge-rang-bul">${res ? escapeHtml(formatRangFr(res.rang)) : "-"}</span>
+          <span class="badge-rang-bul">${res ? escapeHtml(formatRangFr(res, "", eleve.sexe)) : "-"}</span>
           <div>
             <b style="font-size:15px; color:var(--navy);">${escapeHtml(eleve.nom)}</b>
             <div style="font-size:12.5px; color:var(--muted); margin-top:2px;">

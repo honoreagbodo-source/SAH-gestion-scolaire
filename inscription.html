@@ -385,7 +385,7 @@
             <div>
               <label>Adresse Gmail / E-mail *</label>
               <input type="email" id="dirIdentifiant" required placeholder="ex: nom@gmail.com">
-              <small style="color:var(--muted);font-size:11px;">Obligatoire : sert à vous connecter et à récupérer votre mot de passe par code en cas d'oubli.</small>
+              <small style="color:var(--muted);font-size:11px;">Sert à vous connecter ; une clé de récupération personnelle SAH est générée automatiquement à l'ouverture du compte.</small>
             </div>
             <div>
               <label>Mot de passe *</label>
@@ -615,7 +615,7 @@
             <div>
               <label>Adresse Gmail / E-mail *</label>
               <input type="email" id="soloIdentifiant" required placeholder="ex: nom@gmail.com">
-              <small style="color:var(--muted);font-size:11px;">Obligatoire pour la récupération par code en cas d'oubli.</small>
+              <small style="color:var(--muted);font-size:11px;">Sert à vous connecter ; votre clé de récupération personnelle SAH vous est remise immédiatement.</small>
             </div>
             <div>
               <label>Mot de passe *</label>
@@ -778,7 +778,7 @@
           <div>
             <label>Adresse Gmail / E-mail *</label>
             <input type="email" id="rejIdentifiant" required placeholder="ex: nom@gmail.com">
-            <small style="color:var(--muted);font-size:11px;">Obligatoire pour recevoir votre code de récupération en cas d'oubli.</small>
+            <small style="color:var(--muted);font-size:11px;">Sert à vous connecter ; une clé de récupération personnelle est générée automatiquement.</small>
           </div>
         </div>
 
@@ -824,6 +824,31 @@
   </div>
 </div>
 
+<!-- Modale remise de la Clé de récupération personnelle après création de compte -->
+<div id="modalCleRecuperationInscription" style="display:none;position:fixed;inset:0;z-index:220;background:rgba(10,25,47,0.8);backdrop-filter:blur(4px);align-items:center;justify-content:center;padding:16px;">
+  <div style="background:#FFFFFF;border-radius:18px;max-width:480px;width:100%;padding:24px;box-shadow:0 24px 60px rgba(10,25,47,0.32);border:1px solid #E2E8F0;">
+    <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px;">
+      <div style="width:42px;height:42px;border-radius:12px;background:#0A192F;color:#FBBF24;display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0;">🔑</div>
+      <div>
+        <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.06em;color:#C2410C;">Sécurité du compte SAH</div>
+        <h3 style="margin:2px 0 0 0;font-size:19px;font-weight:800;color:#0A192F;">Votre clé de récupération personnelle</h3>
+      </div>
+    </div>
+    <p id="inscCleResumeTexte" style="font-size:13px;color:#334155;line-height:1.55;margin:0 0 14px 0;">
+      Conservez cette clé dans un endroit sûr. Elle vous permet de réinitialiser votre mot de passe sans e-mail ni téléphone.
+    </p>
+    <div style="background:#FFFBEB;border:2px dashed #D97706;border-radius:12px;padding:14px;text-align:center;margin-bottom:14px;">
+      <div style="font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:0.08em;color:#92400E;margin-bottom:6px;">Clé personnelle unique</div>
+      <div id="inscCleValeur" style="font-family:monospace;font-size:18px;font-weight:900;letter-spacing:1.2px;color:#0A192F;word-break:break-all;user-select:all;">SAH-XXXX-XXXX-XXXX-XXXX</div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
+      <button type="button" id="btnCopierCleInsc" class="btn btn-fantome" style="flex:1;min-width:140px;" onclick="copierCleInscriptionModal()">📋 Copier la clé</button>
+      <button type="button" class="btn btn-fantome" style="flex:1;min-width:140px;" onclick="telechargerCleInscriptionModal()">📥 Télécharger (.txt)</button>
+    </div>
+    <button type="button" id="btnContinuerApresCleInsc" class="btn btn-or" style="width:100%;" onclick="continuerApresCleInscriptionModal()">Accéder à mon espace →</button>
+  </div>
+</div>
+
 <script src="js/supabaseClient.js?v=20261217"></script>
 <script src="js/auth.js?v=20261217"></script>
 <script src="js/constantes.js?v=20261217"></script>
@@ -849,6 +874,41 @@ function ouvrirModalCguInscription(checkboxId) {
 function fermerModalCguInscription() {
   const m = document.getElementById("modalCguInscription");
   if (m) m.style.display = "none";
+}
+
+let _INSC_CLE_CONTEXTE = { cle: "", identifiant: "", nomComplet: "", ecoleNom: "", redirectUrl: "index.html?vue=dashboard" };
+
+function ouvrirModalCleInscription({ cle, identifiant = "", nomComplet = "", ecoleNom = "", redirectUrl = "index.html?vue=dashboard", resume = "" }) {
+  _INSC_CLE_CONTEXTE = { cle: cle || "", identifiant, nomComplet, ecoleNom, redirectUrl };
+  const valEl = document.getElementById("inscCleValeur");
+  if (valEl) valEl.textContent = cle || "Clé générée (disponible dans votre espace)";
+  const resEl = document.getElementById("inscCleResumeTexte");
+  if (resEl && resume) resEl.textContent = resume;
+  const btnGo = document.getElementById("btnContinuerApresCleInsc");
+  if (btnGo) {
+    btnGo.textContent = redirectUrl.includes("connexion.html") ? "Aller à la connexion →" : "Accéder à mon espace →";
+  }
+  const m = document.getElementById("modalCleRecuperationInscription");
+  if (m) m.style.display = "flex";
+}
+
+async function copierCleInscriptionModal() {
+  if (!_INSC_CLE_CONTEXTE.cle || typeof copierTexteSecurise !== "function") return;
+  const ok = await copierTexteSecurise(_INSC_CLE_CONTEXTE.cle);
+  const btn = document.getElementById("btnCopierCleInsc");
+  if (ok && btn) {
+    btn.textContent = "✅ Clé copiée !";
+    setTimeout(() => { btn.textContent = "📋 Copier la clé"; }, 1800);
+  }
+}
+
+function telechargerCleInscriptionModal() {
+  if (!_INSC_CLE_CONTEXTE.cle || typeof telechargerCleRecuperationTxt !== "function") return;
+  telechargerCleRecuperationTxt(_INSC_CLE_CONTEXTE);
+}
+
+function continuerApresCleInscriptionModal() {
+  window.location.href = _INSC_CLE_CONTEXTE.redirectUrl || "index.html?vue=dashboard";
 }
 
 function accepterCguInscriptionDepuisModal() {
@@ -1564,12 +1624,31 @@ async function soumettreDirecteur() {
       }
     }
 
+    let cleGenereeDir = "";
+    try {
+      if (typeof obtenirOuInitialiserMaCleRecuperation === "function") {
+        const resCle = await obtenirOuInitialiserMaCleRecuperation(false);
+        cleGenereeDir = resCle?.cle || "";
+      }
+    } catch (_) {}
+
     msg.className = "msg msg-success";
     msg.textContent = estGratuitDir
-      ? "✅ Compte ouvert gratuitement ! Redirection vers votre espace pour explorer..."
-      : "⏳ Établissement créé ! Votre preuve de paiement a été envoyée à l'administrateur pour vérification. Redirection...";
+      ? "✅ Compte ouvert gratuitement !"
+      : "⏳ Établissement créé ! Votre preuve de paiement a été envoyée à l'administrateur pour vérification.";
     msg.style.display = "block";
-    setTimeout(() => { window.location.href = "index.html?vue=dashboard"; }, 1200);
+    if (cleGenereeDir) {
+      ouvrirModalCleInscription({
+        cle: cleGenereeDir,
+        identifiant,
+        nomComplet: nomDir,
+        ecoleNom: nomEcole,
+        redirectUrl: "index.html?vue=dashboard",
+        resume: "Votre établissement est prêt. Copiez ou téléchargez cette clé personnelle : elle sert à réinitialiser votre mot de passe sans e-mail ni téléphone."
+      });
+    } else {
+      setTimeout(() => { window.location.href = "index.html?vue=dashboard"; }, 1200);
+    }
 
   } catch (e) {
     btn.disabled = false;
@@ -1778,12 +1857,31 @@ async function soumettreSolo() {
       }
     }
 
+    let cleGenereeSolo = "";
+    try {
+      if (typeof obtenirOuInitialiserMaCleRecuperation === "function") {
+        const resCle = await obtenirOuInitialiserMaCleRecuperation(false);
+        cleGenereeSolo = resCle?.cle || "";
+      }
+    } catch (_) {}
+
     msg.className = "msg msg-success";
     msg.textContent = estBasique
-      ? "⏳ Espace créé ! Votre preuve de paiement a été envoyée à l'administrateur pour vérification. Redirection..."
-      : "✅ Compte ouvert gratuitement ! Redirection vers votre espace pour explorer...";
+      ? "⏳ Espace créé ! Votre preuve de paiement a été envoyée à l'administrateur pour vérification."
+      : "✅ Compte ouvert gratuitement !";
     msg.style.display = "block";
-    setTimeout(() => { window.location.href = "index.html?vue=dashboard"; }, 1200);
+    if (cleGenereeSolo) {
+      ouvrirModalCleInscription({
+        cle: cleGenereeSolo,
+        identifiant,
+        nomComplet: nom,
+        ecoleNom: ecoleNom,
+        redirectUrl: "index.html?vue=dashboard",
+        resume: "Votre espace enseignant est ouvert. Copiez ou téléchargez votre clé personnelle pour sécuriser la récupération de votre mot de passe."
+      });
+    } else {
+      setTimeout(() => { window.location.href = "index.html?vue=dashboard"; }, 1200);
+    }
 
   } catch(e) {
     btn.disabled = false;
@@ -1976,15 +2074,33 @@ async function soumettreRejoindre() {
       }
     }
 
+    let cleGenereeRej = "";
+    try {
+      if (authData?.user?.id && typeof recupererCleCompteCree === "function") {
+        cleGenereeRej = await recupererCleCompteCree(authData.user.id, ecoleId) || "";
+      }
+    } catch (_) {}
+
     // Ne jamais laisser un compte en attente connecté en session active
     try { await supabaseClient?.auth?.signOut?.(); } catch (_) {}
 
     try { localStorage.setItem("SAH_CONDITIONS_ACCEPTEES_V1", "true"); } catch (_) {}
     msg.className = "msg msg-success";
-    msg.textContent = "⏳ Demande envoyée ! Le directeur de votre établissement doit valider votre accès avant votre première connexion (ou utilisez directement les identifiants fournis par votre directeur).";
+    msg.textContent = "⏳ Demande envoyée ! Le directeur de votre établissement doit valider votre accès avant votre première connexion.";
     msg.style.display = "block";
     btn.textContent = "Demande envoyée — En attente du directeur";
-    setTimeout(() => { window.location.href = "connexion.html"; }, 2400);
+    if (cleGenereeRej) {
+      ouvrirModalCleInscription({
+        cle: cleGenereeRej,
+        identifiant,
+        nomComplet: nom,
+        ecoleNom: ecoleRejObj?.nom || "",
+        redirectUrl: "connexion.html",
+        resume: "Votre demande a bien été transmise au directeur. Enregistrez dès maintenant votre clé de récupération personnelle avant de quitter cette page."
+      });
+    } else {
+      setTimeout(() => { window.location.href = "connexion.html"; }, 2400);
+    }
   } catch(e) {
     msg.className = "msg msg-error";
     msg.textContent = "❌ " + e.message;

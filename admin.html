@@ -195,6 +195,7 @@ function actualiserTitreSectionAdmin(onglet) {
     comptes:        ["Comptes & Rôles", "Validation des demandes, modification des rôles et classes"],
     abonnement:     ["Abonnement & Quotas", "Formule active, capacité en classes et impressions"],
     recus:          ["Reçus d'abonnement", "Télécharger, gérer et éditer les reçus de paiement de toutes les écoles"],
+    assistance:     ["Assistance Mots de passe", "Vérifiez l'identité des utilisateurs ayant perdu leur clé et générez un code temporaire unique"],
     activites:      ["Connexions & Activités", "Suivi en direct de toutes les personnes connectées et de leurs actions"]
   };
   const [titre, sousTitre] = titres[onglet] || titres.classes;
@@ -207,7 +208,7 @@ function changerOnglet(nouvelOnglet) {
     ? normaliserOngletAdmin(nouvelOnglet, role)
     : (role === "secretaire"
       ? (nouvelOnglet === "bouclage" ? "bouclage" : "classes")
-      : (["etablissements", "notifications", "classes", "bouclage", "creer_compte", "comptes", "abonnement", "recus", "activites"].includes(nouvelOnglet) ? nouvelOnglet : "classes"));
+      : (["etablissements", "notifications", "classes", "bouclage", "creer_compte", "comptes", "abonnement", "recus", "assistance", "activites"].includes(nouvelOnglet) ? nouvelOnglet : "classes"));
 
   document.querySelectorAll(".panneau-onglet").forEach(p => {
     p.classList.toggle("actif", p.id === `panneau-${ONGLET_ACTIF}`);
@@ -219,11 +220,12 @@ function changerOnglet(nouvelOnglet) {
     const cle = lien.dataset.navCle;
     if (cle === "paiementsAdmin") lien.classList.toggle("actif", ONGLET_ACTIF === "etablissements");
     else if (cle === "notificationsAdmin") lien.classList.toggle("actif", ONGLET_ACTIF === "notifications");
+    else if (cle === "assistanceAdmin") lien.classList.toggle("actif", ONGLET_ACTIF === "assistance");
     else if (cle === "bouclage") lien.classList.toggle("actif", ONGLET_ACTIF === "bouclage");
     else if (cle === "recusAdmin") lien.classList.toggle("actif", ONGLET_ACTIF === "recus");
     else if (cle === "activitesAdmin") lien.classList.toggle("actif", ONGLET_ACTIF === "activites");
     else if (cle === "classes") lien.classList.toggle("actif", ONGLET_ACTIF === "classes");
-    else if (cle === "admin") lien.classList.toggle("actif", !["etablissements", "bouclage", "recus", "activites", "notifications"].includes(ONGLET_ACTIF));
+    else if (cle === "admin") lien.classList.toggle("actif", !["etablissements", "bouclage", "recus", "activites", "notifications", "assistance"].includes(ONGLET_ACTIF));
   });
 
   actualiserTitreSectionAdmin(ONGLET_ACTIF);
@@ -238,6 +240,9 @@ function changerOnglet(nouvelOnglet) {
   }
   if (ONGLET_ACTIF === "notifications" && role === "super_admin" && typeof chargerPanneauNotificationsCreateur === "function") {
     chargerPanneauNotificationsCreateur();
+  }
+  if (ONGLET_ACTIF === "assistance" && role === "super_admin" && typeof chargerPanneauAssistanceCreateur === "function") {
+    chargerPanneauAssistanceCreateur(true);
   }
   if (ONGLET_ACTIF === "recus" && role === "super_admin" && typeof chargerPanneauRecus === "function") {
     chargerPanneauRecus();
@@ -550,7 +555,7 @@ async function rendreTout() {
           </div>
         </div>
         <p style="font-size:11.5px;color:var(--muted);margin:6px 0 0 0;">
-          💡 L'adresse <b>Gmail / E-mail</b> est obligatoire à l'ouverture de chaque compte afin que le membre puisse récupérer son mot de passe par code Gmail en cas d'oubli.
+          💡 Une <b>clé de récupération personnelle</b> unique est générée automatiquement avec le coupon de connexion (à remettre au membre).
         </p>
 
         <div id="colNouvProfMatiere" style="display:none;margin-top:12px;background:#F8FAFC;border:1px solid #CBD5E1;border-radius:10px;padding:12px 14px;">
@@ -865,6 +870,45 @@ async function rendreTout() {
       </div>`;
   }
 
+  // ─── 10. ASSISTANCE MOTS DE PASSE (CRÉATEUR / SUPER ADMIN UNIQUEMENT) ───
+  if (MON_PROFIL.role === "super_admin") {
+    html += `
+      <div id="panneau-assistance" class="panneau-onglet ${ONGLET_ACTIF === 'assistance' ? 'actif' : ''}">
+        <div class="carte" id="sectionAssistanceMdp">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+            <div>
+              <h3 style="margin:0 0 3px 0;color:var(--navy);display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <span>🛟 Assistance Mots de passe — Demandes de réinitialisation</span>
+                <span id="badgePanneauAssistanceMdp" style="display:none;width:24px;min-width:24px;height:24px;padding:0 5px;border-radius:9999px;align-items:center;justify-content:center;background:#EF4444;color:#FFFFFF;font-size:12px;font-weight:800;line-height:1;box-shadow:0 2px 6px rgba(239,68,68,0.45);font-variant-numeric:tabular-nums;">0</span>
+              </h3>
+              <p style="color:var(--muted);font-size:13px;margin:0;">
+                Lorsqu'un utilisateur a oublié son mot de passe et perdu sa clé personnelle, vérifiez son identité puis autorisez la réinitialisation pour générer un code temporaire à usage unique (valable 24h).
+              </p>
+            </div>
+            <button type="button" class="btn btn-or btn-sm" onclick="chargerPanneauAssistanceCreateur(true)">🔄 Actualiser</button>
+          </div>
+
+          <div id="msgAssistanceAdmin" class="msg" style="margin-bottom:12px;"></div>
+          <div id="zoneCodeTempGenereAdmin" style="display:none;margin-bottom:14px;"></div>
+          <div id="kpisAssistanceAdmin" style="display:grid;grid-template-columns:repeat(auto-fit, minmax(160px, 1fr));gap:10px;margin-bottom:14px;"></div>
+
+          <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
+            <input type="search" id="rechercheAssistanceAdmin" oninput="filtrerAssistanceCreateur()" placeholder="🔍 Rechercher par nom, identifiant, téléphone ou établissement..." style="flex:2;min-width:220px;padding:8px 12px;border:1px solid #CBD5E1;border-radius:8px;font-size:13px;">
+            <select id="filtreStatutAssistanceAdmin" onchange="filtrerAssistanceCreateur()" style="min-width:175px;padding:8px 10px;border:1px solid #CBD5E1;border-radius:8px;font-size:13px;background:#fff;">
+              <option value="en_attente" selected>⏳ En attente de vérification</option>
+              <option value="autorisee">🎟️ Codes actifs (24h)</option>
+              <option value="utilisee">✅ Utilisées</option>
+              <option value="refusee">❌ Refusées</option>
+              <option value="expiree">⌛ Expirées</option>
+              <option value="tous">Toutes les demandes</option>
+            </select>
+          </div>
+
+          <div id="zoneListeAssistanceAdmin"><div class="empty">Chargement des demandes d'assistance...</div></div>
+        </div>
+      </div>`;
+  }
+
   main.innerHTML = html;
 
   if (MON_PROFIL.role === "super_admin") {
@@ -879,6 +923,7 @@ async function rendreTout() {
   if (MON_PROFIL.role !== "secretaire") await chargerComptes();
   if (MON_PROFIL.role === "super_admin") {
     await chargerPanneauNotificationsCreateur();
+    await chargerPanneauAssistanceCreateur();
     await chargerPanneauActivitesCreateur();
     await chargerPanneauRecus();
   }
@@ -1846,7 +1891,7 @@ async function onCreerAccesEnseignant() {
     return afficherMsg("msgNouvProf", "error", "Rôle demandé invalide.");
   }
   if (!emailReel) {
-    return afficherMsg("msgNouvProf", "error", "Veuillez obligatoirement renseigner une adresse Gmail / e-mail pour permettre la récupération du compte en cas d'oubli.");
+    return afficherMsg("msgNouvProf", "error", "Veuillez renseigner une adresse Gmail / e-mail valide pour ce compte.");
   }
   if (typeof estEmailReelValide === "function" ? !estEmailReelValide(emailReel) : (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailReel) || emailReel.endsWith("@sah-ecole.local") || emailReel === "honoreagbodo@gmail.com")) {
     return afficherMsg("msgNouvProf", "error", "⛔ Veuillez saisir une véritable adresse Gmail ou e-mail personnelle (ex: nom@gmail.com).");
@@ -2046,6 +2091,13 @@ async function onCreerAccesEnseignant() {
       }).catch(() => {});
     }
 
+    let clePerso = "";
+    try {
+      if (typeof recupererCleCompteCree === "function") {
+        clePerso = await recupererCleCompteCree(authUserId, ecole.id) || "";
+      }
+    } catch (_) {}
+
     const nomClasse = classeSelObj?.nom || "Non assignée";
     const nomEcole = typeof extraireNomEcole === "function" ? extraireNomEcole(ecole, "ÉTABLISSEMENT SCOLAIRE") : (ecole.nom || "ÉTABLISSEMENT SCOLAIRE");
 
@@ -2058,6 +2110,7 @@ async function onCreerAccesEnseignant() {
       telephone: telNorm,
       email: emailReel || "",
       motDePasse: mdp,
+      cleRecuperation: clePerso,
       lienConnexion: `${window.location.origin}/connexion.html`,
       ecoleNom: nomEcole,
       ecoleLieu: ecole.lieu || "",
@@ -2080,9 +2133,12 @@ async function onCreerAccesEnseignant() {
           ${matiere ? `<div style="grid-column:1 / -1;"><span style="color:var(--muted);">Matière(s) :</span> <b>${escapeHtml(matiere)}</b></div>` : ""}
           <div><span style="color:var(--muted);">Identifiant :</span> <code style="background:#F3F0E8;padding:2px 6px;border-radius:4px;font-weight:bold;color:var(--navy);">${escapeHtml(identifiant)}</code></div>
           <div><span style="color:var(--muted);">Mot de passe initial :</span> <code style="background:#F3F0E8;padding:2px 6px;border-radius:4px;font-weight:bold;color:var(--navy);">${escapeHtml(mdp)}</code></div>
+          ${clePerso ? `<div style="grid-column:1 / -1;"><span style="color:var(--muted);">Clé de récupération personnelle :</span> <code style="background:#FFFBEB;border:1px solid #FCD34D;padding:3px 8px;border-radius:5px;font-weight:800;color:#92400E;font-family:monospace;">${escapeHtml(clePerso)}</code></div>` : ""}
         </div>
         <div style="display:flex;gap:10px;flex-wrap:wrap;">
-          <button type="button" class="btn btn-or btn-sm" onclick="telechargerCouponAcces()">📥 Télécharger le coupon</button>
+          <button type="button" class="btn btn-or btn-sm" onclick="telechargerCouponAcces()">📥 Télécharger le coupon (PDF)</button>
+          ${clePerso ? `<button type="button" id="btnCopierCleCoupon" class="btn btn-primaire btn-sm" onclick="copierCleDernierCoupon()">📋 Copier la clé</button>` : ""}
+          ${clePerso ? `<button type="button" class="btn btn-fantome btn-sm" onclick="telechargerCleDernierCoupon()">🔑 Télécharger la clé (.txt)</button>` : ""}
         </div>
       </div>
     `;
@@ -3205,6 +3261,214 @@ if (typeof window !== "undefined") {
       filtrerNotificationsCreateur();
     }
   });
+}
+
+async function copierCleDernierCoupon() {
+  const cle = DERNIER_COUPON_CREE?.cleRecuperation || "";
+  if (!cle || typeof copierTexteSecurise !== "function") return;
+  const ok = await copierTexteSecurise(cle);
+  const btn = document.getElementById("btnCopierCleCoupon");
+  if (ok && btn) {
+    btn.textContent = "✅ Clé copiée !";
+    setTimeout(() => { btn.textContent = "📋 Copier la clé"; }, 1800);
+  }
+}
+
+function telechargerCleDernierCoupon() {
+  const c = DERNIER_COUPON_CREE;
+  if (!c?.cleRecuperation || typeof telechargerCleRecuperationTxt !== "function") return;
+  telechargerCleRecuperationTxt({
+    cle: c.cleRecuperation,
+    identifiant: c.identifiant || c.email || "",
+    nomComplet: c.nom || "",
+    ecoleNom: c.ecoleNom || ""
+  });
+}
+
+// ─── ASSISTANCE MOTS DE PASSE (CRÉATEUR / SUPER ADMIN) ───
+let _ASSISTANCE_DEMANDES_CACHE = [];
+
+async function chargerPanneauAssistanceCreateur() {
+  if (MON_PROFIL?.role !== "super_admin") return;
+  const zone = document.getElementById("zoneListeAssistanceAdmin");
+  try {
+    const demandes = typeof listerDemandesAssistanceRecuperation === "function"
+      ? await listerDemandesAssistanceRecuperation()
+      : [];
+    _ASSISTANCE_DEMANDES_CACHE = Array.isArray(demandes) ? demandes : [];
+    filtrerAssistanceCreateur();
+  } catch (e) {
+    if (zone) {
+      zone.innerHTML = `<div class="empty">Impossible de charger les demandes d'assistance (${escapeHtml(e.message || e)}).</div>`;
+    }
+  }
+}
+window.chargerPanneauAssistanceCreateur = chargerPanneauAssistanceCreateur;
+
+function filtrerAssistanceCreateur() {
+  const zone = document.getElementById("zoneListeAssistanceAdmin");
+  const kpiZone = document.getElementById("kpisAssistanceAdmin");
+  const badgePanneau = document.getElementById("badgePanneauAssistanceMdp");
+  const tous = _ASSISTANCE_DEMANDES_CACHE || [];
+
+  const nbAttente = tous.filter(d => d.statut === "en_attente").length;
+  const nbActifs = tous.filter(d => d.statut === "autorisee").length;
+  const nbTraitees = tous.filter(d => ["utilisee", "refusee", "expiree"].includes(d.statut)).length;
+
+  if (badgePanneau) {
+    if (nbAttente > 0) {
+      badgePanneau.textContent = nbAttente > 99 ? "99+" : String(nbAttente);
+      badgePanneau.style.display = "inline-flex";
+    } else {
+      badgePanneau.style.display = "none";
+    }
+  }
+
+  if (kpiZone) {
+    kpiZone.innerHTML = `
+      <div style="background:${nbAttente > 0 ? '#FEF2F2' : '#F8FAFC'};border:1px solid ${nbAttente > 0 ? '#FCA5A5' : 'var(--border)'};border-radius:10px;padding:12px;">
+        <div style="font-size:11px;color:${nbAttente > 0 ? '#991B1B' : 'var(--muted)'};font-weight:700;text-transform:uppercase;">En attente</div>
+        <div style="font-size:22px;font-weight:800;color:${nbAttente > 0 ? '#DC2626' : 'var(--navy)'};margin-top:2px;">${nbAttente}</div>
+      </div>
+      <div style="background:#FFFBEB;border:1px solid #FDE68A;border-radius:10px;padding:12px;">
+        <div style="font-size:11px;color:#92400E;font-weight:700;text-transform:uppercase;">Codes actifs (24h)</div>
+        <div style="font-size:22px;font-weight:800;color:#B45309;margin-top:2px;">${nbActifs}</div>
+      </div>
+      <div style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:10px;padding:12px;">
+        <div style="font-size:11px;color:#065F46;font-weight:700;text-transform:uppercase;">Clôturées</div>
+        <div style="font-size:22px;font-weight:800;color:#059669;margin-top:2px;">${nbTraitees}</div>
+      </div>`;
+  }
+
+  if (!zone) return;
+  const q = String(document.getElementById("rechercheAssistanceAdmin")?.value || "").trim().toLowerCase();
+  const fStatut = String(document.getElementById("filtreStatutAssistanceAdmin")?.value || "en_attente");
+
+  const filtrees = tous.filter(d => {
+    if (fStatut !== "tous" && d.statut !== fStatut) return false;
+    if (q) {
+      const bloc = `${d.nom_complet || ""} ${d.nom_declare || ""} ${d.identifiant || ""} ${d.ecole_nom || ""} ${d.telephone || ""} ${d.motif || ""}`.toLowerCase();
+      if (!bloc.includes(q)) return false;
+    }
+    return true;
+  });
+
+  if (!filtrees.length) {
+    zone.innerHTML = `<div class="empty">${tous.length ? "Aucune demande ne correspond à ces filtres." : "Aucune demande d'assistance mot de passe reçue pour le moment."}</div>`;
+    return;
+  }
+
+  const badgeStatut = {
+    en_attente: `<span class="badge badge-or">⏳ En attente</span>`,
+    autorisee: `<span class="badge badge-bleu">🎟️ Code actif</span>`,
+    utilisee: `<span class="badge badge-vert">✅ Utilisée</span>`,
+    refusee: `<span class="badge badge-rose">❌ Refusée</span>`,
+    expiree: `<span class="badge">⌛ Expirée</span>`
+  };
+  const libRole = { directeur: "👔 Directeur", enseignant: "👨‍🏫 Enseignant", secretaire: "📋 Secrétaire" };
+
+  zone.innerHTML = `<div style="display:grid;gap:12px;">${filtrees.map(d => {
+    const dateAff = d.created_at ? new Date(d.created_at).toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short" }) : "—";
+    const expAff = d.code_expires_at ? new Date(d.code_expires_at).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" }) : "";
+    const idJs = escapeHtml(escapeJsStr(d.id || ""));
+    return `
+      <div style="background:${d.statut === 'en_attente' ? '#FFFDF7' : '#FFFFFF'};border:1.5px solid ${d.statut === 'en_attente' ? '#F59E0B' : '#E2E8F0'};border-radius:12px;padding:14px 16px;">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px;margin-bottom:8px;">
+          <div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <strong style="font-size:15px;color:var(--navy);">${escapeHtml(d.nom_complet || d.identifiant || "Compte")}</strong>
+              <span class="badge badge-bleu">${escapeHtml(libRole[d.role] || d.role || "Membre")}</span>
+              ${badgeStatut[d.statut] || escapeHtml(d.statut)}
+            </div>
+            <div style="font-size:12.5px;color:#475569;margin-top:4px;display:flex;flex-wrap:wrap;gap:10px;">
+              <span>🏫 <b>${escapeHtml(d.ecole_nom || "Établissement")}</b></span>
+              <span>🔑 Identifiant : <code>${escapeHtml(d.identifiant || "—")}</code></span>
+              ${d.telephone ? `<span>📞 <b>${escapeHtml(d.telephone)}</b></span>` : ""}
+            </div>
+          </div>
+          <div style="font-size:12px;color:#64748B;font-weight:600;">🕒 ${escapeHtml(dateAff)}</div>
+        </div>
+
+        <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;padding:9px 12px;font-size:12.5px;color:#334155;margin-bottom:10px;">
+          <div><b>Nom déclaré lors de la demande :</b> ${escapeHtml(d.nom_declare || "—")}</div>
+          ${d.motif ? `<div style="margin-top:3px;"><b>Précision / Motif :</b> ${escapeHtml(d.motif)}</div>` : ""}
+          ${d.statut === "autorisee" && d.code_apercu ? `<div style="margin-top:3px;color:#1D4ED8;"><b>Code généré :</b> <code>${escapeHtml(d.code_apercu)}</code>${expAff ? ` (expire le ${escapeHtml(expAff)})` : ""}</div>` : ""}
+          ${d.statut === "refusee" && d.raison_refus ? `<div style="margin-top:3px;color:#B91C1C;"><b>Motif de refus :</b> ${escapeHtml(d.raison_refus)}</div>` : ""}
+        </div>
+
+        ${(d.statut === "en_attente" || d.statut === "autorisee") ? `
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-green btn-sm" style="margin:0;" onclick="onAutoriserDemandeAssistance('${idJs}')">
+              ${d.statut === "autorisee" ? "🔄 Générer un nouveau code temporaire" : "✅ Identité vérifiée — Autoriser & Générer code"}
+            </button>
+            <button type="button" class="btn btn-red btn-sm" style="margin:0;" onclick="onRefuserDemandeAssistance('${idJs}')">
+              ❌ ${d.statut === "autorisee" ? "Annuler le code" : "Refuser"}
+            </button>
+          </div>
+        ` : ""}
+      </div>
+    `;
+  }).join("")}</div>`;
+}
+window.filtrerAssistanceCreateur = filtrerAssistanceCreateur;
+
+async function onAutoriserDemandeAssistance(demandeId) {
+  const zoneCode = document.getElementById("zoneCodeTempGenereAdmin");
+  try {
+    const res = await autoriserDemandeAssistanceRecuperation(demandeId);
+    const code = res?.code_temporaire || "";
+    const exp = res?.expires_at ? new Date(res.expires_at).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" }) : "24h";
+    if (zoneCode && code) {
+      zoneCode.style.display = "block";
+      zoneCode.innerHTML = `
+        <div style="background:#ECFDF5;border:2px solid #10B981;border-radius:12px;padding:16px;">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
+            <div>
+              <div style="font-size:13px;font-weight:800;color:#065F46;">🎟️ Code temporaire à usage unique généré</div>
+              <div style="font-size:12.5px;color:#047857;margin-top:3px;">
+                Compte : <b>${escapeHtml(res.nom_complet || res.identifiant || "")}</b> (<code>${escapeHtml(res.identifiant || "")}</code>) · Expire le ${escapeHtml(exp)}
+              </div>
+            </div>
+            <button type="button" class="btn btn-sm btn-fantome" style="margin:0;" onclick="document.getElementById('zoneCodeTempGenereAdmin').style.display='none';">Fermer</button>
+          </div>
+          <div style="margin:12px 0;background:#FFFFFF;border:1.5px dashed #059669;border-radius:10px;padding:12px;text-align:center;">
+            <div style="font-size:11px;font-weight:700;color:#065F46;text-transform:uppercase;">Code à communiquer à l'utilisateur</div>
+            <div id="codeTempGenereValeurAdmin" style="font-family:monospace;font-size:22px;font-weight:900;letter-spacing:1.5px;color:#0A192F;margin-top:4px;user-select:all;">${escapeHtml(code)}</div>
+          </div>
+          <button type="button" id="btnCopierCodeTempAdmin" class="btn btn-primaire btn-sm" style="margin:0;" onclick="copierCodeTempAssistanceAdmin('${escapeHtml(escapeJsStr(code))}')">📋 Copier le code temporaire</button>
+        </div>
+      `;
+      zoneCode.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+    await chargerPanneauAssistanceCreateur();
+    if (typeof rafraichirNotificationsCreateur === "function") rafraichirNotificationsCreateur();
+  } catch (e) {
+    afficherMsg("msgAssistanceAdmin", "error", "❌ " + (e.message || "Erreur lors de l'autorisation."));
+  }
+}
+
+async function copierCodeTempAssistanceAdmin(code) {
+  if (!code || typeof copierTexteSecurise !== "function") return;
+  const ok = await copierTexteSecurise(code);
+  const btn = document.getElementById("btnCopierCodeTempAdmin");
+  if (ok && btn) {
+    btn.textContent = "✅ Code copié !";
+    setTimeout(() => { btn.textContent = "📋 Copier le code temporaire"; }, 1800);
+  }
+}
+
+async function onRefuserDemandeAssistance(demandeId) {
+  const raison = typeof window !== "undefined" && typeof window.prompt === "function"
+    ? (window.prompt("Motif du refus (optionnel) :", "Identité non confirmée") || "")
+    : "Identité non confirmée";
+  try {
+    await refuserDemandeAssistanceRecuperation(demandeId, raison);
+    afficherMsg("msgAssistanceAdmin", "success", "Demande refusée et code révoqué.");
+    await chargerPanneauAssistanceCreateur();
+    if (typeof rafraichirNotificationsCreateur === "function") rafraichirNotificationsCreateur();
+  } catch (e) {
+    afficherMsg("msgAssistanceAdmin", "error", "❌ " + (e.message || "Erreur lors du refus."));
+  }
 }
 
 // ─── CONNEXIONS & ACTIVITÉS UTILISATEURS (CRÉATEUR) ───

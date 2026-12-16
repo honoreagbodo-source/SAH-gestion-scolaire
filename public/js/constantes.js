@@ -279,7 +279,53 @@ function getCoefficient(niveauBase, matiere, ecole = null) {
   return (coeffs && coeffs[mMaj]) || 1;
 }
 
-function formatRangFr(rang) { return rang === 1 ? "1er" : rang + "e"; }
+function indexVersLettreRang(index) {
+  let n = Math.max(0, Math.floor(Number(index) || 0));
+  let res = "";
+  while (true) {
+    res = String.fromCharCode(97 + (n % 26)) + res;
+    n = Math.floor(n / 26) - 1;
+    if (n < 0) break;
+  }
+  return res;
+}
+
+function attribuerRangsAvecExAequo(liste, getScore, setResult, tolerance = 0.0001) {
+  if (!Array.isArray(liste) || liste.length === 0) return liste;
+  let i = 0;
+  while (i < liste.length) {
+    const scoreRef = Number(getScore(liste[i])) || 0;
+    let j = i + 1;
+    while (j < liste.length && Math.abs((Number(getScore(liste[j])) || 0) - scoreRef) <= tolerance) {
+      j++;
+    }
+    const rang = i + 1;
+    const tailleGroupe = j - i;
+    for (let k = i; k < j; k++) {
+      const lettre = tailleGroupe > 1 ? indexVersLettreRang(k - i) : "";
+      setResult(liste[k], rang, lettre);
+    }
+    i = j;
+  }
+  return liste;
+}
+
+function formatRangFr(rangInput, lettreOpt = "", sexeOpt = "") {
+  let rang = rangInput;
+  let lettre = lettreOpt || "";
+  let sexe = sexeOpt || "";
+  if (rangInput && typeof rangInput === "object") {
+    rang = rangInput.rang ?? rangInput.rangAnnuel;
+    lettre = rangInput.rangLettre ?? rangInput.rangAnnuelLettre ?? rangInput.lettre ?? lettreOpt ?? "";
+    sexe = rangInput.sexe ?? sexeOpt ?? "";
+  }
+  const n = parseInt(rang, 10);
+  if (!n || isNaN(n)) return "—";
+  const estFeminin = String(sexe || "").trim().toUpperCase().startsWith("F");
+  const base = n === 1 ? (estFeminin ? "1ère" : "1er") : `${n}e`;
+  const suf = String(lettre || "").trim();
+  return suf ? `${base} ${suf}` : base;
+}
 
 /**
  * Extrait la devise propre d'une école en retirant toute métadonnée JSON d'abonnement ([SAH_CONFIG]).
@@ -813,10 +859,21 @@ function getDecisionConseilCollege(moyAnnuelle) {
   return m >= 10 ? "Passe en classe supérieure" : "Redouble la classe";
 }
 
-function formatRangCollegeFr(rang) {
+function formatRangCollegeFr(rangInput, lettreOpt = "", sexeOpt = "") {
+  let rang = rangInput;
+  let lettre = lettreOpt || "";
+  let sexe = sexeOpt || "";
+  if (rangInput && typeof rangInput === "object") {
+    rang = rangInput.rang ?? rangInput.rangAnnuel;
+    lettre = rangInput.rangLettre ?? rangInput.rangAnnuelLettre ?? rangInput.lettre ?? lettreOpt ?? "";
+    sexe = rangInput.sexe ?? sexeOpt ?? "";
+  }
   const n = parseInt(rang, 10);
   if (!n || isNaN(n)) return "—";
-  return n === 1 ? "1 er" : `${n} ème`;
+  const estFeminin = String(sexe || "").trim().toUpperCase().startsWith("F");
+  const base = n === 1 ? (estFeminin ? "1 ère" : "1 er") : `${n} ème`;
+  const suf = String(lettre || "").trim();
+  return suf ? `${base} ${suf}` : base;
 }
 
 function normaliserCleMatiereBulletin(m) {
@@ -907,6 +964,9 @@ function setStatutScolaireEleve(eleveId, statut) {
 }
 
 if (typeof window !== "undefined") {
+  window.indexVersLettreRang = indexVersLettreRang;
+  window.attribuerRangsAvecExAequo = attribuerRangsAvecExAequo;
+  window.formatRangFr = formatRangFr;
   window.getAppreciationCollege = getAppreciationCollege;
   window.getAppreciationTravailCollege = getAppreciationTravailCollege;
   window.getDecisionConseilCollege = getDecisionConseilCollege;
@@ -1016,18 +1076,20 @@ function calculerRapportClasse(eleves, notesRows, niveauBase, ecole = null) {
       item.total = Number(item.totalPondere.toFixed(2));
     });
 
-    // Calcul du rang par matière dans la classe
+    // Calcul du rang par matière dans la classe (avec ex aequo a, b, c...)
     matieresComposees.forEach(m => {
       const candidats = Object.values(parEleve)
         .filter(item => item.matieresDetails && item.matieresDetails[m])
         .sort((a, b) => (b.matieresDetails[m].moySur20 - a.matieresDetails[m].moySur20) || a.nom.localeCompare(b.nom));
-      let rangM = 1;
-      candidats.forEach((item, idx) => {
-        if (idx > 0 && Math.abs(item.matieresDetails[m].moySur20 - candidats[idx - 1].matieresDetails[m].moySur20) > 0.0001) {
-          rangM = idx + 1;
+      attribuerRangsAvecExAequo(
+        candidats,
+        (item) => item.matieresDetails[m].moySur20,
+        (item, rangM, lettreM) => {
+          item.matieresDetails[m].rang = rangM;
+          item.matieresDetails[m].rangLettre = lettreM;
+          item.matieresDetails[m].sexe = item.sexe || "";
         }
-        item.matieresDetails[m].rang = rangM;
-      });
+      );
     });
   }
 
@@ -1075,13 +1137,14 @@ function calculerRapportClasse(eleves, notesRows, niveauBase, ecole = null) {
     })
     .sort((a, b) => (b.moyenneGenerale - a.moyenneGenerale) || a.nom.localeCompare(b.nom));
 
-  let rang = 1;
-  resultats.forEach((item, i) => {
-    if (i > 0 && Math.abs(item.moyenneGenerale - resultats[i-1].moyenneGenerale) > 0.0001) {
-      rang = i + 1;
+  attribuerRangsAvecExAequo(
+    resultats,
+    (item) => item.moyenneGenerale,
+    (item, rangVal, lettreVal) => {
+      item.rang = rangVal;
+      item.rangLettre = lettreVal;
     }
-    item.rang = rang;
-  });
+  );
 
   const fillesInscrites = eleves.filter(e => e.sexe === "F").length;
   const garconsInscrits = eleves.filter(e => e.sexe === "M").length;
