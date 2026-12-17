@@ -1126,7 +1126,11 @@ async function telechargerPdfMerite({ classe, periode, rapport, matiereUniquemen
       doc.setFont("helvetica", "bold");
       doc.setFontSize(8.5);
       doc.setTextColor(0, 0, 0);
-      const texteRecap = `Composants : ${stats.composants}   |   Admis : ${stats.admis}   |   Ajournés : ${stats.ajournes}   |   Taux : ${stats.pourcentage} %   |   Moyenne classe : ${stats.moyenneClasse} / 20`;
+      const estColMer = typeof estCollege === "function" ? estCollege(classe.niveau_base) : false;
+      const barRecapMer = (!estColMer && !matiereUniquement && Number(stats.totalMaxPoints || 0) > 0)
+        ? `Point moyen : ${stats.pointMoyen || "0.00"} / ${stats.totalMaxPoints}`
+        : `Moyenne classe : ${stats.moyenneClasse} / 20`;
+      const texteRecap = `Composants : ${stats.composants}   |   Admis : ${stats.admis}   |   Ajournés : ${stats.ajournes}   |   Taux : ${stats.pourcentage} %   |   ${barRecapMer}`;
       doc.text(texteRecap, 105, 47.2, { align: "center" });
 
       // Tableau des élèves classés
@@ -1140,10 +1144,14 @@ async function telechargerPdfMerite({ classe, periode, rapport, matiereUniquemen
         r.mention
       ]);
 
+      const libTotalPts = (!estColMer && !matiereUniquement && Number(stats.totalMaxPoints || 0) > 0)
+        ? `Total Points (/${stats.totalMaxPoints})`
+        : "Total Points";
+
       appliquerAutoTable(doc, {
         startY: 52,
         margin: { left: 12, right: 12 },
-        head: [["Rang", "Nom & Prénoms", "Sexe", "Total Points", "Moyenne / 20", "Décision", "Mention"]],
+        head: [["Rang", "Nom & Prénoms", "Sexe", libTotalPts, "Moyenne / 20", "Décision", "Mention"]],
         body: lignes,
         theme: "grid",
         styles: {
@@ -1276,6 +1284,14 @@ async function telechargerPdfRapport({ classe, periode, rapport, matiereUniqueme
       doc.setTextColor(0, 0, 0);
       doc.text("1. SYNTHÈSE DES RÉSULTATS PAR SEXE", 12, 45);
 
+      const estColRap = typeof estCollege === "function" ? estCollege(classe.niveau_base) : false;
+      const libAdmisRap = (!estColRap && !matiereUniquement && Number(stats.totalMaxPoints || 0) > 0)
+        ? `Admis (Total >= ${stats.seuil || 0} / ${stats.totalMaxPoints} pts)`
+        : "Admis";
+      const libAjournesRap = (!estColRap && !matiereUniquement && Number(stats.totalMaxPoints || 0) > 0)
+        ? `Ajournés (Total < ${stats.seuil || 0} / ${stats.totalMaxPoints} pts)`
+        : "Ajournés";
+
       appliquerAutoTable(doc, {
         startY: 48,
         margin: { left: 12, right: 12 },
@@ -1284,15 +1300,15 @@ async function telechargerPdfRapport({ classe, periode, rapport, matiereUniqueme
           ["Inscrits", stats.garcons, stats.filles, stats.totalInscrits],
           ["Ayant composé", stats.garconsComposants, stats.fillesComposantes, stats.composants],
           ["Absents / Non-composants", stats.garcons - stats.garconsComposants, stats.filles - stats.fillesComposantes, stats.totalInscrits - stats.composants],
-          ["Admis", stats.garconsAdmis, stats.fillesAdmis, stats.admis],
-          ["Ajournés", stats.garconsAjournes, stats.fillesAjournees, stats.ajournes],
+          [libAdmisRap, stats.garconsAdmis, stats.fillesAdmis, stats.admis],
+          [libAjournesRap, stats.garconsAjournes, stats.fillesAjournees, stats.ajournes],
           ["Taux de réussite", `${stats.pourcentageGarcons} %`, `${stats.pourcentageFilles} %`, `${stats.pourcentage} %`]
         ],
         theme: "grid",
         styles: { fontSize: 9, cellPadding: 2, halign: "center", textColor: [0, 0, 0], lineColor: [0, 0, 0], lineWidth: 0.25, fillColor: [255, 255, 255] },
         alternateRowStyles: { fillColor: [255, 255, 255] },
         headStyles: { fillColor: [255, 255, 255], textColor: [0, 0, 0], fontStyle: "bold", lineWidth: 0.35, lineColor: [0, 0, 0], fontSize: 9 },
-        columnStyles: { 0: { halign: "left", fontStyle: "bold", cellWidth: 60, textColor: [0, 0, 0] } }
+        columnStyles: { 0: { halign: "left", fontStyle: "bold", cellWidth: 68, textColor: [0, 0, 0] } }
       });
 
       let yNext = doc.lastAutoTable.finalY + 8;
@@ -1309,6 +1325,7 @@ async function telechargerPdfRapport({ classe, periode, rapport, matiereUniqueme
       const ptForteEleve = stats.elevePointMax || stats.eleveMax || "—";
       const ptFaibleEleve = stats.elevePointMin || stats.eleveMin || "—";
       const barTotal = stats.totalMaxPoints > 0 ? ` / ${stats.totalMaxPoints}` : "";
+      const ptMoyenVal = stats.pointMoyen !== undefined ? stats.pointMoyen : "0.00";
 
       const bodyIndicateurs = matiereUniquement
         ? [
@@ -1321,20 +1338,35 @@ async function telechargerPdfRapport({ classe, periode, rapport, matiereUniqueme
               `Taux de participation : ${tauxPart} %`
             ]
           ]
-        : [
-            [
-              `Plus fort point : ${ptForteValeur}${barTotal} (${ptForteEleve})`,
-              `Plus faible point : ${ptFaibleValeur}${barTotal} (${ptFaibleEleve})`
-            ],
-            [
-              `Plus forte moyenne : ${stats.moyenneMax} / 20 (${stats.eleveMax})`,
-              `Plus faible moyenne : ${stats.moyenneMin} / 20 (${stats.eleveMin})`
-            ],
-            [
-              `Moyenne générale de la classe : ${stats.moyenneClasse} / 20`,
-              `Taux de participation : ${tauxPart} %`
-            ]
-          ];
+        : (!estColRap
+            ? [
+                [
+                  `Plus fort point : ${ptForteValeur}${barTotal} (${ptForteEleve})`,
+                  `Plus faible point : ${ptFaibleValeur}${barTotal} (${ptFaibleEleve})`
+                ],
+                [
+                  `Point moyen de la classe : ${ptMoyenVal}${barTotal}`,
+                  `Seuil d'admission (50%) : ${stats.seuil || 0}${barTotal}`
+                ],
+                [
+                  `Taux de réussite : ${stats.pourcentage} % (${stats.admis}/${stats.composants})`,
+                  `Taux de participation : ${tauxPart} % (${stats.composants}/${stats.totalInscrits})`
+                ]
+              ]
+            : [
+                [
+                  `Plus fort point : ${ptForteValeur}${barTotal} (${ptForteEleve})`,
+                  `Plus faible point : ${ptFaibleValeur}${barTotal} (${ptFaibleEleve})`
+                ],
+                [
+                  `Plus forte moyenne : ${stats.moyenneMax} / 20 (${stats.eleveMax})`,
+                  `Plus faible moyenne : ${stats.moyenneMin} / 20 (${stats.eleveMin})`
+                ],
+                [
+                  `Moyenne générale de la classe : ${stats.moyenneClasse} / 20`,
+                  `Taux de participation : ${tauxPart} %`
+                ]
+              ]);
 
       appliquerAutoTable(doc, {
         startY: yNext + 3,
@@ -1355,7 +1387,7 @@ async function telechargerPdfRapport({ classe, periode, rapport, matiereUniqueme
 
       const lignesMatieres = matieresStats.map(m => [
         m.matiere,
-        estCollege(classe.niveau_base) ? 'Coeff. ' + m.coeff : '/' + m.maxNote,
+        estColRap ? 'Coeff. ' + m.coeff : '/' + m.maxNote,
         m.noteForte,
         m.noteFaible,
         m.moyenne,
@@ -1366,7 +1398,7 @@ async function telechargerPdfRapport({ classe, periode, rapport, matiereUniqueme
       appliquerAutoTable(doc, {
         startY: yNext + 3,
         margin: { left: 12, right: 12 },
-        head: [["Matière", "Coeff / Barème", "Note Forte", "Note Faible", "Moyenne", "Admis", "% Réussite"]],
+        head: [["Matière", estColRap ? "Coeff." : "Barème", estColRap || matiereUniquement ? "Note Forte" : "Forte (pts)", estColRap || matiereUniquement ? "Note Faible" : "Faible (pts)", estColRap || matiereUniquement ? "Moyenne" : "Point moy.", "Admis", "% Réussite"]],
         body: lignesMatieres,
         theme: "grid",
         styles: { fontSize: 8.5, cellPadding: 2, halign: "center", textColor: [0, 0, 0], lineColor: [0, 0, 0], lineWidth: 0.25, fillColor: [255, 255, 255] },
@@ -2861,11 +2893,15 @@ async function telechargerPdfCouponAcces(coupon, ecole = null) {
 function trierClassesLogiquePdf(classes) {
   const ordre = [
     "MATERNELLE 1", "MATERNELLE 2", "MATERNELLE", "CI", "CP1", "CP2",
-    "CE1", "CE2", "CM1", "CM2", "6EME", "6ÈME", "5EME", "5ÈME", "4EME", "4ÈME", "3EME", "3ÈME"
+    "CE1", "CE2", "CM1", "CM2",
+    "6 EME", "6EME", "6ÈME",
+    "5 EME", "5EME", "5ÈME",
+    "4 EME", "4EME", "4ÈME",
+    "3 EME", "3EME", "3ÈME"
   ];
   const score = (c) => {
-    const niv = String(c?.niveau_base || c?.nom || "").toUpperCase().trim();
-    const idx = ordre.findIndex(o => niv === o || niv.startsWith(o));
+    const niv = String(c?.niveau_base || c?.nom || "").toUpperCase().replace(/\s+/g, " ").trim();
+    const idx = ordre.findIndex(o => niv === o || niv.startsWith(o + " ") || niv.startsWith(o));
     return idx === -1 ? 999 : idx;
   };
   return [...(classes || [])].sort((a, b) => {
@@ -2877,21 +2913,37 @@ function trierClassesLogiquePdf(classes) {
 
 function calculerSyntheseRapportGeneral({ ecole, periode, classes = [], eleves = [], notes = [] }) {
   const ecoleId = ecole?.id ? String(ecole.id) : null;
-  const classesEcole = trierClassesLogiquePdf(
-    (classes || []).filter(c => c && (!ecoleId || !c.ecole_id || String(c.ecole_id) === ecoleId))
-  );
-  const elevesEcole = (eleves || []).filter(e => e && (!ecoleId || !e.ecole_id || String(e.ecole_id) === ecoleId));
+  const vusClasses = new Set();
+  const classesUniques = (classes || []).filter(c => {
+    if (!c || !c.id) return false;
+    if (ecoleId && c.ecole_id && String(c.ecole_id) !== ecoleId) return false;
+    const cid = String(c.id);
+    if (vusClasses.has(cid)) return false;
+    vusClasses.add(cid);
+    return true;
+  });
+  const classesEcole = trierClassesLogiquePdf(classesUniques);
+  const classIdsSet = new Set(classesEcole.map(c => String(c.id)));
+  const periodeNorm = String(periode || "").trim();
+
+  // Filtrage strict par les classes de l'école (cohérent à 100% avec les vues individuelles par classe)
+  const elevesEcole = (eleves || []).filter(e => e && classIdsSet.has(String(e.classe_id)));
   const notesEcole = (notes || []).filter(n => {
-    if (!n) return false;
-    if (ecoleId && n.ecole_id && String(n.ecole_id) !== ecoleId) return false;
-    if (periode && n.periode && String(n.periode) !== String(periode)) return false;
+    if (!n || !classIdsSet.has(String(n.classe_id))) return false;
+    if (periodeNorm && n.periode && String(n.periode).trim() !== periodeNorm) return false;
     return true;
   });
 
   const classesData = [];
+  let nbClassesPrimaire = 0;
+  let nbClassesCollege = 0;
+  const baremesPrimaireSet = new Set();
+
   const totaux = {
     nbClasses: classesEcole.length,
     nbClassesEvaluees: 0,
+    estToutPrimaire: false,
+    estToutCollege: false,
     garcons: 0,
     filles: 0,
     totalInscrits: 0,
@@ -2906,6 +2958,11 @@ function calculerSyntheseRapportGeneral({ ecole, periode, classes = [], eleves =
     fillesAjournees: 0,
     ajournes: 0,
     sommeMoyennesPonderees: 0,
+    totalPointsObtenus: 0,
+    totalPointsMaxPossibles: 0,
+    tauxPointsEcole: "0.00",
+    pointMoyenEcole: null,
+    baremeCommunPrimaire: null,
     pourcentage: "0.00",
     pourcentageGarcons: "0.00",
     pourcentageFilles: "0.00",
@@ -2913,22 +2970,35 @@ function calculerSyntheseRapportGeneral({ ecole, periode, classes = [], eleves =
     tauxParticipation: "0.0",
     meilleureClasse: null,
     meilleurEleve: null,
+    meilleursEleves: [],
     plusFaibleEleve: null
   };
+  const tousElevesEvalues = [];
 
   classesEcole.forEach(cls => {
+    const estColCls = typeof estCollege === "function" ? estCollege(cls.niveau_base) : false;
+    if (estColCls) nbClassesCollege++;
+    else nbClassesPrimaire++;
+
     const elevesClasse = elevesEcole.filter(e => String(e.classe_id) === String(cls.id));
     const notesClasse = notesEcole.filter(n => String(n.classe_id) === String(cls.id));
     const rapport = typeof calculerRapportClasse === "function"
       ? calculerRapportClasse(elevesClasse, notesClasse, cls.niveau_base, ecole)
-      : { resultats: [], stats: { garcons: 0, filles: 0, totalInscrits: 0, garconsComposants: 0, fillesComposantes: 0, composants: 0, garconsAdmis: 0, fillesAdmis: 0, admis: 0, garconsAjournes: 0, fillesAjournees: 0, ajournes: 0, pourcentage: "0.00", pourcentageGarcons: "0.00", pourcentageFilles: "0.00", moyenneClasse: "0.00", moyenneMax: "0.00", moyenneMin: "0.00", eleveMax: "-", eleveMin: "-" }, statsMatieres: [] };
+      : { resultats: [], stats: { estCollege: estColCls, garcons: 0, filles: 0, totalInscrits: 0, garconsComposants: 0, fillesComposantes: 0, composants: 0, garconsAdmis: 0, fillesAdmis: 0, admis: 0, garconsAjournes: 0, fillesAjournees: 0, ajournes: 0, pourcentage: "0.00", pourcentageGarcons: "0.00", pourcentageFilles: "0.00", moyenneClasse: "0.00", moyenneMax: "0.00", moyenneMin: "0.00", sommePoints: 0, pointMoyen: "0.00", pointMax: "0.00", pointMin: "0.00", totalMaxPoints: 0, seuil: 0, eleveMax: "-", eleveMin: "-" }, statsMatieres: [] };
 
     const st = rapport.stats || {};
     const nbComp = Number(st.composants || 0);
     const moyClsNum = Number(st.moyenneClasse || 0);
+    const totalMaxCls = Number(st.totalMaxPoints || 0);
+    const sommePtsCls = Number(st.sommePoints !== undefined ? st.sommePoints : (Number(st.pointMoyen || 0) * nbComp));
+    const pointMoyenCls = Number(st.pointMoyen !== undefined ? st.pointMoyen : 0);
+
     if (nbComp > 0) {
       totaux.nbClassesEvaluees++;
       totaux.sommeMoyennesPonderees += moyClsNum * nbComp;
+      totaux.totalPointsObtenus += sommePtsCls;
+      totaux.totalPointsMaxPossibles += totalMaxCls * nbComp;
+      if (!estColCls && totalMaxCls > 0) baremesPrimaireSet.add(totalMaxCls);
     }
 
     totaux.garcons += Number(st.garcons || 0);
@@ -2948,12 +3018,29 @@ function calculerSyntheseRapportGeneral({ ecole, periode, classes = [], eleves =
       if (!totaux.meilleureClasse || moyClsNum > totaux.meilleureClasse.moyenne) {
         totaux.meilleureClasse = {
           nom: cls.nom || "-",
+          estCollege: estColCls,
           moyenne: moyClsNum,
+          pointMoyen: pointMoyenCls,
+          totalMaxPoints: totalMaxCls,
           pourcentage: st.pourcentage || "0.00",
           composants: nbComp
         };
       }
       const resTries = rapport.resultats || [];
+      resTries.forEach(r => {
+        tousElevesEvalues.push({
+          nom: r.nom || "-",
+          sexe: r.sexe || "",
+          classe: cls.nom || "-",
+          estCollege: estColCls,
+          moyenne: Number(r.moyenneGenerale || 0),
+          total: Number(r.total || 0),
+          totalMax: Number(r.totalMax || totalMaxCls || 0),
+          pourcentage: Number(r.pourcentage || 0),
+          admis: Boolean(r.admis),
+          mention: r.mention || ""
+        });
+      });
       if (resTries.length > 0) {
         const premier = resTries[0];
         const dernier = resTries[resTries.length - 1];
@@ -2961,14 +3048,20 @@ function calculerSyntheseRapportGeneral({ ecole, periode, classes = [], eleves =
           totaux.meilleurEleve = {
             nom: premier.nom || "-",
             classe: cls.nom || "-",
-            moyenne: Number(premier.moyenneGenerale || 0)
+            estCollege: estColCls,
+            moyenne: Number(premier.moyenneGenerale || 0),
+            total: Number(premier.total || 0),
+            totalMax: Number(premier.totalMax || totalMaxCls || 0)
           };
         }
         if (!totaux.plusFaibleEleve || dernier.moyenneGenerale < totaux.plusFaibleEleve.moyenne) {
           totaux.plusFaibleEleve = {
             nom: dernier.nom || "-",
             classe: cls.nom || "-",
-            moyenne: Number(dernier.moyenneGenerale || 0)
+            estCollege: estColCls,
+            moyenne: Number(dernier.moyenneGenerale || 0),
+            total: Number(dernier.total || 0),
+            totalMax: Number(dernier.totalMax || totalMaxCls || 0)
           };
         }
       }
@@ -2981,12 +3074,43 @@ function calculerSyntheseRapportGeneral({ ecole, periode, classes = [], eleves =
     });
   });
 
+  totaux.estToutPrimaire = classesEcole.length > 0 && nbClassesCollege === 0;
+  totaux.estToutCollege = classesEcole.length > 0 && nbClassesPrimaire === 0;
   totaux.absents = Math.max(0, totaux.totalInscrits - totaux.composants);
   totaux.pourcentage = totaux.composants > 0 ? ((totaux.admis / totaux.composants) * 100).toFixed(2) : "0.00";
   totaux.pourcentageGarcons = totaux.garconsComposants > 0 ? ((totaux.garconsAdmis / totaux.garconsComposants) * 100).toFixed(2) : "0.00";
   totaux.pourcentageFilles = totaux.fillesComposantes > 0 ? ((totaux.fillesAdmis / totaux.fillesComposantes) * 100).toFixed(2) : "0.00";
   totaux.moyenneGeneraleEcole = totaux.composants > 0 ? (totaux.sommeMoyennesPonderees / totaux.composants).toFixed(2) : "0.00";
+  totaux.totalPointsObtenus = Number(totaux.totalPointsObtenus.toFixed(2));
+  totaux.totalPointsMaxPossibles = Number(totaux.totalPointsMaxPossibles.toFixed(2));
+  totaux.tauxPointsEcole = totaux.totalPointsMaxPossibles > 0
+    ? ((totaux.totalPointsObtenus / totaux.totalPointsMaxPossibles) * 100).toFixed(2)
+    : "0.00";
+  if (totaux.estToutPrimaire && baremesPrimaireSet.size === 1 && totaux.composants > 0) {
+    totaux.baremeCommunPrimaire = Array.from(baremesPrimaireSet)[0];
+    totaux.pointMoyenEcole = (totaux.totalPointsObtenus / totaux.composants).toFixed(2);
+  }
   totaux.tauxParticipation = totaux.totalInscrits > 0 ? ((totaux.composants / totaux.totalInscrits) * 100).toFixed(1) : "0.0";
+
+  const memeBaremePri = totaux.estToutPrimaire && baremesPrimaireSet.size === 1;
+  tousElevesEvalues.sort((a, b) => {
+    const diff = memeBaremePri ? (b.total - a.total) : ((b.moyenne - a.moyenne) || (b.total - a.total));
+    if (Math.abs(diff) > 0.0001) return diff;
+    return String(a.nom || "").localeCompare(String(b.nom || ""), "fr");
+  });
+  if (typeof attribuerRangsAvecExAequo === "function") {
+    attribuerRangsAvecExAequo(
+      tousElevesEvalues,
+      (el) => (memeBaremePri ? el.total : el.moyenne),
+      (el, rangVal, lettreVal) => {
+        el.rang = rangVal;
+        el.rangLettre = lettreVal;
+      }
+    );
+  } else {
+    tousElevesEvalues.forEach((el, idx) => { el.rang = idx + 1; el.rangLettre = ""; });
+  }
+  totaux.meilleursEleves = tousElevesEvalues.slice(0, 3);
 
   return { ecole, periode, classesData, totaux };
 }
@@ -3111,13 +3235,23 @@ async function telechargerPdfRapportGeneral(params = {}) {
       doc.setFontSize(9.8);
       doc.text("2. BILAN COMPARATIF PAR CLASSE", 12, yCourant);
 
+      const estToutPrimaire = Boolean(totaux.estToutPrimaire);
+      const estToutCollege = Boolean(totaux.estToutCollege);
+
       const lignesComparatif = classesData.map((item, idx) => {
         const cls = item.classe;
         const st = item.rapport?.stats || {};
+        const estColCls = typeof estCollege === "function" ? estCollege(cls.niveau_base) : Boolean(st.estCollege);
         const titNom = cls.enseignant_nom
           ? `${cls.enseignant_titre || "M."} ${cls.enseignant_nom}`.trim()
           : (titulairesMap[cls.id] || "—");
         const comp = Number(st.composants || 0);
+        const colPerf = comp > 0
+          ? (estColCls ? (estToutCollege ? `${st.moyenneClasse}` : `${st.moyenneClasse}/20`) : `${st.pointMoyen || "0.00"}/${st.totalMaxPoints || 0}`)
+          : "—";
+        const colMaxMin = comp > 0
+          ? (estColCls ? `${st.moyenneMax} / ${st.moyenneMin}` : `${st.pointMax || "0"} / ${st.pointMin || "0"}`)
+          : "—";
         return [
           idx + 1,
           cls.nom || "-",
@@ -3127,10 +3261,21 @@ async function telechargerPdfRapportGeneral(params = {}) {
           st.admis || 0,
           st.ajournes || 0,
           comp > 0 ? `${st.pourcentage} %` : "—",
-          comp > 0 ? `${st.moyenneClasse}` : "—",
-          comp > 0 ? `${st.moyenneMax} / ${st.moyenneMin}` : "—"
+          colPerf,
+          colMaxMin
         ];
       });
+
+      const totalColPerf = estToutPrimaire
+        ? (totaux.pointMoyenEcole !== null && totaux.baremeCommunPrimaire
+            ? `${totaux.pointMoyenEcole}/${totaux.baremeCommunPrimaire}`
+            : `${totaux.tauxPointsEcole || "0.00"} %`)
+        : totaux.moyenneGeneraleEcole;
+      const totalColMax = totaux.meilleurEleve
+        ? (totaux.meilleurEleve.estCollege === false
+            ? `${totaux.meilleurEleve.total}/${totaux.meilleurEleve.totalMax}`
+            : `${totaux.meilleurEleve.moyenne.toFixed(2)}`)
+        : "—";
 
       lignesComparatif.push([
         "",
@@ -3141,14 +3286,17 @@ async function telechargerPdfRapportGeneral(params = {}) {
         totaux.admis,
         totaux.ajournes,
         `${totaux.pourcentage} %`,
-        totaux.moyenneGeneraleEcole,
-        totaux.meilleurEleve ? `${totaux.meilleurEleve.moyenne.toFixed(2)}` : "—"
+        totalColPerf,
+        totalColMax
       ]);
+
+      const entetePerf = estToutPrimaire ? "Pts moy." : (estToutCollege ? "Moy./20" : "Pts / Moy.");
+      const enteteMaxMin = estToutPrimaire ? "Max / Min (pts)" : "Max / Min";
 
       appliquerAutoTable(doc, {
         startY: yCourant + 2.5,
         margin: { left: 12, right: 12 },
-        head: [["N°", "Classe", "Titulaire", "Inscr.", "Comp.", "Admis", "Ajourn.", "% Réuss.", "Moy./20", "Max / Min"]],
+        head: [["N°", "Classe", "Titulaire", "Inscr.", "Comp.", "Admis", "Ajourn.", "% Réuss.", entetePerf, enteteMaxMin]],
         body: lignesComparatif,
         theme: "grid",
         styles: { fontSize: 8, cellPadding: 1.7, halign: "center", textColor: [0, 0, 0], lineColor: [0, 0, 0], lineWidth: 0.25, fillColor: [255, 255, 255] },
@@ -3157,14 +3305,14 @@ async function telechargerPdfRapportGeneral(params = {}) {
         columnStyles: {
           0: { cellWidth: 8 },
           1: { halign: "left", fontStyle: "bold", cellWidth: 26 },
-          2: { halign: "left", cellWidth: 40 },
-          3: { cellWidth: 13 },
-          4: { cellWidth: 13 },
-          5: { cellWidth: 14 },
-          6: { cellWidth: 14 },
-          7: { cellWidth: 18, fontStyle: "bold" },
-          8: { cellWidth: 17, fontStyle: "bold" },
-          9: { cellWidth: 23 }
+          2: { halign: "left", cellWidth: 38 },
+          3: { cellWidth: 12 },
+          4: { cellWidth: 12 },
+          5: { cellWidth: 13 },
+          6: { cellWidth: 13 },
+          7: { cellWidth: 17, fontStyle: "bold" },
+          8: { cellWidth: 22, fontStyle: "bold" },
+          9: { cellWidth: 25 }
         },
         didParseCell: (data) => {
           if (data.section === "body" && data.row.index === lignesComparatif.length - 1) {
@@ -3181,29 +3329,71 @@ async function telechargerPdfRapportGeneral(params = {}) {
         yCourant = 34;
       }
 
-      // 3. Indicateurs clés de l'établissement
+      // 3. Indicateurs clés et les 3 meilleurs élèves de la composition
       doc.setFont("helvetica", "bold");
       doc.setFontSize(9.8);
-      doc.text("3. INDICATEURS CLÉS DE L'ÉTABLISSEMENT", 12, yCourant);
+      doc.text("3. INDICATEURS CLÉS ET LES 3 MEILLEURS ÉLÈVES DE LA COMPOSITION", 12, yCourant);
 
       const txtMeilleureClasse = totaux.meilleureClasse
-        ? `${totaux.meilleureClasse.nom} (${totaux.meilleureClasse.moyenne.toFixed(2)}/20 · ${totaux.meilleureClasse.pourcentage}%)`
+        ? (totaux.meilleureClasse.estCollege === false
+            ? `${totaux.meilleureClasse.nom} (${totaux.meilleureClasse.pointMoyen.toFixed(2)}/${totaux.meilleureClasse.totalMaxPoints} pts · ${totaux.meilleureClasse.pourcentage}%)`
+            : `${totaux.meilleureClasse.nom} (${totaux.meilleureClasse.moyenne.toFixed(2)}/20 · ${totaux.meilleureClasse.pourcentage}%)`)
         : "Aucune note enregistrée";
-      const txtMeilleurEleve = totaux.meilleurEleve
-        ? `${totaux.meilleurEleve.nom} [${totaux.meilleurEleve.classe}] : ${totaux.meilleurEleve.moyenne.toFixed(2)}/20`
-        : "—";
+
+      const corpsIndicateurs = estToutPrimaire
+        ? [
+            [`Classe la plus performante : ${txtMeilleureClasse}`, `Taux de participation : ${totaux.tauxParticipation} % (${totaux.composants}/${totaux.totalInscrits})`]
+          ]
+        : [
+            [`Moyenne générale de l'école : ${totaux.moyenneGeneraleEcole} / 20`, `Taux de participation : ${totaux.tauxParticipation} % (${totaux.composants}/${totaux.totalInscrits})`],
+            [`Classe la plus performante : ${txtMeilleureClasse}`, `Taux de réussite global : ${totaux.pourcentage} % (${totaux.admis}/${totaux.composants})`]
+          ];
 
       appliquerAutoTable(doc, {
         startY: yCourant + 2.5,
         margin: { left: 12, right: 12 },
-        body: [
-          [`Moyenne générale de l'école : ${totaux.moyenneGeneraleEcole} / 20`, `Taux de participation : ${totaux.tauxParticipation} % (${totaux.composants}/${totaux.totalInscrits})`],
-          [`Classe la plus performante : ${txtMeilleureClasse}`, `Meilleur(e) élève : ${txtMeilleurEleve}`]
-        ],
+        body: corpsIndicateurs,
         theme: "grid",
         styles: { fontSize: 8.4, cellPadding: 2, halign: "left", textColor: [0, 0, 0], lineColor: [0, 0, 0], lineWidth: 0.25, fillColor: [255, 255, 255] },
         alternateRowStyles: { fillColor: [255, 255, 255] }
       });
+
+      const top3Eleves = Array.isArray(totaux.meilleursEleves) && totaux.meilleursEleves.length > 0
+        ? totaux.meilleursEleves
+        : (totaux.meilleurEleve ? [{ ...totaux.meilleurEleve, rang: 1, rangLettre: "", sexe: "" }] : []);
+
+      if (top3Eleves.length > 0) {
+        const yTop3 = (doc.lastAutoTable ? doc.lastAutoTable.finalY : yCourant + 12) + 3;
+        appliquerAutoTable(doc, {
+          startY: yTop3,
+          margin: { left: 12, right: 12 },
+          head: [["Rang", "Les 3 meilleurs élèves de la composition", "Classe", estToutPrimaire ? "Points obtenus" : (estToutCollege ? "Moyenne / 20" : "Performance"), "Mention"]],
+          body: top3Eleves.map((el, idx) => {
+            const rangTxt = typeof formatRangFr === "function" ? formatRangFr(el.rang || (idx + 1), el.rangLettre || "", el.sexe || "") : `${idx + 1}e`;
+            const perfTxt = el.estCollege === false
+              ? `${el.total} / ${el.totalMax} pts`
+              : `${Number(el.moyenne || 0).toFixed(2)} / 20`;
+            return [
+              rangTxt,
+              el.nom || "-",
+              el.classe || "-",
+              perfTxt,
+              el.mention || (el.admis ? "Admis(e)" : "—")
+            ];
+          }),
+          theme: "grid",
+          styles: { fontSize: 8.2, cellPadding: 1.7, halign: "center", textColor: [0, 0, 0], lineColor: [0, 0, 0], lineWidth: 0.25, fillColor: [255, 255, 255] },
+          alternateRowStyles: { fillColor: [255, 255, 255] },
+          headStyles: { fillColor: [241, 245, 249], textColor: [0, 0, 0], fontStyle: "bold", lineWidth: 0.35, lineColor: [0, 0, 0], fontSize: 8 },
+          columnStyles: {
+            0: { cellWidth: 18, fontStyle: "bold" },
+            1: { halign: "left", fontStyle: "bold", cellWidth: 68 },
+            2: { cellWidth: 34 },
+            3: { cellWidth: 36, fontStyle: "bold" },
+            4: { cellWidth: 30 }
+          }
+        });
+      }
 
       let ySignGen = (doc.lastAutoTable ? doc.lastAutoTable.finalY : yCourant + 22) + 10;
       if (ySignGen + 22 > 285) {
@@ -3226,6 +3416,7 @@ async function telechargerPdfRapportGeneral(params = {}) {
         const rap = item.rapport || { stats: {}, statsMatieres: [] };
         const st = rap.stats || {};
         const matStats = rap.statsMatieres || [];
+        const estColCls = typeof estCollege === "function" ? estCollege(cls.niveau_base) : Boolean(st.estCollege);
         const titNom = cls.enseignant_nom
           ? `${cls.enseignant_titre || "M."} ${cls.enseignant_nom}`.trim()
           : (titulairesMap[cls.id] || "Enseignant non assigné");
@@ -3262,6 +3453,13 @@ async function telechargerPdfRapportGeneral(params = {}) {
         doc.setFontSize(9.5);
         doc.text("1. SYNTHÈSE DES RÉSULTATS PAR SEXE", 12, 43);
 
+        const libAdmisCls = (!estColCls && Number(st.totalMaxPoints || 0) > 0)
+          ? `Admis (Total >= ${st.seuil || 0} / ${st.totalMaxPoints} pts)`
+          : "Admis";
+        const libAjournesCls = (!estColCls && Number(st.totalMaxPoints || 0) > 0)
+          ? `Ajournés (Total < ${st.seuil || 0} / ${st.totalMaxPoints} pts)`
+          : "Ajournés";
+
         appliquerAutoTable(doc, {
           startY: 45.5,
           margin: { left: 12, right: 12 },
@@ -3270,15 +3468,15 @@ async function telechargerPdfRapportGeneral(params = {}) {
             ["Inscrits", st.garcons || 0, st.filles || 0, st.totalInscrits || 0],
             ["Ayant composé", st.garconsComposants || 0, st.fillesComposantes || 0, st.composants || 0],
             ["Absents / Non-composants", (st.garcons || 0) - (st.garconsComposants || 0), (st.filles || 0) - (st.fillesComposantes || 0), (st.totalInscrits || 0) - (st.composants || 0)],
-            ["Admis", st.garconsAdmis || 0, st.fillesAdmis || 0, st.admis || 0],
-            ["Ajournés", st.garconsAjournes || 0, st.fillesAjournees || 0, st.ajournes || 0],
+            [libAdmisCls, st.garconsAdmis || 0, st.fillesAdmis || 0, st.admis || 0],
+            [libAjournesCls, st.garconsAjournes || 0, st.fillesAjournees || 0, st.ajournes || 0],
             ["Taux de réussite", `${st.pourcentageGarcons || "0.00"} %`, `${st.pourcentageFilles || "0.00"} %`, `${st.pourcentage || "0.00"} %`]
           ],
           theme: "grid",
           styles: { fontSize: 8.6, cellPadding: 1.8, halign: "center", textColor: [0, 0, 0], lineColor: [0, 0, 0], lineWidth: 0.25, fillColor: [255, 255, 255] },
           alternateRowStyles: { fillColor: [255, 255, 255] },
           headStyles: { fillColor: [241, 245, 249], textColor: [0, 0, 0], fontStyle: "bold", lineWidth: 0.35, lineColor: [0, 0, 0], fontSize: 8.6 },
-          columnStyles: { 0: { halign: "left", fontStyle: "bold", cellWidth: 62 }, 3: { fontStyle: "bold" } }
+          columnStyles: { 0: { halign: "left", fontStyle: "bold", cellWidth: 68 }, 3: { fontStyle: "bold" } }
         });
 
         let yCls = (doc.lastAutoTable ? doc.lastAutoTable.finalY : 95) + 6.5;
@@ -3295,23 +3493,40 @@ async function telechargerPdfRapportGeneral(params = {}) {
         const ptForteCls = st.pointMax !== undefined ? st.pointMax : "-";
         const ptFaibleCls = st.pointMin !== undefined ? st.pointMin : "-";
 
+        const bodyIndCls = !estColCls
+          ? [
+              [
+                `Plus fort point : ${ptForteCls}${barCls} (${st.elevePointMax || st.eleveMax || "—"})`,
+                `Plus faible point : ${ptFaibleCls}${barCls} (${st.elevePointMin || st.eleveMin || "—"})`
+              ],
+              [
+                `Point moyen de la classe : ${st.pointMoyen || "0.00"}${barCls}`,
+                `Seuil d'admission (50%) : ${st.seuil || 0}${barCls}`
+              ],
+              [
+                `Taux de réussite : ${st.pourcentage || "0.00"} % (${st.admis || 0}/${st.composants || 0})`,
+                `Taux de participation : ${tauxPartCls} % (${st.composants || 0}/${st.totalInscrits || 0})`
+              ]
+            ]
+          : [
+              [
+                `Plus fort point : ${ptForteCls}${barCls} (${st.elevePointMax || st.eleveMax || "—"})`,
+                `Plus faible point : ${ptFaibleCls}${barCls} (${st.elevePointMin || st.eleveMin || "—"})`
+              ],
+              [
+                `Plus forte moyenne : ${st.moyenneMax || "0.00"} / 20 (${st.eleveMax || "—"})`,
+                `Plus faible moyenne : ${st.moyenneMin || "0.00"} / 20 (${st.eleveMin || "—"})`
+              ],
+              [
+                `Moyenne générale de la classe : ${st.moyenneClasse || "0.00"} / 20`,
+                `Taux de participation : ${tauxPartCls} %`
+              ]
+            ];
+
         appliquerAutoTable(doc, {
           startY: yCls + 2.5,
           margin: { left: 12, right: 12 },
-          body: [
-            [
-              `Plus fort point : ${ptForteCls}${barCls} (${st.elevePointMax || st.eleveMax || "—"})`,
-              `Plus faible point : ${ptFaibleCls}${barCls} (${st.elevePointMin || st.eleveMin || "—"})`
-            ],
-            [
-              `Plus forte moyenne : ${st.moyenneMax || "0.00"} / 20 (${st.eleveMax || "—"})`,
-              `Plus faible moyenne : ${st.moyenneMin || "0.00"} / 20 (${st.eleveMin || "—"})`
-            ],
-            [
-              `Moyenne générale de la classe : ${st.moyenneClasse || "0.00"} / 20`,
-              `Taux de participation : ${tauxPartCls} %`
-            ]
-          ],
+          body: bodyIndCls,
           theme: "grid",
           styles: { fontSize: 8.4, cellPadding: 1.8, halign: "left", textColor: [0, 0, 0], lineColor: [0, 0, 0], lineWidth: 0.25, fillColor: [255, 255, 255] },
           alternateRowStyles: { fillColor: [255, 255, 255] }
@@ -3325,11 +3540,10 @@ async function telechargerPdfRapportGeneral(params = {}) {
         doc.text("3. BILAN PAR MATIÈRE / DISCIPLINE", 12, yCls);
 
         if (matStats.length > 0) {
-          const estColCls = typeof estCollege === "function" ? estCollege(cls.niveau_base) : false;
           appliquerAutoTable(doc, {
             startY: yCls + 2.5,
             margin: { left: 12, right: 12 },
-            head: [["Matière", "Coeff / Barème", "Note Forte", "Note Faible", "Moyenne", "Admis", "% Réussite"]],
+            head: [["Matière", estColCls ? "Coeff." : "Barème", estColCls ? "Note Forte" : "Forte (pts)", estColCls ? "Note Faible" : "Faible (pts)", estColCls ? "Moyenne" : "Point moy.", "Admis", "% Réussite"]],
             body: matStats.map(m => [
               m.matiere,
               estColCls ? "Coeff. " + m.coeff : "/" + m.maxNote,
