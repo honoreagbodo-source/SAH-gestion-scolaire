@@ -1123,6 +1123,7 @@ function calculerRapportClasse(eleves, notesRows, niveauBase, ecole = null) {
         item.seuil = 10;
         item.admis = item.moyenneGenerale >= 10;
       } else {
+        item.total = Number(item.total.toFixed(2));
         item.totalMax = totalMaxPoints;
         // Moyenne /20 = (Total obtenu ÷ Total maximum réel) × 20
         item.moyenneGenerale = totalMaxPoints > 0 ? (item.total / totalMaxPoints) * 20 : 0;
@@ -1135,11 +1136,11 @@ function calculerRapportClasse(eleves, notesRows, niveauBase, ecole = null) {
       item.mention = getMention(item.moyenneGenerale, item.admis);
       return item;
     })
-    .sort((a, b) => (b.moyenneGenerale - a.moyenneGenerale) || a.nom.localeCompare(b.nom));
+    .sort((a, b) => (college ? (b.moyenneGenerale - a.moyenneGenerale) : (b.total - a.total)) || a.nom.localeCompare(b.nom));
 
   attribuerRangsAvecExAequo(
     resultats,
-    (item) => item.moyenneGenerale,
+    (item) => (college ? item.moyenneGenerale : item.total),
     (item, rangVal, lettreVal) => {
       item.rang = rangVal;
       item.rangLettre = lettreVal;
@@ -1220,11 +1221,15 @@ function calculerRapportClasse(eleves, notesRows, niveauBase, ecole = null) {
     };
   });
 
+  const sommePoints = resultats.reduce((s, r) => s + (college ? Number(r.totalPondere || 0) : Number(r.total || 0)), 0);
+  const pointMoyen = composants > 0 ? (sommePoints / composants).toFixed(2) : "0.00";
+
   return {
     resultats,
     matieresComposees: Array.from(matieresComposees),
     statsMatieres,
     stats: {
+      estCollege: college,
       filles: fillesInscrites,
       garcons: garconsInscrits,
       totalInscrits: eleves.length,
@@ -1245,6 +1250,8 @@ function calculerRapportClasse(eleves, notesRows, niveauBase, ecole = null) {
       eleveMax,
       moyenneMin,
       eleveMin,
+      sommePoints: Number(sommePoints.toFixed(2)),
+      pointMoyen,
       pointMax,
       elevePointMax,
       pointMin,
