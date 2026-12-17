@@ -666,6 +666,29 @@ async function changerOnglet(nouvelOnglet) {
   }
 }
 
+async function chargerNotesClassePaginees(classeId, periode) {
+  const pageSize = 1000;
+  let offset = 0;
+  const toutes = [];
+  while (true) {
+    const { data, error } = await supabaseClient
+      .from("notes")
+      .select("eleve_id, classe_id, matiere, type_note, valeur, periode")
+      .eq("classe_id", classeId)
+      .eq("periode", periode)
+      .range(offset, offset + pageSize - 1);
+    if (error) throw error;
+    if (Array.isArray(data) && data.length > 0) {
+      toutes.push(...data);
+    }
+    if (!Array.isArray(data) || data.length < pageSize) {
+      break;
+    }
+    offset += pageSize;
+  }
+  return toutes;
+}
+
 async function chargerRapportGeneralToutesClasses() {
   if (!estRoleRapportGeneralAutorise()) {
     ONGLET_ACTIF = "rapport";
@@ -695,51 +718,52 @@ async function chargerRapportGeneralToutesClasses() {
     enrichirEcoleAvecLogo(ecoleObj, ecoleId);
   }
 
-  const classesEcole = await listerClasses(ecoleId);
-  const classIds = (classesEcole || []).map(c => c.id).filter(Boolean);
+  const classesBrutes = await listerClasses(ecoleId);
+  const vusIds = new Set();
+  const classesEcole = (classesBrutes || []).filter(c => {
+    if (!c || !c.id || vusIds.has(c.id)) return false;
+    vusIds.add(c.id);
+    return true;
+  });
 
   let elevesEcole = [];
   let notesEcole = [];
 
-  if (classIds.length > 0) {
-    try {
-      const { data: elRows, error: elErr } = await supabaseClient
-        .from("eleves")
-        .select("*")
-        .in("classe_id", classIds);
-      if (!elErr && Array.isArray(elRows)) {
-        elevesEcole = elRows;
-      }
-    } catch (_) {}
+  if (classesEcole.length > 0) {
+    const storeLocal = typeof getLocalStore === "function" ? getLocalStore() : null;
+    const periodeNorm = String(PERIODE_ACTUELLE).trim();
 
-    if (elevesEcole.length === 0 && typeof getLocalStore === "function") {
+    // Charger chaque classe exactement comme chargerResultats(), sans plafond global de 1000 lignes
+    const parClasse = await Promise.all(classesEcole.map(async (cls) => {
+      let elCls = [];
+      let nCls = [];
+
       try {
-        const st = getLocalStore();
-        if (st && Array.isArray(st.eleves)) {
-          elevesEcole = st.eleves.filter(e => e && classIds.includes(e.classe_id));
+        elCls = await listerEleves(cls.id);
+      } catch (_) {
+        if (storeLocal && Array.isArray(storeLocal.eleves)) {
+          elCls = storeLocal.eleves.filter(e => e && String(e.classe_id) === String(cls.id));
         }
-      } catch (_) {}
-    }
-
-    try {
-      const { data: nRows, error: nErr } = await supabaseClient
-        .from("notes")
-        .select("eleve_id, classe_id, matiere, type_note, valeur, periode")
-        .in("classe_id", classIds)
-        .eq("periode", PERIODE_ACTUELLE);
-      if (!nErr && Array.isArray(nRows)) {
-        notesEcole = nRows;
       }
-    } catch (_) {}
 
-    if (notesEcole.length === 0 && typeof getLocalStore === "function") {
       try {
-        const st = getLocalStore();
-        if (st && Array.isArray(st.notes)) {
-          notesEcole = st.notes.filter(n => n && classIds.includes(n.classe_id) && n.periode === PERIODE_ACTUELLE);
+        nCls = await chargerNotesClassePaginees(cls.id, PERIODE_ACTUELLE);
+      } catch (_) {
+        if (storeLocal && Array.isArray(storeLocal.notes)) {
+          nCls = storeLocal.notes.filter(n => n && String(n.classe_id) === String(cls.id) && String(n.periode || "").trim() === periodeNorm);
         }
-      } catch (_) {}
-    }
+      }
+
+      return {
+        eleves: Array.isArray(elCls) ? elCls : [],
+        notes: Array.isArray(nCls) ? nCls : []
+      };
+    }));
+
+    parClasse.forEach(item => {
+      if (item.eleves.length) elevesEcole.push(...item.eleves);
+      if (item.notes.length) notesEcole.push(...item.notes);
+    });
   }
 
   // Isolement strict par ecoleId avant synthèse
@@ -1123,6 +1147,8 @@ function genererVueReleve() {
 function genererVueMerite() {
   const resultats = DONNEES_RAPPORT.resultats;
   const stats = DONNEES_RAPPORT.stats;
+  const estColMer = typeof estCollege === "function" ? estCollege(DONNEES_CLASSE?.niveau_base) : Boolean(stats.estCollege);
+  const modePointsPrimaire = !estColMer && !EST_MAITRE_COLLEGE;
 
   if (!resultats.length) {
     return `<div class="carte empty">Aucune note enregistrée ${EST_MAITRE_COLLEGE ? `en <b>${escapeHtml(MATIERE_RESULTAT_ACTIVE)}</b> ` : ""}pour <b>${escapeHtml(PERIODE_ACTUELLE)}</b>.</div>`;
@@ -1132,13 +1158,18 @@ function genererVueMerite() {
     <div class="stats-cartes-grille no-print">
       <div class="stat-carte">
         <span>🥇 ${EST_MAITRE_COLLEGE ? `1er(ère) en ${escapeHtml(MATIERE_RESULTAT_ACTIVE)}` : "1er(ère) de la classe"}</span>
-        <strong style="font-size:17px; margin-top:6px;">${escapeHtml(stats.eleveMax)}</strong>
-        <small>Moyenne : ${escapeHtml(stats.moyenneMax)} / 20</small>
+        <strong style="font-size:17px; margin-top:6px;">${escapeHtml(modePointsPrimaire ? (stats.elevePointMax || stats.eleveMax) : stats.eleveMax)}</strong>
+        <small>${modePointsPrimaire
+          ? `Points : ${escapeHtml(stats.pointMax)} / ${escapeHtml(stats.totalMaxPoints)} pts`
+          : `Moyenne : ${escapeHtml(stats.moyenneMax)} / 20`}</small>
       </div>
       <div class="stat-carte">
-        <span>📊 ${EST_MAITRE_COLLEGE ? `Moyenne (${escapeHtml(MATIERE_RESULTAT_ACTIVE)})` : "Moyenne de la classe"}</span>
-        <strong>${escapeHtml(stats.moyenneClasse)} <span>/ 20</span></strong>
-        <small>Écart : ${escapeHtml(stats.moyenneMin)} à ${escapeHtml(stats.moyenneMax)}</small>
+        <span>📊 ${EST_MAITRE_COLLEGE ? `Moyenne (${escapeHtml(MATIERE_RESULTAT_ACTIVE)})` : (modePointsPrimaire ? "Point moyen de la classe" : "Moyenne de la classe")}</span>
+        ${modePointsPrimaire
+          ? `<strong>${escapeHtml(stats.pointMoyen || "0.00")} <span>/ ${escapeHtml(stats.totalMaxPoints || 0)} pts</span></strong>
+             <small>Écart : ${escapeHtml(stats.pointMin)} à ${escapeHtml(stats.pointMax)} pts</small>`
+          : `<strong>${escapeHtml(stats.moyenneClasse)} <span>/ 20</span></strong>
+             <small>Écart : ${escapeHtml(stats.moyenneMin)} à ${escapeHtml(stats.moyenneMax)}</small>`}
       </div>
       <div class="stat-carte">
         <span>✅ Taux de réussite</span>
@@ -1156,7 +1187,7 @@ function genererVueMerite() {
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
         <div>
           <h3 style="margin:0; color:var(--navy);">🏆 ${EST_MAITRE_COLLEGE ? `Ordre de mérite — ${escapeHtml(MATIERE_RESULTAT_ACTIVE)}` : "Tableau officiel d'ordre de mérite"}</h3>
-          <p style="margin:3px 0 0; color:var(--muted); font-size:13px;">${EST_MAITRE_COLLEGE ? `Classement des élèves uniquement en ${escapeHtml(MATIERE_RESULTAT_ACTIVE)}` : "Classement général par ordre décroissant des moyennes"}</p>
+          <p style="margin:3px 0 0; color:var(--muted); font-size:13px;">${EST_MAITRE_COLLEGE ? `Classement des élèves uniquement en ${escapeHtml(MATIERE_RESULTAT_ACTIVE)}` : (modePointsPrimaire ? "Classement général par ordre décroissant des points obtenus" : "Classement général par ordre décroissant des moyennes")}</p>
         </div>
         <button class="btn btn-or no-print" onclick="lancerTelechargementPdf('merite')">
           📥 Télécharger l'ordre de mérite (PDF)
@@ -1170,7 +1201,7 @@ function genererVueMerite() {
               <th style="width:82px; text-align:center;">Rang</th>
               <th>Nom & Prénoms</th>
               <th style="width:50px; text-align:center;">Sexe</th>
-              ${EST_MAITRE_COLLEGE ? "" : `<th style="text-align:center;">Total Points</th>`}
+              ${EST_MAITRE_COLLEGE ? "" : `<th style="text-align:center;">${modePointsPrimaire && stats.totalMaxPoints > 0 ? `Total Points (/${escapeHtml(stats.totalMaxPoints)})` : "Total Points"}</th>`}
               <th style="text-align:center;">Moyenne / 20</th>
               <th style="text-align:center;">Décision</th>
               <th style="text-align:center;">Mention</th>
@@ -1191,8 +1222,8 @@ function genererVueMerite() {
         </td>
         <td><b>${escapeHtml(r.nom)}</b></td>
         <td style="text-align:center;">${escapeHtml(r.sexe || "-")}</td>
-        ${EST_MAITRE_COLLEGE ? "" : `<td style="text-align:center;">${escapeHtml(r.total)}</td>`}
-        <td style="text-align:center; font-weight:700; font-size:14.5px;">${r.moyenneGenerale.toFixed(2)}</td>
+        ${EST_MAITRE_COLLEGE ? "" : `<td style="text-align:center; ${modePointsPrimaire ? 'font-weight:700; font-size:14.5px;' : ''}">${escapeHtml(r.total)}</td>`}
+        <td style="text-align:center; ${modePointsPrimaire ? '' : 'font-weight:700; font-size:14.5px;'}">${r.moyenneGenerale.toFixed(2)}</td>
         <td style="text-align:center;">
           <span class="badge ${r.admis ? 'badge-or' : 'badge-rose'}">
             ${r.admis ? "Admis(e)" : "Ajourné(e)"}
@@ -1222,6 +1253,9 @@ function genererVueMerite() {
 function genererVueRapportEvaluation() {
   const stats = DONNEES_RAPPORT.stats;
   const matieresStats = DONNEES_RAPPORT.statsMatieres || [];
+  const estColRap = typeof estCollege === "function" ? estCollege(DONNEES_CLASSE?.niveau_base) : Boolean(stats.estCollege);
+  const modePointsPrimaire = !estColRap && !EST_MAITRE_COLLEGE;
+  const tauxPartRap = stats.totalInscrits > 0 ? ((stats.composants / stats.totalInscrits) * 100).toFixed(1) : 0;
 
   return `
     <div class="carte">
@@ -1275,13 +1309,13 @@ function genererVueRapportEvaluation() {
               <td style="text-align:center; font-weight:bold; background:#f9fafb;">${stats.totalInscrits - stats.composants}</td>
             </tr>
             <tr>
-              <td style="color:var(--green); font-weight:600;">Admis (Moyenne >= 10 ou seuil)</td>
+              <td style="color:var(--green); font-weight:600;">${modePointsPrimaire && stats.totalMaxPoints > 0 ? `Admis (Total >= ${escapeHtml(stats.seuil)} / ${escapeHtml(stats.totalMaxPoints)} pts)` : "Admis (Moyenne >= 10)"}</td>
               <td style="text-align:center;">${stats.garconsAdmis}</td>
               <td style="text-align:center;">${stats.fillesAdmis}</td>
               <td style="text-align:center; font-weight:bold; background:#f9fafb; color:var(--green);">${stats.admis}</td>
             </tr>
             <tr>
-              <td style="color:var(--red); font-weight:600;">Ajournés (Moyenne < 10 ou seuil)</td>
+              <td style="color:var(--red); font-weight:600;">${modePointsPrimaire && stats.totalMaxPoints > 0 ? `Ajournés (Total < ${escapeHtml(stats.seuil)} / ${escapeHtml(stats.totalMaxPoints)} pts)` : "Ajournés (Moyenne < 10)"}</td>
               <td style="text-align:center;">${stats.garconsAjournes}</td>
               <td style="text-align:center;">${stats.fillesAjournees}</td>
               <td style="text-align:center; font-weight:bold; background:#f9fafb; color:var(--red);">${stats.ajournes}</td>
@@ -1297,9 +1331,41 @@ function genererVueRapportEvaluation() {
       </div>
 
       <h4 style="margin:26px 0 8px; color:var(--navy); border-bottom:1px solid var(--border); padding-bottom:4px;">
-        2. ${EST_MAITRE_COLLEGE ? `Indicateurs d'excellence — ${escapeHtml(MATIERE_RESULTAT_ACTIVE)}` : "Indicateurs d'excellence et moyennes de la classe"}
+        2. ${EST_MAITRE_COLLEGE ? `Indicateurs d'excellence — ${escapeHtml(MATIERE_RESULTAT_ACTIVE)}` : (modePointsPrimaire ? "Indicateurs d'excellence et points de la classe" : "Indicateurs d'excellence et moyennes de la classe")}
       </h4>
       <div class="stats-cartes-grille">
+        ${modePointsPrimaire ? `
+        <div class="stat-carte">
+          <span>Plus fort point</span>
+          <strong style="color:var(--green);">${escapeHtml(stats.pointMax !== undefined ? stats.pointMax : (DONNEES_RAPPORT.resultats?.[0]?.total ?? '-'))} ${stats.totalMaxPoints > 0 ? '/ ' + escapeHtml(stats.totalMaxPoints) : ''}</strong>
+          <small>${escapeHtml(stats.elevePointMax || stats.eleveMax || '—')}</small>
+        </div>
+        <div class="stat-carte">
+          <span>Plus faible point</span>
+          <strong style="color:var(--red);">${escapeHtml(stats.pointMin !== undefined ? stats.pointMin : (DONNEES_RAPPORT.resultats?.[DONNEES_RAPPORT.resultats.length-1]?.total ?? '-'))} ${stats.totalMaxPoints > 0 ? '/ ' + escapeHtml(stats.totalMaxPoints) : ''}</strong>
+          <small>${escapeHtml(stats.elevePointMin || stats.eleveMin || '—')}</small>
+        </div>
+        <div class="stat-carte">
+          <span>Point moyen de la classe</span>
+          <strong>${escapeHtml(stats.pointMoyen !== undefined ? stats.pointMoyen : '0.00')} ${stats.totalMaxPoints > 0 ? '/ ' + escapeHtml(stats.totalMaxPoints) : ''}</strong>
+          <small>Points moyens par élève évalué</small>
+        </div>
+        <div class="stat-carte">
+          <span>Seuil d'admission (50%)</span>
+          <strong>${escapeHtml(stats.seuil || 0)} ${stats.totalMaxPoints > 0 ? '/ ' + escapeHtml(stats.totalMaxPoints) : ''}</strong>
+          <small>${escapeHtml(stats.admis)} admis · ${escapeHtml(stats.ajournes)} ajourné(s)</small>
+        </div>
+        <div class="stat-carte">
+          <span>Taux de réussite</span>
+          <strong style="color:var(--green);">${escapeHtml(stats.pourcentage)} %</strong>
+          <small>${escapeHtml(stats.admis)} / ${escapeHtml(stats.composants)} participants</small>
+        </div>
+        <div class="stat-carte">
+          <span>Taux de participation</span>
+          <strong>${tauxPartRap} %</strong>
+          <small>${escapeHtml(stats.composants)} / ${escapeHtml(stats.totalInscrits)} élèves</small>
+        </div>
+        ` : `
         ${EST_MAITRE_COLLEGE ? "" : `
         <div class="stat-carte">
           <span>Plus fort point</span>
@@ -1328,9 +1394,10 @@ function genererVueRapportEvaluation() {
         </div>
         <div class="stat-carte">
           <span>Taux de participation</span>
-          <strong>${stats.totalInscrits > 0 ? ((stats.composants / stats.totalInscrits) * 100).toFixed(1) : 0} %</strong>
+          <strong>${tauxPartRap} %</strong>
           <small>${escapeHtml(stats.composants)} / ${escapeHtml(stats.totalInscrits)} élèves</small>
         </div>
+        `}
       </div>
 
       <h4 style="margin:26px 0 8px; color:var(--navy); border-bottom:1px solid var(--border); padding-bottom:4px;">
@@ -1342,10 +1409,10 @@ function genererVueRapportEvaluation() {
           <thead>
             <tr>
               <th>Matière</th>
-              <th style="text-align:center;">Barème / Coeff</th>
-              <th style="text-align:center;">Plus forte note</th>
-              <th style="text-align:center;">Plus faible note</th>
-              <th style="text-align:center;">Moyenne matière</th>
+              <th style="text-align:center;">${estColRap ? "Coefficient" : "Barème"}</th>
+              <th style="text-align:center;">${modePointsPrimaire ? "Plus fort point" : "Plus forte note"}</th>
+              <th style="text-align:center;">${modePointsPrimaire ? "Plus faible point" : "Plus faible note"}</th>
+              <th style="text-align:center;">${modePointsPrimaire ? "Point moyen" : "Moyenne matière"}</th>
               <th style="text-align:center;">Admis (>= seuil)</th>
               <th style="text-align:center;">Taux de réussite</th>
             </tr>
@@ -1354,7 +1421,7 @@ function genererVueRapportEvaluation() {
             ${matieresStats.map(ms => `
               <tr>
                 <td><b>${escapeHtml(ms.matiere)}</b></td>
-                <td style="text-align:center;">${estCollege(DONNEES_CLASSE.niveau_base) ? 'Coeff. ' + escapeHtml(ms.coeff) : '/' + escapeHtml(ms.maxNote)}</td>
+                <td style="text-align:center;">${estColRap ? 'Coeff. ' + escapeHtml(ms.coeff) : '/' + escapeHtml(ms.maxNote)}</td>
                 <td style="text-align:center; font-weight:600; color:var(--green);">${escapeHtml(ms.noteForte)}</td>
                 <td style="text-align:center; font-weight:600; color:var(--red);">${escapeHtml(ms.noteFaible)}</td>
                 <td style="text-align:center; font-weight:bold;">${escapeHtml(ms.moyenne)}</td>
@@ -1398,6 +1465,19 @@ function genererVueRapportGeneral() {
     return `<div class="carte empty">Aucune classe enregistrée pour <b>${escapeHtml(nomEc)}</b>.</div>`;
   }
 
+  const estToutPrimaire = Boolean(totaux.estToutPrimaire);
+  const estToutCollege = Boolean(totaux.estToutCollege);
+  const premiereClsTxt = totaux.meilleureClasse
+    ? (totaux.meilleureClasse.estCollege === false
+        ? `1ère classe : ${escapeHtml(totaux.meilleureClasse.nom)} (${totaux.meilleureClasse.pointMoyen.toFixed(2)}/${totaux.meilleureClasse.totalMaxPoints} pts)`
+        : `1ère classe : ${escapeHtml(totaux.meilleureClasse.nom)} (${totaux.meilleureClasse.moyenne.toFixed(2)}/20)`)
+    : "Aucune note saisie";
+
+  const top3Eleves = Array.isArray(totaux.meilleursEleves) && totaux.meilleursEleves.length > 0
+    ? totaux.meilleursEleves
+    : (totaux.meilleurEleve ? [{ ...totaux.meilleurEleve, rang: 1, rangLettre: "", sexe: "" }] : []);
+  const medaillesTop3 = ["🥇", "🥈", "🥉"];
+
   return `
     <div class="stats-cartes-grille no-print">
       <div class="stat-carte">
@@ -1416,9 +1496,25 @@ function genererVueRapportGeneral() {
         <small>${escapeHtml(totaux.admis)} admis · ${escapeHtml(totaux.ajournes)} ajourné(s)</small>
       </div>
       <div class="stat-carte">
-        <span>📊 Moyenne générale école</span>
-        <strong>${escapeHtml(totaux.moyenneGeneraleEcole)} <span>/ 20</span></strong>
-        <small>${totaux.meilleureClasse ? `1ère classe : ${escapeHtml(totaux.meilleureClasse.nom)} (${totaux.meilleureClasse.moyenne.toFixed(2)}/20)` : "Aucune note saisie"}</small>
+        ${estToutPrimaire ? `
+          <span>🏆 3 meilleurs élèves</span>
+          ${top3Eleves.length > 0 ? `
+            <div style="margin-top:6px; font-size:12.5px; line-height:1.45; color:var(--navy); font-weight:700;">
+              ${top3Eleves.map((el, idx) => {
+                const rangTxt = typeof formatRangFr === "function" ? formatRangFr(el.rang || (idx + 1), el.rangLettre || "", el.sexe || "") : `${idx + 1}e`;
+                const perfTxt = el.estCollege === false
+                  ? `${escapeHtml(el.total)}/${escapeHtml(el.totalMax)} pts`
+                  : `${Number(el.moyenne || 0).toFixed(2)}/20`;
+                return `<div>${medaillesTop3[idx] || "•"} ${escapeHtml(rangTxt)} : ${escapeHtml(el.nom)} <span style="color:var(--muted); font-weight:600;">(${escapeHtml(el.classe)} · ${perfTxt})</span></div>`;
+              }).join("")}
+            </div>
+          ` : `<strong>—</strong>`}
+          <small>${premiereClsTxt}</small>
+        ` : `
+          <span>📊 Moyenne générale école</span>
+          <strong>${escapeHtml(totaux.moyenneGeneraleEcole)} <span>/ 20</span></strong>
+          <small>${premiereClsTxt}</small>
+        `}
       </div>
     </div>
 
@@ -1504,7 +1600,7 @@ function genererVueRapportGeneral() {
               <th style="text-align:center;">Admis</th>
               <th style="text-align:center;">Ajournés</th>
               <th style="text-align:center;">Taux réussite</th>
-              <th style="text-align:center;">Moyenne / 20</th>
+              <th style="text-align:center;">${estToutPrimaire ? "Points moyens" : (estToutCollege ? "Moyenne / 20" : "Points / Moy.")}</th>
               <th style="text-align:center;" class="no-print">Détail</th>
             </tr>
           </thead>
@@ -1512,9 +1608,15 @@ function genererVueRapportGeneral() {
             ${classesData.map((item, idx) => {
               const cls = item.classe;
               const st = item.rapport?.stats || {};
+              const estColCls = typeof estCollege === "function" ? estCollege(cls.niveau_base) : Boolean(st.estCollege);
               const comp = Number(st.composants || 0);
               const titNom = cls.enseignant_nom
                 ? `${cls.enseignant_titre || "M."} ${cls.enseignant_nom}`
+                : "—";
+              const cellPerf = comp > 0
+                ? (estColCls
+                    ? `${escapeHtml(st.moyenneClasse)} / 20`
+                    : `${escapeHtml(st.pointMoyen || "0.00")} / ${escapeHtml(st.totalMaxPoints || 0)} pts`)
                 : "—";
               return `
                 <tr>
@@ -1530,7 +1632,7 @@ function genererVueRapportGeneral() {
                       ? `<span class="badge ${Number(st.pourcentage) >= 50 ? 'badge-or' : 'badge-rose'}">${escapeHtml(st.pourcentage)} %</span>`
                       : "—"}
                   </td>
-                  <td style="text-align:center; font-weight:700;">${comp > 0 ? escapeHtml(st.moyenneClasse) + " / 20" : "—"}</td>
+                  <td style="text-align:center; font-weight:700;">${cellPerf}</td>
                   <td style="text-align:center;" class="no-print">
                     <button type="button" class="btn btn-sm btn-fantome" onclick="ouvrirClasseDepuisRapportGeneral('${escapeHtml(cls.id)}')" style="margin:0; padding:4px 8px; font-size:11.5px;">
                       Voir →
@@ -1539,18 +1641,60 @@ function genererVueRapportGeneral() {
                 </tr>`;
             }).join("")}
             <tr class="ligne-totaux">
-              <td colspan="3" style="text-align:right;">TOTAL / MOYENNE ÉTABLISSEMENT :</td>
+              <td colspan="3" style="text-align:right;">TOTAL / SYNTHÈSE ÉTABLISSEMENT :</td>
               <td style="text-align:center;">${escapeHtml(totaux.totalInscrits)}</td>
               <td style="text-align:center;">${escapeHtml(totaux.composants)}</td>
               <td style="text-align:center;">${escapeHtml(totaux.admis)}</td>
               <td style="text-align:center;">${escapeHtml(totaux.ajournes)}</td>
               <td style="text-align:center;">${escapeHtml(totaux.pourcentage)} %</td>
-              <td style="text-align:center;">${escapeHtml(totaux.moyenneGeneraleEcole)} / 20</td>
+              <td style="text-align:center;">${estToutPrimaire
+                ? ((totaux.pointMoyenEcole !== null && totaux.baremeCommunPrimaire)
+                    ? `${escapeHtml(totaux.pointMoyenEcole)} / ${escapeHtml(totaux.baremeCommunPrimaire)} pts`
+                    : `${escapeHtml(totaux.tauxPointsEcole || "0.00")} % pts`)
+                : `${escapeHtml(totaux.moyenneGeneraleEcole)} / 20`}</td>
               <td class="no-print">—</td>
             </tr>
           </tbody>
         </table>
       </div>
+
+      ${top3Eleves.length > 0 ? `
+        <h4 style="margin:26px 0 8px; color:var(--navy); border-bottom:1px solid var(--border); padding-bottom:4px;">
+          3. Les 3 meilleurs élèves de la composition
+        </h4>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th style="width:70px; text-align:center;">Rang</th>
+                <th>Nom & Prénoms</th>
+                <th style="width:60px; text-align:center;">Sexe</th>
+                <th>Classe</th>
+                <th style="text-align:center;">${estToutPrimaire ? "Points obtenus" : (estToutCollege ? "Moyenne / 20" : "Performance")}</th>
+                <th style="text-align:center;">Mention</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${top3Eleves.map((el, idx) => {
+                const rangTxt = typeof formatRangFr === "function" ? formatRangFr(el.rang || (idx + 1), el.rangLettre || "", el.sexe || "") : `${idx + 1}e`;
+                const perfTxt = el.estCollege === false
+                  ? `${escapeHtml(el.total)} / ${escapeHtml(el.totalMax)} pts`
+                  : `${Number(el.moyenne || 0).toFixed(2)} / 20`;
+                const clsBadge = idx === 0 ? "rang-or" : (idx === 1 ? "rang-argent" : "rang-bronze");
+                return `
+                  <tr>
+                    <td style="text-align:center;"><span class="badge-rang ${clsBadge}">${escapeHtml(rangTxt)}</span></td>
+                    <td><b>${escapeHtml(el.nom)}</b></td>
+                    <td style="text-align:center;">${escapeHtml(el.sexe || "-")}</td>
+                    <td>${escapeHtml(el.classe)}</td>
+                    <td style="text-align:center; font-weight:700; color:var(--navy);">${perfTxt}</td>
+                    <td style="text-align:center;">${escapeHtml(el.mention || (el.admis ? "Admis(e)" : "—"))}</td>
+                  </tr>`;
+              }).join("")}
+            </tbody>
+          </table>
+        </div>
+      ` : ""}
     </div>
   `;
 }

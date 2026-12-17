@@ -926,6 +926,7 @@ function genererPageReleve(classe, periode, eleves, rapport) {
 function genererPageMerite(classe, periode, rapport) {
   const ecole = classe.ecoles || {};
   const stats = rapport.stats;
+  const estColMer = typeof estCollege === "function" ? estCollege(classe.niveau_base) : Boolean(stats.estCollege);
   const nomEcoleMer = typeof extraireNomEcole === "function" ? extraireNomEcole(ecole, "CS LA MISSION DE DIEU") : (ecole.nom && ecole.nom !== "undefined" ? ecole.nom : "CS LA MISSION DE DIEU");
 
   return `
@@ -954,7 +955,9 @@ function genererPageMerite(classe, periode, rapport) {
         <span>Admis : ${_escImp(stats.admis)}</span>
         <span>Ajournés : ${_escImp(stats.ajournes)}</span>
         <span>Taux de réussite : ${_escImp(stats.pourcentage)} %</span>
-        <span>Moyenne classe : ${_escImp(stats.moyenneClasse)} / 20</span>
+        ${!estColMer && Number(stats.totalMaxPoints || 0) > 0
+          ? `<span>Point moyen : ${_escImp(stats.pointMoyen || "0.00")} / ${_escImp(stats.totalMaxPoints)} pts</span>`
+          : `<span>Moyenne classe : ${_escImp(stats.moyenneClasse)} / 20</span>`}
       </div>
 
       <table>
@@ -963,7 +966,7 @@ function genererPageMerite(classe, periode, rapport) {
             <th style="width:40px;">Rang</th>
             <th class="col-nom">Nom & Prénoms</th>
             <th style="width:40px;">Sexe</th>
-            <th style="width:70px;">Total Points</th>
+            <th style="width:82px;">${!estColMer && Number(stats.totalMaxPoints || 0) > 0 ? `Total Points (/${_escImp(stats.totalMaxPoints)})` : "Total Points"}</th>
             <th style="width:70px;">Moyenne / 20</th>
             <th style="width:80px;">Décision</th>
             <th>Mention</th>
@@ -975,8 +978,8 @@ function genererPageMerite(classe, periode, rapport) {
               <td style="font-weight:bold;">${_escImp(formatRangFr(r))}</td>
               <td class="col-nom">${_escImp(r.nom)}</td>
               <td>${_escImp(r.sexe || "-")}</td>
-              <td>${_escImp(r.total)}</td>
-              <td style="font-weight:bold;">${_escImp(r.moyenneGenerale.toFixed(2))}</td>
+              <td style="${!estColMer ? "font-weight:bold;" : ""}">${_escImp(r.total)}</td>
+              <td style="${!estColMer ? "" : "font-weight:bold;"}">${_escImp(r.moyenneGenerale.toFixed(2))}</td>
               <td>${r.admis ? "ADMIS(E)" : "AJOURNÉ(E)"}</td>
               <td>${_escImp(r.mention)}</td>
             </tr>
@@ -996,7 +999,10 @@ function genererPageRapport(classe, periode, rapport) {
   const ecole = classe.ecoles || {};
   const stats = rapport.stats;
   const matieresStats = rapport.statsMatieres || [];
+  const estColRap = typeof estCollege === "function" ? estCollege(classe.niveau_base) : Boolean(stats.estCollege);
   const nomEcoleRap = typeof extraireNomEcole === "function" ? extraireNomEcole(ecole, "CS LA MISSION DE DIEU") : (ecole.nom && ecole.nom !== "undefined" ? ecole.nom : "CS LA MISSION DE DIEU");
+  const tauxPartRap = stats.totalInscrits > 0 ? ((stats.composants / stats.totalInscrits) * 100).toFixed(1) : 0;
+  const barImp = Number(stats.totalMaxPoints || 0) > 0 ? ` / ${_escImp(stats.totalMaxPoints)}` : "";
 
   return `
     <div class="page-a4">
@@ -1049,13 +1055,13 @@ function genererPageRapport(classe, periode, rapport) {
             <td><b>${stats.totalInscrits - stats.composants}</b></td>
           </tr>
           <tr>
-            <td style="text-align:left;"><b>Admis</b></td>
+            <td style="text-align:left;"><b>${!estColRap && Number(stats.totalMaxPoints || 0) > 0 ? `Admis (Total >= ${_escImp(stats.seuil || 0)}${barImp} pts)` : "Admis"}</b></td>
             <td>${stats.garconsAdmis}</td>
             <td>${stats.fillesAdmis}</td>
             <td><b>${stats.admis}</b></td>
           </tr>
           <tr>
-            <td style="text-align:left;"><b>Ajournés</b></td>
+            <td style="text-align:left;"><b>${!estColRap && Number(stats.totalMaxPoints || 0) > 0 ? `Ajournés (Total < ${_escImp(stats.seuil || 0)}${barImp} pts)` : "Ajournés"}</b></td>
             <td>${stats.garconsAjournes}</td>
             <td>${stats.fillesAjournees}</td>
             <td><b>${stats.ajournes}</b></td>
@@ -1073,17 +1079,28 @@ function genererPageRapport(classe, periode, rapport) {
       <table>
         <tbody>
           <tr>
-            <td style="text-align:left; width:50%;">Plus fort point : <b>${_escImp(stats.pointMax !== undefined ? stats.pointMax : (rapport.resultats?.[0]?.total ?? '-'))} ${stats.totalMaxPoints > 0 ? '/ ' + _escImp(stats.totalMaxPoints) : ''}</b> (${_escImp(stats.elevePointMax || stats.eleveMax || '—')})</td>
-            <td style="text-align:left; width:50%;">Plus faible point : <b>${_escImp(stats.pointMin !== undefined ? stats.pointMin : (rapport.resultats?.[rapport.resultats.length-1]?.total ?? '-'))} ${stats.totalMaxPoints > 0 ? '/ ' + _escImp(stats.totalMaxPoints) : ''}</b> (${_escImp(stats.elevePointMin || stats.eleveMin || '—')})</td>
+            <td style="text-align:left; width:50%;">Plus fort point : <b>${_escImp(stats.pointMax !== undefined ? stats.pointMax : (rapport.resultats?.[0]?.total ?? '-'))}${barImp}</b> (${_escImp(stats.elevePointMax || stats.eleveMax || '—')})</td>
+            <td style="text-align:left; width:50%;">Plus faible point : <b>${_escImp(stats.pointMin !== undefined ? stats.pointMin : (rapport.resultats?.[rapport.resultats.length-1]?.total ?? '-'))}${barImp}</b> (${_escImp(stats.elevePointMin || stats.eleveMin || '—')})</td>
           </tr>
+          ${!estColRap ? `
+          <tr>
+            <td style="text-align:left; width:50%;">Point moyen de la classe : <b>${_escImp(stats.pointMoyen !== undefined ? stats.pointMoyen : '0.00')}${barImp}</b></td>
+            <td style="text-align:left; width:50%;">Seuil d'admission (50%) : <b>${_escImp(stats.seuil || 0)}${barImp}</b></td>
+          </tr>
+          <tr>
+            <td style="text-align:left;">Taux de réussite : <b>${_escImp(stats.pourcentage)} %</b> (${_escImp(stats.admis)}/${_escImp(stats.composants)})</td>
+            <td style="text-align:left;">Taux de participation : <b>${tauxPartRap} %</b> (${_escImp(stats.composants)}/${_escImp(stats.totalInscrits)})</td>
+          </tr>
+          ` : `
           <tr>
             <td style="text-align:left; width:50%;">Plus forte moyenne : <b>${_escImp(stats.moyenneMax)} / 20</b> (${_escImp(stats.eleveMax)})</td>
             <td style="text-align:left; width:50%;">Plus faible moyenne : <b>${_escImp(stats.moyenneMin)} / 20</b> (${_escImp(stats.eleveMin)})</td>
           </tr>
           <tr>
             <td style="text-align:left;">Moyenne générale de la classe : <b>${_escImp(stats.moyenneClasse)} / 20</b></td>
-            <td style="text-align:left;">Taux de participation : <b>${stats.totalInscrits > 0 ? ((stats.composants / stats.totalInscrits) * 100).toFixed(1) : 0} %</b></td>
+            <td style="text-align:left;">Taux de participation : <b>${tauxPartRap} %</b></td>
           </tr>
+          `}
         </tbody>
       </table>
 
@@ -1092,10 +1109,10 @@ function genererPageRapport(classe, periode, rapport) {
         <thead>
           <tr>
             <th style="text-align:left;">Matière</th>
-            <th>Coeff / Barème</th>
-            <th>Forte</th>
-            <th>Faible</th>
-            <th>Moyenne</th>
+            <th>${estColRap ? "Coeff." : "Barème"}</th>
+            <th>${estColRap ? "Forte" : "Forte (pts)"}</th>
+            <th>${estColRap ? "Faible" : "Faible (pts)"}</th>
+            <th>${estColRap ? "Moyenne" : "Point moy."}</th>
             <th>Admis</th>
             <th>% Réussite</th>
           </tr>
@@ -1104,7 +1121,7 @@ function genererPageRapport(classe, periode, rapport) {
           ${matieresStats.map(m => `
             <tr>
               <td style="text-align:left;"><b>${_escImp(m.matiere)}</b></td>
-              <td>${estCollege(classe.niveau_base) ? 'Coeff. ' + _escImp(m.coeff) : '/' + _escImp(m.maxNote)}</td>
+              <td>${estColRap ? 'Coeff. ' + _escImp(m.coeff) : '/' + _escImp(m.maxNote)}</td>
               <td>${_escImp(m.noteForte)}</td>
               <td>${_escImp(m.noteFaible)}</td>
               <td style="font-weight:bold;">${_escImp(m.moyenne)}</td>
