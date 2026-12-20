@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Connexion — SAH Gestion Scolaire</title>
-    <meta name="description" content="Espace de connexion sécurisé pour les directeurs, enseignants, secrétaires et gestionnaires d'établissements scolaires.">
+    <meta name="description" content="Espace de connexion sécurisé SAH Gestion Scolaire : Maternelle, Primaire, Collège, Lycées généraux et techniques, Établissements professionnels et Centres de formation.">
     <meta name="theme-color" content="#0A192F">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -271,10 +271,10 @@
                                 <span>Continuer avec Google (Gmail)</span>
                             </button>
 
-                            <!-- Bouton Création rapide par E-mail -->
+                            <!-- Bouton Création rapide -->
                             <button type="button" onclick="if (typeof ouvrirCreationRapideEmail === 'function') ouvrirCreationRapideEmail()" class="w-full py-2.5 bg-navy-50 hover:bg-navy-100 text-navy-900 font-bold border border-navy-200 rounded-xl transition flex items-center justify-center gap-2 text-xs sm:text-sm">
-                                <i class="fas fa-envelope text-gold-600"></i>
-                                <span>Créer un compte rapidement avec mon e-mail</span>
+                                <i class="fas fa-user-plus text-gold-600"></i>
+                                <span>Créer un compte rapidement (e-mail facultatif)</span>
                             </button>
 
                             <!-- Mentions légales & CGU -->
@@ -409,6 +409,9 @@
                     <button type="button" onclick="fermerModalGmail()" class="px-4 py-2.5 rounded-xl text-xs font-semibold text-gray-600 hover:bg-gray-100">Annuler</button>
                     <button type="button" id="btnGmailVerifier" onclick="verifierEmailModal()" class="px-5 py-2.5 rounded-xl text-xs font-bold bg-navy-900 text-white hover:bg-navy-800 shadow-sm">Continuer →</button>
                 </div>
+                <div class="pt-1 border-t border-gray-100 text-center">
+                    <button type="button" onclick="ouvrirCreationCompteEmail('', '', document.getElementById('selectEcole')?.value || '')" class="text-[11px] font-bold text-navy-700 hover:text-gold-600 underline bg-transparent border-0 p-0 cursor-pointer">Pas d'e-mail ? Créer un compte avec un identifiant →</button>
+                </div>
             </div>
 
             <!-- Étape 2A : Compte existant trouvé -->
@@ -435,16 +438,21 @@
                 </div>
             </div>
 
-            <!-- Étape 2B : Création rapide de compte avec e-mail -->
+            <!-- Étape 2B : Création rapide de compte (e-mail facultatif) -->
             <div id="gmailStepNouveau" class="hidden space-y-3.5">
                 <div id="gmailNouveauInfoBox" class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
-                    <b>Création rapide avec votre adresse e-mail</b><br>
-                    Ouvrez votre établissement gratuitement ou rejoignez une école en quelques secondes :
+                    <b>Création rapide de compte</b><br>
+                    L'adresse e-mail est facultative. Ouvrez votre établissement gratuitement ou rejoignez une école en quelques secondes :
                 </div>
 
                 <div>
-                    <label for="gmailNouveauEmail" class="block text-[11px] font-bold uppercase text-navy-900 mb-1">Votre adresse e-mail (Gmail, etc.) *</label>
-                    <input type="email" id="gmailNouveauEmail" class="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:border-navy-900 focus:bg-white focus:outline-none" placeholder="exemple@gmail.com" oninput="synchroniserEmailNouveauModal()">
+                    <label for="gmailNouveauIdentifiant" class="block text-[11px] font-bold uppercase text-navy-900 mb-1">Identifiant de connexion *</label>
+                    <input type="text" id="gmailNouveauIdentifiant" autocomplete="username" oninput="this.dataset.manuel='1'" class="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:border-navy-900 focus:bg-white focus:outline-none" placeholder="ex: paul.mensah (sans espace)">
+                </div>
+
+                <div>
+                    <label for="gmailNouveauEmail" class="block text-[11px] font-bold uppercase text-navy-900 mb-1">Adresse e-mail / Gmail (facultatif)</label>
+                    <input type="email" id="gmailNouveauEmail" autocomplete="email" class="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:border-navy-900 focus:bg-white focus:outline-none" placeholder="exemple@gmail.com (optionnel)" oninput="synchroniserEmailNouveauModal()">
                 </div>
 
                 <div class="grid grid-cols-2 gap-2">
@@ -495,7 +503,7 @@
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <div>
                         <label class="block text-[11px] font-bold uppercase text-navy-900 mb-1">Votre nom complet *</label>
-                        <input type="text" id="gmailNomComplet" oninput="this.dataset.manuel='1'" class="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:border-navy-900 focus:bg-white focus:outline-none" placeholder="Nom et prénoms">
+                        <input type="text" id="gmailNomComplet" oninput="this.dataset.manuel='1'; autoSuggererIdentifiantGmailModal();" class="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:border-navy-900 focus:bg-white focus:outline-none" placeholder="Nom et prénoms">
                     </div>
                     <div>
                         <label class="block text-[11px] font-bold uppercase text-navy-900 mb-1">Téléphone</label>
@@ -727,6 +735,7 @@
     <!-- Scripts applicatifs -->
     <script src="js/constantes.js?v=20261217"></script>
     <script src="js/supabaseClient.js?v=20261217"></script>
+    <script src="js/securityCenter.js?v=20261220"></script>
     <script src="js/auth.js?v=20261217"></script>
     <script src="js/db.js?v=20261217"></script>
     <script src="js/abonnements.js?v=20261217"></script>
@@ -1574,6 +1583,16 @@
             }
         }
 
+        function autoSuggererIdentifiantGmailModal() {
+            const idEl = document.getElementById('gmailNouveauIdentifiant');
+            const nomEl = document.getElementById('gmailNomComplet');
+            if (!idEl || !nomEl || idEl.dataset.manuel === '1') return;
+            const norm = typeof normaliserIdentifiantConnexion === 'function'
+                ? normaliserIdentifiantConnexion(nomEl.value)
+                : String(nomEl.value || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9._-]+/g, '.').replace(/^[._-]+|[._-]+$/g, '').slice(0, 50);
+            idEl.value = norm;
+        }
+
         function synchroniserEmailNouveauModal() {
             const val = (document.getElementById('gmailNouveauEmail')?.value || '').trim().toLowerCase();
             GMAIL_EMAIL_ACTUEL = val;
@@ -1583,6 +1602,13 @@
             const nomInput = document.getElementById('gmailNomComplet');
             if (nomInput && !nomInput.dataset.manuel && prefix) {
                 nomInput.value = prefix.replace(/\b\w/g, c => c.toUpperCase());
+            }
+            const idEl = document.getElementById('gmailNouveauIdentifiant');
+            if (idEl && !idEl.dataset.manuel && val.includes('@')) {
+                const prefId = typeof normaliserIdentifiantConnexion === 'function'
+                    ? normaliserIdentifiantConnexion(val.split('@')[0])
+                    : val.split('@')[0].toLowerCase().replace(/[^a-z0-9._-]+/g, '.');
+                idEl.value = prefId;
             }
         }
 
@@ -1701,11 +1727,24 @@
             document.getElementById('gmailStepNouveau')?.classList.remove('hidden');
             const emailInputNouveau = document.getElementById('gmailNouveauEmail');
             if (emailInputNouveau) emailInputNouveau.value = GMAIL_EMAIL_ACTUEL;
+            const identInputNouveau = document.getElementById('gmailNouveauIdentifiant');
+            if (identInputNouveau) {
+                identInputNouveau.dataset.manuel = '';
+                if (GMAIL_EMAIL_ACTUEL.includes('@')) {
+                    const p = GMAIL_EMAIL_ACTUEL.split('@')[0];
+                    identInputNouveau.value = typeof normaliserIdentifiantConnexion === 'function' ? normaliserIdentifiantConnexion(p) : p;
+                } else {
+                    const mainVal = (document.getElementById('email')?.value || '').trim();
+                    identInputNouveau.value = (!mainVal.includes('@') && typeof normaliserIdentifiantConnexion === 'function')
+                        ? normaliserIdentifiantConnexion(mainVal)
+                        : '';
+                }
+            }
             const infoBox = document.getElementById('gmailNouveauInfoBox');
             if (infoBox) {
                 infoBox.innerHTML = GMAIL_EMAIL_ACTUEL
                     ? `<b>Aucun compte n'est encore associé à ${escHtmlConn(GMAIL_EMAIL_ACTUEL)}.</b><br>Créez votre compte gratuitement en quelques secondes ci-dessous :`
-                    : `<b>Création rapide avec votre adresse e-mail</b><br>Ouvrez votre établissement gratuitement ou rejoignez une école en quelques secondes :`;
+                    : `<b>Création rapide de compte</b><br>L'adresse e-mail est facultative : choisissez un identifiant simple pour vous connecter.`;
             }
             document.getElementById('lienInscriptionCompleteEmail').href = 'inscription.html' + (GMAIL_EMAIL_ACTUEL ? '?email=' + encodeURIComponent(GMAIL_EMAIL_ACTUEL) : '');
 
@@ -1720,7 +1759,7 @@
             const cbCgu = document.getElementById('cguGmailNouveauAccepte');
             if (cbCgu) cbCgu.checked = false;
             modal.classList.remove('hidden');
-            setTimeout(() => (GMAIL_EMAIL_ACTUEL ? document.getElementById('gmailNomComplet') : emailInputNouveau)?.focus(), 80);
+            setTimeout(() => document.getElementById('gmailNomComplet')?.focus(), 80);
         }
 
         function ouvrirModalCguConnexion() {
@@ -1836,21 +1875,50 @@
         }
 
         async function creerCompteDepuisModalGmail() {
-            const emailSaisi = (document.getElementById('gmailNouveauEmail')?.value || GMAIL_EMAIL_ACTUEL || '').trim().toLowerCase();
-            const email = emailSaisi;
-            GMAIL_EMAIL_ACTUEL = email;
+            const emailSaisi = (document.getElementById('gmailNouveauEmail')?.value || '').trim().toLowerCase();
+            const identSaisi = (document.getElementById('gmailNouveauIdentifiant')?.value || '').trim();
             const nomComplet = document.getElementById('gmailNomComplet')?.value.trim();
             const telephone = document.getElementById('gmailTelephone')?.value.trim() || '';
             const mdp = document.getElementById('gmailNouveauMdp')?.value || '';
 
-            if (typeof estEmailReelValide === 'function' ? !estEmailReelValide(email) : (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.endsWith('@sah-ecole.local') || estIdentifiantCreateur(email))) {
-                afficherMsgModalGmail('Veuillez saisir une véritable adresse Gmail ou e-mail personnelle (ex: nom@gmail.com).');
-                return;
-            }
             if (!nomComplet || !mdp || mdp.length < 6) {
                 afficherMsgModalGmail('Veuillez renseigner votre nom complet et un mot de passe (minimum 6 caractères).');
                 return;
             }
+
+            let acces;
+            try {
+                if (typeof resoudreIdentifiantEtEmailConnexion === 'function') {
+                    acces = resoudreIdentifiantEtEmailConnexion({
+                        identifiantBrut: identSaisi,
+                        emailBrut: emailSaisi,
+                        nomComplet
+                    });
+                } else {
+                    if (emailSaisi && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailSaisi) || emailSaisi.endsWith('@sah-ecole.local') || estIdentifiantCreateur(emailSaisi))) {
+                        throw new Error('Veuillez saisir une adresse Gmail ou e-mail valide, ou laisser ce champ vide.');
+                    }
+                    const base = identSaisi || (emailSaisi ? emailSaisi.split('@')[0] : nomComplet);
+                    const idNorm = String(base || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9._-]+/g, '.').replace(/^[._-]+|[._-]+$/g, '');
+                    if (!idNorm || idNorm.length < 3 || /\s/.test(identSaisi)) {
+                        throw new Error("Veuillez choisir un identifiant de connexion d'au moins 3 caractères sans espace.");
+                    }
+                    acces = {
+                        identifiant: idNorm,
+                        emailAuth: emailSaisi || (typeof identifiantVersEmail === 'function' ? identifiantVersEmail(idNorm) : idNorm + '@sah-ecole.local'),
+                        emailReel: emailSaisi,
+                        aEmailReel: Boolean(emailSaisi)
+                    };
+                }
+            } catch (errAcc) {
+                afficherMsgModalGmail(errAcc.message);
+                return;
+            }
+
+            const email = acces.emailAuth;
+            const identifiantChoisi = acces.identifiant;
+            GMAIL_EMAIL_ACTUEL = acces.aEmailReel ? email : '';
+
             if (!document.getElementById('cguGmailNouveauAccepte')?.checked) {
                 afficherMsgModalGmail("⚠️ Veuillez lire et accepter les Conditions Générales d'Utilisation avant de créer votre compte.");
                 document.getElementById('cguGmailNouveauAccepte')?.focus();
@@ -1862,11 +1930,17 @@
             btn.textContent = 'Création en cours...';
 
             try {
-                // Vérifier si cet e-mail a déjà un compte existant
-                if (typeof rechercherCompteParEmail === 'function') {
+                // Vérifier si cet e-mail ou identifiant a déjà un compte existant
+                if (acces.aEmailReel && typeof rechercherCompteParEmail === 'function') {
                     const existeDeja = await rechercherCompteParEmail(email);
                     if (existeDeja?.existe) {
                         throw new Error(`Un compte existe déjà avec l'e-mail "${email}". Cliquez sur "← Retour" ou "Continuer avec Google (Gmail)" pour vous connecter.`);
+                    }
+                }
+                if (typeof rechercherCompteParIdentifiant === 'function') {
+                    const existeId = await rechercherCompteParIdentifiant(identifiantChoisi);
+                    if (existeId?.existe) {
+                        throw new Error(`L'identifiant "${identifiantChoisi}" est déjà utilisé. Choisissez un autre identifiant (ex: ${identifiantChoisi}2).`);
                     }
                 }
 
@@ -1931,10 +2005,10 @@
 
                     if (typeof verifierMembrePersonnelExistant === 'function') {
                         const verifMembre = await verifierMembrePersonnelExistant(ecoleIdCible, {
-                            identifiant: email.split('@')[0],
+                            identifiant: identifiantChoisi,
                             nom_complet: nomComplet,
                             telephone: telephone,
-                            email: email,
+                            email: acces.aEmailReel ? email : '',
                             role: roleDemande
                         });
                         if (verifMembre.existe) {
@@ -1963,7 +2037,7 @@
                 }
 
                 const roleFinal = estDemandeRejoindre ? 'en_attente' : 'directeur';
-                const identifiant = email.split('@')[0];
+                const identifiant = identifiantChoisi;
                 const estConnecteServeur = typeof supabaseClient?.estConnecteASupabase === 'function' && supabaseClient.estConnecteASupabase();
                 const { data: authData, error: authErr } = await supabaseClient.auth.signUp({
                     email: email,
@@ -1984,7 +2058,9 @@
                 });
                 if (authErr) {
                     if (String(authErr.message || '').toLowerCase().includes('already registered')) {
-                        throw new Error(`L'adresse "${email}" est déjà associée à un compte existant. Revenez en arrière pour vous connecter.`);
+                        throw new Error(acces.aEmailReel
+                            ? `L'adresse "${email}" est déjà associée à un compte existant. Revenez en arrière pour vous connecter.`
+                            : `L'identifiant "${identifiant}" est déjà utilisé. Choisissez un autre identifiant (ex: ${identifiant}2).`);
                     }
                     throw authErr;
                 }
@@ -2080,12 +2156,12 @@
                 } catch (_) {}
 
                 if (clePersoGeneree) {
-                    afficherMsgModalGmail('✅ Compte ouvert avec succès ! Sauvegardez votre clé de récupération personnelle avant de continuer :', 'succes');
+                    afficherMsgModalGmail(`✅ Compte ouvert avec succès ! Votre identifiant de connexion : ${identifiant}. Sauvegardez votre clé personnelle avant de continuer :`, 'succes');
                     const msgEl = document.getElementById('gmailModalMsg');
                     if (msgEl) {
                         const card = document.createElement('div');
                         card.className = 'mt-2 p-2.5 bg-white border border-emerald-300 rounded-xl text-center';
-                        card.innerHTML = `<div class="text-[10px] font-bold uppercase text-gray-500 mb-1">Clé personnelle SAH</div><div class="font-mono font-black text-sm text-navy-900 select-all">${escHtmlConn(clePersoGeneree)}</div>`;
+                        card.innerHTML = `<div class="text-[10px] font-bold uppercase text-gray-500 mb-0.5">Identifiant : <span class="text-navy-900 font-mono">${escHtmlConn(identifiant)}</span></div><div class="text-[10px] font-bold uppercase text-gray-500 mb-1">Clé personnelle SAH</div><div class="font-mono font-black text-sm text-navy-900 select-all">${escHtmlConn(clePersoGeneree)}</div>`;
                         const acts = document.createElement('div');
                         acts.className = 'mt-2 flex flex-wrap gap-2 justify-center';
                         const bCopy = document.createElement('button');

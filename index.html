@@ -6,18 +6,18 @@
 
     <!-- SEO & Metadata -->
     <title>SAH - Gestion Scolaire</title>
-    <meta name="description" content="SAH Gestion Scolaire : gérez votre école facilement — classes, élèves, notes, classements et bulletins PDF officiels.">
+    <meta name="description" content="SAH Gestion Scolaire : Maternelle, Primaire, Collège, Lycées généraux et techniques, Établissements professionnels et Centres de formation — classes, séries, modules, notes, classements et documents PDF officiels.">
     <meta name="google-site-verification" content="nxU6EN9thS-4RBTfKFUYIuftmuIYys9vzotmLbiG8q4" />
     <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
-    <meta name="keywords" content="SAH Gestion Scolaire, gestion école Togo, bulletins scolaires PDF, gestion élèves, notes et classements, logiciel scolaire">
+    <meta name="keywords" content="SAH Gestion Scolaire, gestion école Togo, lycée général, lycée technique, centre de formation, bulletins scolaires PDF, certificats, gestion élèves, notes et classements, logiciel scolaire">
     <meta property="og:type" content="website">
     <meta property="og:locale" content="fr_FR">
     <meta property="og:site_name" content="SAH - Gestion Scolaire">
     <meta property="og:title" content="SAH - Gestion Scolaire">
-    <meta property="og:description" content="SAH Gestion Scolaire : gérez votre école facilement — classes, élèves, notes, classements et bulletins PDF officiels.">
+    <meta property="og:description" content="SAH Gestion Scolaire : Maternelle, Primaire, Collège, Lycées généraux et techniques, Établissements professionnels et Centres de formation — notes, classements, bulletins, attestations et certificats PDF officiels.">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="SAH - Gestion Scolaire">
-    <meta name="twitter:description" content="SAH Gestion Scolaire : gérez votre école facilement — classes, élèves, notes, classements et bulletins PDF officiels.">
+    <meta name="twitter:description" content="SAH Gestion Scolaire : Maternelle, Primaire, Collège, Lycées généraux et techniques, Établissements professionnels et Centres de formation — notes, classements, bulletins, attestations et certificats PDF officiels.">
     <meta name="theme-color" content="#0A192F">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -48,7 +48,7 @@
       "applicationCategory": "EducationalApplication",
       "operatingSystem": "All",
       "inLanguage": "fr",
-      "description": "SAH Gestion Scolaire : gérez votre école facilement — classes, élèves, notes, classements et bulletins PDF officiels.",
+      "description": "SAH Gestion Scolaire : Maternelle, Primaire, Collège, Lycées généraux et techniques, Établissements professionnels et Centres de formation — classes, séries, modules, notes, classements et documents PDF officiels.",
       "offers": {
         "@type": "Offer",
         "price": "2500",
@@ -101,6 +101,7 @@
     <script src="js/supabase.umd.min.js?v=20261217"></script>
     <script src="js/constantes.js?v=20261217"></script>
     <script src="js/supabaseClient.js?v=20261217"></script>
+    <script src="js/securityCenter.js?v=20261220"></script>
     <script src="js/auth.js?v=20261217"></script>
     <script src="js/db.js?v=20261217"></script>
     <script src="js/abonnements.js?v=20261217"></script>
@@ -252,6 +253,7 @@
                     <span class="text-lg sm:text-xl font-black text-slate-950 tracking-tight">SAH <span class="text-orange-600">Gestion Scolaire</span></span>
                 </a>
                 <div class="hidden lg:flex items-center gap-6">
+                    <a href="#apercu" class="text-slate-700 hover:text-orange-600 font-semibold transition text-sm">Aperçu</a>
                     <a href="#features" class="text-slate-700 hover:text-orange-600 font-semibold transition text-sm">Fonctionnalités</a>
                     <a href="#abonnement" class="text-slate-700 hover:text-orange-600 font-semibold transition text-sm">Abonnement</a>
                     <a href="#contact" class="text-slate-700 hover:text-orange-600 font-semibold transition text-sm">Gmail &amp; WhatsApp</a>
@@ -272,6 +274,7 @@
             </div>
             <!-- Menu mobile -->
             <div id="mobileMenu" class="hidden md:hidden pb-4 pt-2 border-t border-orange-100 space-y-1">
+                <a href="#apercu" class="flex items-center gap-3 px-3 py-2 rounded-lg text-slate-700 font-semibold hover:bg-orange-50 hover:text-orange-600 transition" onclick="closeMenu()"><i class="fas fa-chart-pie w-5 text-orange-500"></i>Aperçu</a>
                 <a href="#features" class="flex items-center gap-3 px-3 py-2 rounded-lg text-slate-700 font-semibold hover:bg-orange-50 hover:text-orange-600 transition" onclick="closeMenu()"><i class="fas fa-th-large w-5 text-orange-500"></i>Fonctionnalités</a>
                 <a href="#abonnement" class="flex items-center gap-3 px-3 py-2 rounded-lg text-slate-700 font-semibold hover:bg-orange-50 hover:text-orange-600 transition" onclick="closeMenu()"><i class="fas fa-tags w-5 text-orange-500"></i>Abonnement</a>
                 <a href="#contact" class="flex items-center gap-3 px-3 py-2 rounded-lg text-slate-700 font-semibold hover:bg-orange-50 hover:text-orange-600 transition" onclick="closeMenu()"><i class="fas fa-envelope w-5 text-orange-500"></i>Gmail &amp; WhatsApp</a>
@@ -286,7 +289,7 @@
     </nav>
 
     <!-- Hero Section Simple & Claire -->
-    <section class="relative pt-28 pb-12 lg:pt-32 lg:pb-14 overflow-hidden">
+    <section id="apercu" class="relative pt-28 pb-12 lg:pt-32 lg:pb-14 overflow-hidden">
         <div class="blob w-96 h-96 bg-orange-200/40 top-20 left-0 -translate-x-1/2"></div>
         <div class="blob w-80 h-80 bg-orange-300/25 top-40 right-0 translate-x-1/3"></div>
 
@@ -299,7 +302,7 @@
                 Gérez votre école <span class="text-transparent bg-clip-text bg-gradient-to-r from-orange-600 via-orange-500 to-amber-600">facilement</span>
             </h1>
             <p class="text-base sm:text-lg text-slate-700 mb-6 sm:mb-7 max-w-2xl mx-auto leading-relaxed">
-                Inscrivez vos élèves, saisissez les notes, calculez automatiquement les moyennes et imprimez vos bulletins PDF officiels (Maternelle, Primaire et Collège) en quelques minutes.
+                Inscrivez vos élèves et stagiaires, saisissez les notes, calculez automatiquement les moyennes et imprimez vos bulletins, relevés, certificats et attestations PDF officiels (Maternelle, Primaire, Collège, Lycées généraux et techniques, Établissements professionnels et Centres de formation) en quelques minutes.
             </p>
             <div class="flex flex-wrap justify-center gap-3 mb-7">
                 <a href="inscription.html" class="inline-flex items-center justify-center gap-2 px-6 py-3.5 bg-gradient-to-r from-orange-500 to-orange-600 text-white rounded-xl font-bold hover:from-orange-600 hover:to-orange-700 transition shadow-lg shadow-orange-500/25 no-underline">
@@ -341,7 +344,7 @@
                 <div class="feature-card bg-white p-6 rounded-2xl border border-slate-200 shadow-sm transition-all duration-300">
                     <div class="w-12 h-12 bg-blue-100 rounded-xl flex items-center justify-center mb-4"><i class="fas fa-users text-blue-600 text-xl"></i></div>
                     <h3 class="text-lg font-bold text-slate-900 mb-2">Classes &amp; Élèves</h3>
-                    <p class="text-sm text-slate-600">Création des classes (Maternelle, Primaire, Collège), inscription des élèves et gestion des effectifs.</p>
+                    <p class="text-sm text-slate-600">Création des classes, séries, filières et formations (Maternelle, Primaire, Collège, Lycées généraux/techniques, Pro et Centres de formation), inscription des apprenants et effectifs.</p>
                 </div>
                 <div class="feature-card bg-white p-6 rounded-2xl border border-slate-200 shadow-sm transition-all duration-300">
                     <div class="w-12 h-12 bg-green-100 rounded-xl flex items-center justify-center mb-4"><i class="fas fa-clipboard-list text-green-600 text-xl"></i></div>
@@ -430,46 +433,46 @@
                     <a href="inscription.html?role=directeur&plan=primaire_sans_bulletin&classes=6" class="block text-center py-2.5 px-4 rounded-xl bg-slate-900 text-white text-sm font-bold hover:bg-slate-800 transition no-underline">Choisir</a>
                 </div>
 
-                <!-- 4. École Primaire Avec Bulletins -->
+                <!-- 4. École Primaire Avec Bulletins (1 cycle) -->
                 <div class="bg-white rounded-2xl shadow-xl border-2 border-orange-500 p-6 flex flex-col relative">
                     <span class="absolute -top-3 right-4 bg-orange-500 text-white text-[11px] font-bold px-3 py-0.5 rounded-full">Populaire</span>
-                    <div class="text-xs font-bold uppercase tracking-wider text-orange-600 mb-1">Primaire · Limite 15 classes</div>
+                    <div class="text-xs font-bold uppercase tracking-wider text-orange-600 mb-1">1 cycle · Primaire (15 classes max)</div>
                     <h3 class="text-lg font-bold text-slate-950 mb-2">Primaire + Bulletins</h3>
                     <div class="text-3xl font-extrabold text-orange-600 mb-1">10 000 <span class="text-xs font-semibold text-slate-500">F CFA / 9 mois</span></div>
-                    <p class="text-xs text-slate-500 mb-5">École primaire complète avec bulletins officiels.</p>
+                    <p class="text-xs text-slate-500 mb-5">1 cycle complet (Primaire) avec bulletins officiels.</p>
                     <ul class="space-y-2 text-xs text-slate-700 mb-6 flex-1">
-                        <li class="flex items-start gap-2"><i class="fas fa-check text-orange-500 mt-0.5"></i> <span>École primaire seule (jusqu'à 15 classes)</span></li>
+                        <li class="flex items-start gap-2"><i class="fas fa-check text-orange-500 mt-0.5"></i> <span>1 cycle unique : Primaire (jusqu'à 15 classes)</span></li>
                         <li class="flex items-start gap-2"><i class="fas fa-check text-orange-500 mt-0.5"></i> <span>Élèves, notes, relevés &amp; mérite</span></li>
-                        <li class="flex items-start gap-2"><i class="fas fa-check text-orange-500 mt-0.5"></i> <span>Avec les bulletins PDF inclus</span></li>
+                        <li class="flex items-start gap-2"><i class="fas fa-check text-orange-500 mt-0.5"></i> <span>Bulletins PDF officiels inclus</span></li>
                     </ul>
                     <a href="inscription.html?role=directeur&plan=primaire_avec_bulletin&classes=15" class="block text-center py-2.5 px-4 rounded-xl bg-gradient-to-r from-orange-500 to-orange-600 text-white text-sm font-bold hover:from-orange-600 hover:to-orange-700 transition no-underline">Démarrer</a>
                 </div>
 
-                <!-- 5. Collège Seul -->
+                <!-- 5. Un autre cycle unique (Collège / Lycée / Tech / Pro / Centre) -->
                 <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 flex flex-col">
-                    <div class="text-xs font-bold uppercase tracking-wider text-blue-700 mb-1">Collège · 4 classes</div>
-                    <h3 class="text-lg font-bold text-slate-950 mb-2">Collège Seul</h3>
+                    <div class="text-xs font-bold uppercase tracking-wider text-blue-700 mb-1">1 cycle au choix · 9 mois</div>
+                    <h3 class="text-lg font-bold text-slate-950 mb-2">Collège / Lycée / Pro / Centre</h3>
                     <div class="text-3xl font-extrabold text-slate-950 mb-1">10 000 <span class="text-xs font-semibold text-slate-500">F CFA / 9 mois</span></div>
-                    <p class="text-xs text-slate-500 mb-5">Collège seul avec bulletins des trimestres.</p>
+                    <p class="text-xs text-slate-500 mb-5">10 000 F pour 1 seul cycle au choix avec tous ses documents PDF.</p>
                     <ul class="space-y-2 text-xs text-slate-700 mb-6 flex-1">
-                        <li class="flex items-start gap-2"><i class="fas fa-check text-emerald-600 mt-0.5"></i> <span>Collège seul (4 classes : 6e à 3e)</span></li>
-                        <li class="flex items-start gap-2"><i class="fas fa-check text-emerald-600 mt-0.5"></i> <span>Professeurs par matière &amp; coefficients</span></li>
-                        <li class="flex items-start gap-2"><i class="fas fa-check text-emerald-600 mt-0.5"></i> <span>Bulletins de tous les trimestres</span></li>
+                        <li class="flex items-start gap-2"><i class="fas fa-check text-emerald-600 mt-0.5"></i> <span>Collège, Lycée général (A4, C, D)</span></li>
+                        <li class="flex items-start gap-2"><i class="fas fa-check text-emerald-600 mt-0.5"></i> <span>Lycée technique (G1–G3, F1–F4)</span></li>
+                        <li class="flex items-start gap-2"><i class="fas fa-check text-emerald-600 mt-0.5"></i> <span>Établissement Pro ou Centre de formation</span></li>
                     </ul>
-                    <a href="inscription.html?role=directeur&plan=college_seul&classes=4" class="block text-center py-2.5 px-4 rounded-xl bg-slate-900 text-white text-sm font-bold hover:bg-slate-800 transition no-underline">Choisir Collège</a>
+                    <a href="inscription.html?role=directeur&plan=college_seul&classes=4" class="block text-center py-2.5 px-4 rounded-xl bg-slate-900 text-white text-sm font-bold hover:bg-slate-800 transition no-underline">Choisir 1 cycle</a>
                 </div>
 
-                <!-- 6. VIP Classes Illimitées -->
+                <!-- 6. VIP Tout inclus -->
                 <div class="bg-slate-950 text-white rounded-2xl shadow-xl border border-slate-800 p-6 flex flex-col relative">
-                    <span class="absolute -top-3 right-4 bg-amber-400 text-slate-950 text-[11px] font-extrabold px-3 py-0.5 rounded-full">VIP Illimité</span>
-                    <div class="text-xs font-bold uppercase tracking-wider text-amber-400 mb-1">Année scolaire (9 mois)</div>
-                    <h3 class="text-lg font-bold text-white mb-2">VIP</h3>
+                    <span class="absolute -top-3 right-4 bg-amber-400 text-slate-950 text-[11px] font-extrabold px-3 py-0.5 rounded-full">VIP · Tout inclus</span>
+                    <div class="text-xs font-bold uppercase tracking-wider text-amber-400 mb-1">Tous cycles &amp; formations (9 mois)</div>
+                    <h3 class="text-lg font-bold text-white mb-2">VIP — Pour tout</h3>
                     <div class="text-3xl font-extrabold text-amber-400 mb-1">22 000 <span class="text-xs font-semibold text-slate-300">F CFA / 9 mois</span></div>
-                    <p class="text-xs text-slate-300 mb-5">Classes illimitées pendant 9 mois, tous cycles.</p>
+                    <p class="text-xs text-slate-300 mb-5">Classes, cycles et formations illimités pendant 9 mois.</p>
                     <ul class="space-y-2 text-xs text-slate-200 mb-6 flex-1">
-                        <li class="flex items-start gap-2"><i class="fas fa-crown text-amber-400 mt-0.5"></i> <span>Classes illimitées toute l'année</span></li>
-                        <li class="flex items-start gap-2"><i class="fas fa-check text-amber-400 mt-0.5"></i> <span>Maternelle, Primaire &amp; Collège</span></li>
-                        <li class="flex items-start gap-2"><i class="fas fa-check text-amber-400 mt-0.5"></i> <span>Tous les bulletins &amp; documents PDF</span></li>
+                        <li class="flex items-start gap-2"><i class="fas fa-crown text-amber-400 mt-0.5"></i> <span>Primaire, Collège &amp; Lycée général</span></li>
+                        <li class="flex items-start gap-2"><i class="fas fa-check text-amber-400 mt-0.5"></i> <span>Lycée technique, Pro &amp; Centre de formation</span></li>
+                        <li class="flex items-start gap-2"><i class="fas fa-check text-amber-400 mt-0.5"></i> <span>Bulletins, attestations, certificats &amp; PV PDF</span></li>
                     </ul>
                     <a href="inscription.html?role=directeur&plan=vip&classes=999" class="block text-center py-2.5 px-4 rounded-xl bg-amber-400 text-slate-950 text-sm font-extrabold hover:bg-amber-300 transition no-underline">Passer VIP</a>
                 </div>
@@ -612,7 +615,7 @@
                     </div>
                     <h4 class="text-xs font-bold uppercase tracking-wider text-orange-400 mb-2">À propos</h4>
                     <p class="text-slate-300 text-sm leading-relaxed max-w-lg">
-                        SAH Gestion Scolaire est une plateforme web conçue pour permettre aux établissements scolaires (Maternelle, Primaire et Collège) de gérer facilement les classes, les inscriptions des élèves, la saisie des notes, les classements et l'impression de bulletins officiels personnalisés avec leur logo.
+                        SAH Gestion Scolaire est une plateforme web conçue pour permettre aux établissements (Maternelle, Primaire, Collège, Lycées généraux et techniques, Établissements professionnels et Centres de formation) de gérer facilement les classes, séries, filières, modules, notes, classements et l'impression de bulletins, attestations et certificats officiels personnalisés avec leur logo.
                     </p>
                 </div>
                 <div>
@@ -1050,7 +1053,7 @@ async function afficherAccueil(profilExplicite = null){
             </div>
           ` : `
             ${isDirecteur ? `
-            <!-- VUE DIRECTEUR : MISE EN VALEUR DE L'EFFECTIF DE L'ÉCOLE -->
+            <!-- VUE DIRECTEUR : SYNTHÈSE COMPLÈTE DES EFFECTIFS DE L'ÉCOLE -->
             <a href="eleves.html" class="kpi-carre-pro" id="carreElevesInscrits" title="Consulter la liste complète des élèves" style="background:linear-gradient(135deg, #0A192F 0%, #162C4E 100%);border-color:#0A192F;color:#FFFFFF;min-height:132px;box-shadow:0 10px 24px -8px rgba(10,25,47,0.35);">
               <div class="kpi-carre-corps" style="width:100%;">
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
@@ -1058,7 +1061,7 @@ async function afficherAccueil(profilExplicite = null){
                   <span style="font-size:18px;">👥</span>
                 </div>
                 <div class="kpi-carre-valeur" id="kpiNbEleves" style="font-size:34px;line-height:1.1;font-weight:800;color:#FFFFFF;font-variant-numeric:tabular-nums;margin:8px 0 6px 0;">...</div>
-                <span class="kpi-carre-sous-titre" style="color:#E2E8F0;font-weight:600;">Consulter le registre des élèves →</span>
+                <span class="kpi-carre-sous-titre" id="kpiResumeEffectifDir" style="color:#E2E8F0;font-weight:600;">Consulter le registre des élèves →</span>
               </div>
             </a>
 
@@ -1069,7 +1072,7 @@ async function afficherAccueil(profilExplicite = null){
                   <span style="font-size:16px;">👧</span>
                 </div>
                 <div class="kpi-carre-valeur" id="kpiFillesEcoleDir" style="font-size:28px;color:#BE185D;font-variant-numeric:tabular-nums;margin:8px 0 6px 0;">...</div>
-                <span class="kpi-carre-sous-titre" id="kpiFillesPctDir" style="color:#64748B;">Répartition de l'effectif</span>
+                <span class="kpi-carre-sous-titre" id="kpiFillesPctDir" style="color:#64748B;font-weight:600;">Répartition de l'effectif</span>
               </div>
             </div>
 
@@ -1080,9 +1083,20 @@ async function afficherAccueil(profilExplicite = null){
                   <span style="font-size:16px;">👦</span>
                 </div>
                 <div class="kpi-carre-valeur" id="kpiGarconsEcoleDir" style="font-size:28px;color:#1D4ED8;font-variant-numeric:tabular-nums;margin:8px 0 6px 0;">...</div>
-                <span class="kpi-carre-sous-titre" id="kpiGarconsPctDir" style="color:#64748B;">Répartition de l'effectif</span>
+                <span class="kpi-carre-sous-titre" id="kpiGarconsPctDir" style="color:#64748B;font-weight:600;">Répartition de l'effectif</span>
               </div>
             </div>
+
+            <a href="#sectionDivisionsClasses" class="kpi-carre-pro" id="carreClassesEcoleDir" style="min-height:132px;" title="Voir le détail par classe">
+              <div class="kpi-carre-corps" style="width:100%;">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                  <span class="kpi-carre-libelle">Classes ouvertes</span>
+                  <span style="font-size:16px;">🏫</span>
+                </div>
+                <div class="kpi-carre-valeur" id="kpiNbClasses" style="font-size:28px;color:#0F766E;font-variant-numeric:tabular-nums;margin:8px 0 6px 0;">...</div>
+                <span class="kpi-carre-sous-titre" id="kpiMoyClasseDir" style="color:#64748B;font-weight:600;">Moyenne par classe</span>
+              </div>
+            </a>
             ` : `
             <!-- KPIS POUR ADMIN / SECRÉTAIRE -->
             <!-- CARRÉ 1 : + SAISIR NOTES -->
@@ -1107,7 +1121,7 @@ async function afficherAccueil(profilExplicite = null){
               <div class="kpi-carre-corps">
                 <div class="kpi-carre-valeur" id="kpiNbEleves">...</div>
                 <span class="kpi-carre-libelle">Élèves inscrits</span>
-                <span class="kpi-carre-sous-titre">Voir le registre →</span>
+                <span class="kpi-carre-sous-titre" id="kpiDetailSexeEcole">Voir le registre →</span>
               </div>
             </a>
 
@@ -1208,13 +1222,13 @@ async function afficherAccueil(profilExplicite = null){
           ` : ''}
         </div>
       ` : isDirecteur ? `
-      <!-- VUE DIRECTEUR : EFFECTIFS PAR CLASSE MIS EN VALEUR -->
+      <!-- VUE DIRECTEUR : EFFECTIFS COMPLETS PAR CLASSE ET PAR CYCLE -->
       <div class="dashboard-carte" id="sectionDivisionsClasses" style="margin-top:4px;">
-        <div class="dashboard-carte-header" style="margin-bottom:14px;">
+        <div class="dashboard-carte-header" style="margin-bottom:14px;flex-wrap:wrap;gap:10px;">
           <div class="dashboard-carte-titre">
             <div>
-              <h3 style="font-size:16px;font-weight:800;color:#0F172A;">Effectif par Classe</h3>
-              <p style="font-size:12.5px;color:#64748B;">Répartition détaillée des élèves inscrits dans chaque classe de l'école</p>
+              <h3 style="font-size:16.5px;font-weight:800;color:#0F172A;">Détail des Effectifs de l'École</h3>
+              <p style="font-size:12.5px;color:#64748B;" id="sousTitreEffectifsDir">Répartition exacte par classe (Filles, Garçons, Total et % de l'école)</p>
             </div>
           </div>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
@@ -1222,8 +1236,9 @@ async function afficherAccueil(profilExplicite = null){
             <a href="eleves.html" class="btn btn-sm btn-or" style="margin:0;padding:6px 14px;font-size:12px;">Voir les élèves →</a>
           </div>
         </div>
-        <div id="zoneGrilleClassesDynamique" style="display:grid;grid-template-columns:repeat(auto-fill, minmax(220px, 1fr));gap:12px;">
-          <div style="grid-column:1 / -1;padding:20px;text-align:center;color:#64748B;font-size:13px;">Chargement des effectifs par classe...</div>
+        <div id="zoneBarreRatioEcole" style="margin-bottom:14px;"></div>
+        <div id="zoneGrilleClassesDynamique">
+          <div style="padding:20px;text-align:center;color:#64748B;font-size:13px;">Chargement des effectifs par classe...</div>
         </div>
       </div>
           ` : `
@@ -1641,14 +1656,8 @@ async function afficherAccueil(profilExplicite = null){
               .eq("classe_id", profil.classe_id);
             const eleves = elevesList || [];
             const total = eleves.length;
-            const filles = eleves.filter(e => {
-              const s = String(e.sexe || "").trim().toUpperCase();
-              return s === "F" || s === "FEMININ" || s === "FILLE";
-            }).length;
-            const garcons = eleves.filter(e => {
-              const s = String(e.sexe || "").trim().toUpperCase();
-              return s === "M" || s === "MASCULIN" || s === "GARCON";
-            }).length;
+            const filles = eleves.filter(e => normaliserSexeEffectif(e.sexe) === "F").length;
+            const garcons = eleves.filter(e => normaliserSexeEffectif(e.sexe) === "M").length;
 
             if (elEleves) elEleves.textContent = total;
             const elFilles = document.getElementById("kpiFillesEleves");
@@ -1708,9 +1717,10 @@ async function afficherAccueil(profilExplicite = null){
       if (elPersonnel) elPersonnel.textContent = "0";
     }
 
-    // 3. Si une école spécifique est active, charger dynamiquement ses classes et ses évaluations
-    if (ecoleActive && ecoleActive.id && !estVueReseauGlobal && !MASQUER_SECTIONS_PEDAGOGIQUES && !isEnseignant) {
-      await chargerClassesEtEvalsDynamiques(ecoleActive.id, ecoleNom);
+    // 3. Si une école spécifique est active, charger dynamiquement ses classes, effectifs détaillés et évaluations
+    const idEcoleCharge = ecoleActive?.id || (!isSuperAdmin ? profil.ecole_id : null);
+    if (idEcoleCharge && !estVueReseauGlobal && !MASQUER_SECTIONS_PEDAGOGIQUES && !isEnseignant) {
+      await chargerClassesEtEvalsDynamiques(idEcoleCharge, ecoleNom);
     }
 
     // 4. Rafraîchir les pastilles circulaires créateur (abonnements à valider + nouveaux comptes)
@@ -1782,64 +1792,207 @@ window.masquerSectionClasses = function() {
   if (el) el.style.display = "none";
 };
 
+function normaliserSexeEffectif(s) {
+  const txt = String(s || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .toUpperCase();
+  if (["F", "FEMININ", "FEMININE", "FILLE", "FEMME"].includes(txt)) return "F";
+  if (["M", "G", "MASCULIN", "GARCON", "HOMME"].includes(txt)) return "M";
+  return "";
+}
+
+async function chargerTousElevesEcoleDashboard(ecoleId, classes = []) {
+  const mapEleves = new Map();
+  const ajouter = (arr) => {
+    (arr || []).forEach(el => {
+      if (!el) return;
+      const cle = el.id !== undefined && el.id !== null ? String(el.id) : `${el.classe_id}_${Math.random()}`;
+      if (!mapEleves.has(cle)) mapEleves.set(cle, el);
+    });
+  };
+
+  let erreurServeur = false;
+  try {
+    const taillePage = 1000;
+    let offset = 0;
+    while (offset < 20000) {
+      let q = supabaseClient.from("eleves").select("id, sexe, classe_id, ecole_id");
+      if (ecoleId) q = q.eq("ecole_id", ecoleId);
+      const aRange = typeof q.range === "function";
+      if (aRange) q = q.range(offset, offset + taillePage - 1);
+      const { data, error } = await q;
+      if (error) {
+        erreurServeur = true;
+        break;
+      }
+      ajouter(data);
+      if (!Array.isArray(data) || data.length < taillePage || !aRange) break;
+      offset += taillePage;
+    }
+  } catch (_) {
+    erreurServeur = true;
+  }
+
+  // Compléter avec les élèves rattachés via classe_id (cas d'anciens enregistrements sans ecole_id)
+  const idsClasses = (classes || []).map(c => c && c.id).filter(Boolean);
+  if (idsClasses.length > 0 && mapEleves.size === 0 && !erreurServeur) {
+    try {
+      const qCl = supabaseClient.from("eleves").select("id, sexe, classe_id, ecole_id");
+      if (typeof qCl.in === "function") {
+        const { data: dCl } = await qCl.in("classe_id", idsClasses);
+        ajouter(dCl);
+      }
+    } catch (_) {}
+  }
+
+  // Repli local si erreur serveur ou mode hors-ligne
+  if ((erreurServeur || mapEleves.size === 0) && typeof getLocalStore === "function") {
+    try {
+      const store = getLocalStore();
+      if (store && Array.isArray(store.eleves)) {
+        const setCls = new Set(idsClasses.map(String));
+        const locaux = store.eleves.filter(e =>
+          (ecoleId && String(e.ecole_id) === String(ecoleId)) ||
+          (e.classe_id && setCls.has(String(e.classe_id)))
+        );
+        ajouter(locaux);
+      }
+    } catch (_) {}
+  }
+
+  return Array.from(mapEleves.values());
+}
+
+function detecterCycleLibelleDashboard(classe) {
+  const code = typeof detecterTypeClasse === "function" ? detecterTypeClasse(classe?.niveau_base || classe?.nom || "") : "";
+  if (code && typeof getInfoTypeEtablissement === "function") {
+    const info = getInfoTypeEtablissement(code);
+    return { code, icone: info.icone || "🏫", label: info.label || code };
+  }
+  return { code: "autre", icone: "🏫", label: "Classes" };
+}
+
 async function chargerClassesEtEvalsDynamiques(ecoleId, nomEcole) {
   const esc = typeof escapeHtml === "function" ? escapeHtml : (v) => String(v ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
   const zoneClasses = document.getElementById("zoneGrilleClassesDynamique");
+  const zoneBarreRatio = document.getElementById("zoneBarreRatioEcole");
   const zoneEvals = document.getElementById("zoneGrilleEvalsDynamique");
 
   if (zoneClasses) {
     try {
-      const classes = await listerClasses(ecoleId);
-      if (!classes || classes.length === 0) {
+      const classes = (await listerClasses(ecoleId)) || [];
+      const elevesEcole = await chargerTousElevesEcoleDashboard(ecoleId, classes);
+
+      const totalEcole = elevesEcole.length;
+      const nbFillesEcole = elevesEcole.filter(e => normaliserSexeEffectif(e.sexe) === "F").length;
+      const nbGarconsEcole = elevesEcole.filter(e => normaliserSexeEffectif(e.sexe) === "M").length;
+      const nbNonPrecEcole = Math.max(0, totalEcole - nbFillesEcole - nbGarconsEcole);
+      const pctFillesEc = totalEcole > 0 ? Math.round((nbFillesEcole / totalEcole) * 100) : 0;
+      const pctGarconsEc = totalEcole > 0 ? Math.round((nbGarconsEcole / totalEcole) * 100) : 0;
+
+      // Toujours mettre à jour les KPIs (même si 0 classe pour ne jamais rester bloqué sur "...")
+      const elTotalDir = document.getElementById("kpiNbEleves");
+      const elFillesDir = document.getElementById("kpiFillesEcoleDir");
+      const elGarconsDir = document.getElementById("kpiGarconsEcoleDir");
+      const elFillesPctDir = document.getElementById("kpiFillesPctDir");
+      const elGarconsPctDir = document.getElementById("kpiGarconsPctDir");
+      const elNbClassesKpi = document.getElementById("kpiNbClasses");
+      const elMoyClasseDir = document.getElementById("kpiMoyClasseDir");
+      const elResumeDir = document.getElementById("kpiResumeEffectifDir");
+      const elDetailSexeEcole = document.getElementById("kpiDetailSexeEcole");
+      const elSousTitreDir = document.getElementById("sousTitreEffectifsDir");
+
+      if (elTotalDir) elTotalDir.textContent = totalEcole;
+      if (elFillesDir) elFillesDir.textContent = nbFillesEcole;
+      if (elGarconsDir) elGarconsDir.textContent = nbGarconsEcole;
+      if (elFillesPctDir) elFillesPctDir.textContent = `${pctFillesEc}% de l'effectif total`;
+      if (elGarconsPctDir) elGarconsPctDir.textContent = `${pctGarconsEc}% de l'effectif total`;
+      if (elNbClassesKpi && (elFillesDir || elGarconsDir)) elNbClassesKpi.textContent = classes.length;
+      if (elMoyClasseDir) {
+        const moy = classes.length > 0 ? Math.round((totalEcole / classes.length) * 10) / 10 : 0;
+        elMoyClasseDir.textContent = classes.length > 0 ? `Moyenne : ${moy} élève${moy > 1 ? "s" : ""} / classe` : "Aucune classe créée";
+      }
+      if (elResumeDir) {
+        elResumeDir.textContent = nbNonPrecEcole > 0
+          ? `${nbFillesEcole} F · ${nbGarconsEcole} G · ${nbNonPrecEcole} n.p. →`
+          : `${nbFillesEcole} F (${pctFillesEc}%) · ${nbGarconsEcole} G (${pctGarconsEc}%) →`;
+      }
+      if (elDetailSexeEcole) {
+        elDetailSexeEcole.textContent = `👧 ${nbFillesEcole} F · 👦 ${nbGarconsEcole} G →`;
+      }
+      if (elSousTitreDir) {
+        elSousTitreDir.textContent = `${totalEcole} élève${totalEcole > 1 ? "s" : ""} · ${nbGarconsEcole} garçon${nbGarconsEcole > 1 ? "s" : ""} · ${nbFillesEcole} fille${nbFillesEcole > 1 ? "s" : ""}${nbNonPrecEcole > 0 ? ` · ${nbNonPrecEcole} sexe non précisé` : ""} · ${classes.length} classe${classes.length > 1 ? "s" : ""}`;
+      }
+
+      if (zoneBarreRatio) {
+        zoneBarreRatio.innerHTML = totalEcole > 0 ? `
+          <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;padding:10px 14px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;font-size:12px;font-weight:700;margin-bottom:6px;">
+              <span style="color:#BE185D;">👧 Filles : ${nbFillesEcole} (${pctFillesEc}%)</span>
+              <span style="color:#0F172A;">Total école : ${totalEcole} élève${totalEcole > 1 ? "s" : ""}</span>
+              <span style="color:#1D4ED8;">👦 Garçons : ${nbGarconsEcole} (${pctGarconsEc}%)</span>
+            </div>
+            <div style="height:10px;background:#E2E8F0;border-radius:999px;overflow:hidden;display:flex;">
+              <div style="height:100%;width:${pctFillesEc}%;background:#E11D48;" title="${nbFillesEcole} fille(s) (${pctFillesEc}%)"></div>
+              <div style="height:100%;width:${pctGarconsEc}%;background:#2563EB;" title="${nbGarconsEcole} garçon(s) (${pctGarconsEc}%)"></div>
+            </div>
+            ${nbNonPrecEcole > 0 ? `<div style="margin-top:6px;font-size:11.5px;color:#92400E;">⚠️ ${nbNonPrecEcole} élève${nbNonPrecEcole > 1 ? "s ont" : " a"} un sexe non renseigné dans la fiche élève.</div>` : ""}
+          </div>
+        ` : "";
+      }
+
+      if (classes.length === 0) {
+        zoneClasses.className = "";
         zoneClasses.innerHTML = `
-          <div style="grid-column: 1 / -1; background:#F8FAFC; border:1px dashed #CBD5E1; border-radius:10px; padding:18px; text-align:center;">
-            <p style="margin:0 0 10px 0; color:#64748B; font-size:12.5px;">Aucune classe configurée pour <b>${esc(nomEcole)}</b>.</p>
-            <a href="admin.html#sectionClasses" class="btn btn-sm btn-primaire" style="margin:0;font-size:11.5px;">+ Créer une classe</a>
+          <div style="background:#F8FAFC; border:1px dashed #CBD5E1; border-radius:10px; padding:18px; text-align:center;">
+            <p style="margin:0 0 8px 0; color:#64748B; font-size:13px;">Aucune classe configurée pour <b>${esc(nomEcole)}</b>${totalEcole > 0 ? ` (${totalEcole} élève(s) enregistré(s))` : ""}.</p>
+            <a href="admin.html#sectionClasses" class="btn btn-sm btn-primaire" style="margin:0;font-size:12px;">+ Créer une classe</a>
           </div>
         `;
       } else {
-        let elevesEcole = [];
-        try {
-          let qEl = supabaseClient.from("eleves").select("id, sexe, classe_id");
-          if (ecoleId) qEl = qEl.eq("ecole_id", ecoleId);
-          const { data: elData } = await qEl;
-          elevesEcole = elData || [];
-        } catch (_) {
-          elevesEcole = [];
-        }
+        const idsClassesSet = new Set(classes.map(c => String(c.id)));
+        const statsClasses = classes.map(c => {
+          const elCl = elevesEcole.filter(e => String(e.classe_id) === String(c.id));
+          const nb = elCl.length;
+          const nbF = elCl.filter(e => normaliserSexeEffectif(e.sexe) === "F").length;
+          const nbG = elCl.filter(e => normaliserSexeEffectif(e.sexe) === "M").length;
+          const nbNP = Math.max(0, nb - nbF - nbG);
+          const cycle = detecterCycleLibelleDashboard(c);
+          return { classe: c, nb, nbF, nbG, nbNP, cycle };
+        });
 
-        const totalEcole = elevesEcole.length;
-        const estFille = (s) => ["F", "FEMININ", "FILLE"].includes(String(s || "").trim().toUpperCase());
-        const estGarcon = (s) => ["M", "MASCULIN", "GARCON"].includes(String(s || "").trim().toUpperCase());
+        const sansClasse = elevesEcole.filter(e => !e.classe_id || !idsClassesSet.has(String(e.classe_id)));
+        const nbSansCl = sansClasse.length;
+        const nbSansClF = sansClasse.filter(e => normaliserSexeEffectif(e.sexe) === "F").length;
+        const nbSansClG = sansClasse.filter(e => normaliserSexeEffectif(e.sexe) === "M").length;
+        const nbSansClNP = Math.max(0, nbSansCl - nbSansClF - nbSansClG);
 
-        // Mettre à jour les KPIs Directeur (Total, Filles, Garçons) si présents
-        const elFillesDir = document.getElementById("kpiFillesEcoleDir");
-        const elGarconsDir = document.getElementById("kpiGarconsEcoleDir");
-        const elFillesPctDir = document.getElementById("kpiFillesPctDir");
-        const elGarconsPctDir = document.getElementById("kpiGarconsPctDir");
-
-        if (elFillesDir || elGarconsDir) {
-          const nbFillesEcole = elevesEcole.filter(e => estFille(e.sexe)).length;
-          const nbGarconsEcole = elevesEcole.filter(e => estGarcon(e.sexe)).length;
-          const elTotalDir = document.getElementById("kpiNbEleves");
-          if (elTotalDir) elTotalDir.textContent = totalEcole;
-          if (elFillesDir) elFillesDir.textContent = nbFillesEcole;
-          if (elGarconsDir) elGarconsDir.textContent = nbGarconsEcole;
-          if (elFillesPctDir) elFillesPctDir.textContent = totalEcole > 0 ? `${Math.round((nbFillesEcole / totalEcole) * 100)}% de l'effectif` : "0% de l'effectif";
-          if (elGarconsPctDir) elGarconsPctDir.textContent = totalEcole > 0 ? `${Math.round((nbGarconsEcole / totalEcole) * 100)}% de l'effectif` : "0% de l'effectif";
-        }
-
-        const maxClasse = Math.max(1, ...classes.map(c => elevesEcole.filter(e => e.classe_id === c.id).length));
+        // Regrouper par cycle si plusieurs cycles coexistent
+        const groupesMap = new Map();
+        statsClasses.forEach(st => {
+          if (!groupesMap.has(st.cycle.code)) {
+            groupesMap.set(st.cycle.code, { ...st.cycle, items: [], total: 0, filles: 0, garcons: 0, np: 0 });
+          }
+          const g = groupesMap.get(st.cycle.code);
+          g.items.push(st);
+          g.total += st.nb;
+          g.filles += st.nbF;
+          g.garcons += st.nbG;
+          g.np += st.nbNP;
+        });
+        const groupes = Array.from(groupesMap.values());
+        const estMultiCycleAff = groupes.length > 1;
         const estVueCartesLarge = zoneClasses.parentElement?.id === "sectionDivisionsClasses" && !document.getElementById("sectionEvaluationsRecentes");
-        zoneClasses.innerHTML = classes.map(c => {
-          const elClasse = elevesEcole.filter(e => e.classe_id === c.id);
-          const nb = elClasse.length;
-          const nbF = elClasse.filter(e => estFille(e.sexe)).length;
-          const nbG = elClasse.filter(e => estGarcon(e.sexe)).length;
-          const pctBarre = Math.round((nb / maxClasse) * 100);
-          const pctF = nb > 0 ? Math.round((nbF / nb) * 100) : 0;
-          const pctG = nb > 0 ? Math.max(0, 100 - pctF) : 0;
-          const pctEcole = totalEcole > 0 ? Math.round((nb / totalEcole) * 100) : 0;
+        const maxClasse = Math.max(1, ...statsClasses.map(s => s.nb));
+
+        const rendreCarteClasse = (st) => {
+          const c = st.classe;
+          const pctBarre = Math.round((st.nb / maxClasse) * 100);
+          const pctF = st.nb > 0 ? Math.round((st.nbF / st.nb) * 100) : 0;
+          const pctG = st.nb > 0 ? Math.round((st.nbG / st.nb) * 100) : 0;
+          const pctEcole = totalEcole > 0 ? Math.round((st.nb / totalEcole) * 100) : 0;
           const padCard = estVueCartesLarge ? "14px 16px" : "12px 14px";
           const hrefClasse = `eleves.html?classe=${encodeURIComponent(c.id)}`;
           return `
@@ -1847,30 +2000,137 @@ async function chargerClassesEtEvalsDynamiques(ecoleId, nomEcole) {
               <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;">
                 <div>
                   <div style="font-size:15px;font-weight:800;color:#0F172A;">${esc(c.nom)}</div>
-                  ${c.niveau_base && c.niveau_base !== c.nom ? `<div style="font-size:11.5px;color:#64748B;margin-top:2px;">${esc(c.niveau_base)}</div>` : ''}
+                  <div style="font-size:11.5px;color:#64748B;margin-top:2px;">${esc(c.niveau_base || st.cycle.label)}</div>
                 </div>
                 <div style="text-align:right;">
-                  <div style="font-size:21px;font-weight:800;color:#0F172A;line-height:1;font-variant-numeric:tabular-nums;">${nb}</div>
-                  <div style="font-size:11px;font-weight:600;color:#64748B;margin-top:2px;">élève${nb > 1 ? 's' : ''}${estVueCartesLarge ? ` (${pctEcole}%)` : ''}</div>
+                  <div style="font-size:21px;font-weight:800;color:#0F172A;line-height:1;font-variant-numeric:tabular-nums;">${st.nb}</div>
+                  <div style="font-size:11px;font-weight:600;color:#64748B;margin-top:2px;">élève${st.nb > 1 ? "s" : ""}${totalEcole > 0 ? ` (${pctEcole}%)` : ""}</div>
                 </div>
               </div>
               <div>
                 <div style="height:6px;background:#F1F5F9;border-radius:999px;overflow:hidden;margin-bottom:8px;display:flex;">
-                  ${nb > 0
-                    ? `<div style="height:100%;width:${pctF}%;background:#E11D48;" title="${nbF} fille(s)"></div><div style="height:100%;width:${pctG}%;background:#2563EB;" title="${nbG} garçon(s)"></div>`
+                  ${st.nb > 0
+                    ? `<div style="height:100%;width:${pctF}%;background:#E11D48;" title="${st.nbF} fille(s)"></div><div style="height:100%;width:${pctG}%;background:#2563EB;" title="${st.nbG} garçon(s)"></div>`
                     : `<div style="height:100%;width:${pctBarre}%;background:#CBD5E1;"></div>`}
                 </div>
                 <div style="display:flex;align-items:center;justify-content:space-between;font-size:11.5px;font-weight:700;gap:6px;flex-wrap:wrap;">
-                  <span style="color:#BE185D;background:#FFF1F2;border:1px solid #FECDD3;padding:2px 8px;border-radius:6px;font-variant-numeric:tabular-nums;">Filles : ${nbF}</span>
-                  <span style="color:#1D4ED8;background:#EFF6FF;border:1px solid #BFDBFE;padding:2px 8px;border-radius:6px;font-variant-numeric:tabular-nums;">Garçons : ${nbG}</span>
+                  <span style="color:#BE185D;background:#FFF1F2;border:1px solid #FECDD3;padding:2px 8px;border-radius:6px;font-variant-numeric:tabular-nums;">Filles : ${st.nbF}${st.nb > 0 ? ` (${pctF}%)` : ""}</span>
+                  <span style="color:#1D4ED8;background:#EFF6FF;border:1px solid #BFDBFE;padding:2px 8px;border-radius:6px;font-variant-numeric:tabular-nums;">Garçons : ${st.nbG}${st.nb > 0 ? ` (${pctG}%)` : ""}</span>
+                  ${st.nbNP > 0 ? `<span style="color:#92400E;background:#FFFBEB;border:1px solid #FDE68A;padding:2px 8px;border-radius:6px;font-variant-numeric:tabular-nums;">N.P. : ${st.nbNP}</span>` : ""}
                 </div>
               </div>
             </a>
           `;
-        }).join("");
+        };
+
+        const cartesHtml = estMultiCycleAff
+          ? groupes.map(g => `
+              <div style="margin-bottom:16px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;background:#F1F5F9;border:1px solid #CBD5E1;border-radius:9px;padding:7px 12px;margin-bottom:10px;">
+                  <strong style="font-size:13px;color:#0F172A;">${esc(g.icone)} ${esc(g.label)} (${g.items.length} classe${g.items.length > 1 ? "s" : ""})</strong>
+                  <span style="font-size:12px;font-weight:700;color:#334155;">Total : <b>${g.total}</b> · <span style="color:#1D4ED8;">G : ${g.garcons}</span> · <span style="color:#BE185D;">F : ${g.filles}</span></span>
+                </div>
+                <div style="display:grid;grid-template-columns:repeat(auto-fill, minmax(220px, 1fr));gap:12px;">
+                  ${g.items.map(rendreCarteClasse).join("")}
+                </div>
+              </div>
+            `).join("")
+          : `<div style="display:grid;grid-template-columns:repeat(auto-fill, minmax(${estVueCartesLarge ? "225px" : "205px"}, 1fr));gap:12px;margin-bottom:16px;">
+              ${statsClasses.map(rendreCarteClasse).join("")}
+            </div>`;
+
+        const lignesTableau = [];
+        groupes.forEach(g => {
+          g.items.forEach(st => {
+            const pctEc = totalEcole > 0 ? Math.round((st.nb / totalEcole) * 100) : 0;
+            lignesTableau.push(`
+              <tr style="border-bottom:1px solid #E2E8F0;">
+                <td style="padding:8px 10px;font-weight:700;color:#0F172A;"><a href="eleves.html?classe=${encodeURIComponent(st.classe.id)}" style="color:#0F172A;text-decoration:none;">${esc(st.classe.nom)}</a></td>
+                <td style="padding:8px 10px;color:#475569;">${esc(estMultiCycleAff ? g.label : (st.classe.niveau_base || g.label))}</td>
+                <td style="padding:8px 10px;text-align:center;color:#1D4ED8;font-weight:700;font-variant-numeric:tabular-nums;">${st.nbG}</td>
+                <td style="padding:8px 10px;text-align:center;color:#BE185D;font-weight:700;font-variant-numeric:tabular-nums;">${st.nbF}</td>
+                ${nbNonPrecEcole > 0 ? `<td style="padding:8px 10px;text-align:center;color:#92400E;font-weight:600;font-variant-numeric:tabular-nums;">${st.nbNP}</td>` : ""}
+                <td style="padding:8px 10px;text-align:center;font-weight:800;color:#0F172A;font-variant-numeric:tabular-nums;">${st.nb}</td>
+                <td style="padding:8px 10px;text-align:center;color:#475569;font-variant-numeric:tabular-nums;">${pctEc}%</td>
+              </tr>
+            `);
+          });
+          if (estMultiCycleAff) {
+            const pctG = totalEcole > 0 ? Math.round((g.total / totalEcole) * 100) : 0;
+            lignesTableau.push(`
+              <tr style="background:#F8FAFC;border-bottom:1.5px solid #CBD5E1;font-weight:800;">
+                <td colspan="2" style="padding:7px 10px;color:#0F172A;">Sous-total ${esc(g.label)}</td>
+                <td style="padding:7px 10px;text-align:center;color:#1D4ED8;">${g.garcons}</td>
+                <td style="padding:7px 10px;text-align:center;color:#BE185D;">${g.filles}</td>
+                ${nbNonPrecEcole > 0 ? `<td style="padding:7px 10px;text-align:center;color:#92400E;">${g.np}</td>` : ""}
+                <td style="padding:7px 10px;text-align:center;color:#0F172A;">${g.total}</td>
+                <td style="padding:7px 10px;text-align:center;color:#475569;">${pctG}%</td>
+              </tr>
+            `);
+          }
+        });
+
+        if (nbSansCl > 0) {
+          const pctSC = totalEcole > 0 ? Math.round((nbSansCl / totalEcole) * 100) : 0;
+          lignesTableau.push(`
+            <tr style="background:#FFFBEB;border-bottom:1px solid #FCD34D;">
+              <td colspan="2" style="padding:8px 10px;font-weight:700;color:#92400E;">⚠️ Élèves sans classe attribuée</td>
+              <td style="padding:8px 10px;text-align:center;color:#1D4ED8;font-weight:700;">${nbSansClG}</td>
+              <td style="padding:8px 10px;text-align:center;color:#BE185D;font-weight:700;">${nbSansClF}</td>
+              ${nbNonPrecEcole > 0 ? `<td style="padding:8px 10px;text-align:center;color:#92400E;font-weight:700;">${nbSansClNP}</td>` : ""}
+              <td style="padding:8px 10px;text-align:center;font-weight:800;color:#92400E;">${nbSansCl}</td>
+              <td style="padding:8px 10px;text-align:center;color:#92400E;">${pctSC}%</td>
+            </tr>
+          `);
+        }
+
+        const tableauRecapHtml = `
+          <div style="margin-top:6px;border:1px solid #CBD5E1;border-radius:12px;overflow:hidden;background:#FFFFFF;">
+            <div style="background:#0A192F;color:#FFFFFF;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+              <strong style="font-size:13px;">📋 Tableau récapitulatif des effectifs — ${esc(nomEcole)}</strong>
+              <span style="font-size:11.5px;color:#FDBA74;font-weight:700;">${classes.length} classe${classes.length > 1 ? "s" : ""} · ${totalEcole} élève${totalEcole > 1 ? "s" : ""}</span>
+            </div>
+            <div style="overflow-x:auto;">
+              <table style="width:100%;border-collapse:collapse;font-size:12.5px;">
+                <thead>
+                  <tr style="background:#F1F5F9;border-bottom:1.5px solid #CBD5E1;color:#334155;">
+                    <th style="padding:8px 10px;text-align:left;">Classe</th>
+                    <th style="padding:8px 10px;text-align:left;">${estMultiCycleAff ? "Cycle" : "Niveau"}</th>
+                    <th style="padding:8px 10px;text-align:center;color:#1D4ED8;">Garçons</th>
+                    <th style="padding:8px 10px;text-align:center;color:#BE185D;">Filles</th>
+                    ${nbNonPrecEcole > 0 ? `<th style="padding:8px 10px;text-align:center;color:#92400E;">Non préc.</th>` : ""}
+                    <th style="padding:8px 10px;text-align:center;color:#0F172A;">Total</th>
+                    <th style="padding:8px 10px;text-align:center;">% École</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${lignesTableau.join("")}
+                </tbody>
+                <tfoot>
+                  <tr style="background:#EFF6FF;border-top:2px solid #0A192F;font-weight:800;font-size:13px;">
+                    <td colspan="2" style="padding:9px 10px;color:#0A192F;">TOTAL GÉNÉRAL DE L'ÉCOLE</td>
+                    <td style="padding:9px 10px;text-align:center;color:#1D4ED8;font-variant-numeric:tabular-nums;">${nbGarconsEcole}</td>
+                    <td style="padding:9px 10px;text-align:center;color:#BE185D;font-variant-numeric:tabular-nums;">${nbFillesEcole}</td>
+                    ${nbNonPrecEcole > 0 ? `<td style="padding:9px 10px;text-align:center;color:#92400E;font-variant-numeric:tabular-nums;">${nbNonPrecEcole}</td>` : ""}
+                    <td style="padding:9px 10px;text-align:center;color:#0A192F;font-variant-numeric:tabular-nums;">${totalEcole}</td>
+                    <td style="padding:9px 10px;text-align:center;color:#0A192F;">100%</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </div>
+        `;
+
+        zoneClasses.className = "";
+        zoneClasses.innerHTML = cartesHtml + tableauRecapHtml;
       }
     } catch (e) {
-      zoneClasses.innerHTML = `<div style="grid-column: 1 / -1; color:#EF4444; font-size:12px;">Erreur chargement classes: ${esc(e.message)}</div>`;
+      const elFillesDir = document.getElementById("kpiFillesEcoleDir");
+      const elGarconsDir = document.getElementById("kpiGarconsEcoleDir");
+      if (elFillesDir && elFillesDir.textContent === "...") elFillesDir.textContent = "—";
+      if (elGarconsDir && elGarconsDir.textContent === "...") elGarconsDir.textContent = "—";
+      zoneClasses.className = "";
+      zoneClasses.innerHTML = `<div style="color:#EF4444; font-size:12.5px; padding:10px;">Erreur chargement des effectifs : ${esc(e.message)}</div>`;
     }
   }
 

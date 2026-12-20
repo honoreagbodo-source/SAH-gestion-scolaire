@@ -598,12 +598,15 @@ async function chargerResultats() {
 }
 
 function recalculerRapportActif() {
+  const optsExt = (DONNEES_CLASSE && typeof estClasseEtendue === "function" && estClasseEtendue(DONNEES_CLASSE.niveau_base))
+    ? { annee: DONNEES_CLASSE.annee_scolaire || null, classeId: DONNEES_CLASSE.id || CLASSE_ACTUELLE || null, periode: PERIODE_ACTUELLE || null }
+    : null;
   if (EST_MAITRE_COLLEGE) {
     const notesMatiere = NOTES_BRUTES.filter(n => n.matiere === MATIERE_RESULTAT_ACTIVE);
-    DONNEES_RAPPORT = calculerRapportClasse(TOUS_LES_ELEVES, notesMatiere, DONNEES_CLASSE.niveau_base, DONNEES_CLASSE.ecoles);
+    DONNEES_RAPPORT = calculerRapportClasse(TOUS_LES_ELEVES, notesMatiere, DONNEES_CLASSE.niveau_base, DONNEES_CLASSE.ecoles, optsExt);
     DONNEES_RAPPORT.matieresComposees = [MATIERE_RESULTAT_ACTIVE];
   } else {
-    DONNEES_RAPPORT = calculerRapportClasse(TOUS_LES_ELEVES, NOTES_BRUTES, DONNEES_CLASSE.niveau_base, DONNEES_CLASSE.ecoles);
+    DONNEES_RAPPORT = calculerRapportClasse(TOUS_LES_ELEVES, NOTES_BRUTES, DONNEES_CLASSE.niveau_base, DONNEES_CLASSE.ecoles, optsExt);
   }
 }
 
@@ -844,7 +847,8 @@ async function lancerTelechargementPdfGeneral() {
   }
 
   if (typeof telechargerPdfRapportGeneral === "function") {
-    await telechargerPdfRapportGeneral(DONNEES_RAPPORT_GENERAL);
+    const payloadPdf = obtenirDonneesRapportGeneralFiltrees();
+    await telechargerPdfRapportGeneral(payloadPdf);
   }
 }
 
@@ -954,7 +958,9 @@ function afficherVueComplete() {
 // 1. VUE RELEVÉ DE NOTES
 // ============================================================
 function genererVueReleve() {
-  const college = estCollege(DONNEES_CLASSE.niveau_base);
+  const estExtRel = typeof estClasseEtendue === "function" && estClasseEtendue(DONNEES_CLASSE.niveau_base);
+  const college = estCollege(DONNEES_CLASSE.niveau_base) || estExtRel;
+  const optsExtRel = estExtRel ? { annee: DONNEES_CLASSE.annee_scolaire || null } : null;
 
   if (!TOUS_LES_ELEVES.length) {
     return `<div class="carte empty">Aucun élève inscrit dans cette classe.</div>`;
@@ -1071,9 +1077,11 @@ function genererVueReleve() {
               <th class="col-nom">Nom & Prénoms</th>
               <th style="width:40px;">Sexe</th>
               ${matieres.map(m => {
-                const max = getMaxNoteDefaut(DONNEES_CLASSE.niveau_base, m, DONNEES_CLASSE.ecoles);
-                const coeff = getCoefficient(DONNEES_CLASSE.niveau_base, m, DONNEES_CLASSE.ecoles);
-                return `<th>${escapeHtml(m)}<br><small style="font-weight:normal; opacity:.85;">${college ? 'Coeff. ' + escapeHtml(coeff) : '/' + escapeHtml(max)}</small></th>`;
+                const max = getMaxNoteDefaut(DONNEES_CLASSE.niveau_base, m, DONNEES_CLASSE.ecoles, optsExtRel);
+                const coeff = getCoefficient(DONNEES_CLASSE.niveau_base, m, DONNEES_CLASSE.ecoles, optsExtRel);
+                const regleRel = estExtRel && typeof getRegleMatiereEtendue === "function" ? getRegleMatiereEtendue(DONNEES_CLASSE.ecoles, DONNEES_CLASSE.niveau_base, m, optsExtRel) : null;
+                const badgeExt = regleRel ? `${regleRel.obligatoire === false ? ' · Fac.' : ''}${regleRel.compte_moyenne === false ? ' · H.moy' : ''}${regleRel.compte_classement === false ? ' · H.cl' : ''}` : '';
+                return `<th>${escapeHtml(m)}<br><small style="font-weight:normal; opacity:.85;">${college ? 'Coeff. ' + escapeHtml(coeff) + (estExtRel ? ' /' + escapeHtml(max) + escapeHtml(badgeExt) : '') : '/' + escapeHtml(max)}</small></th>`;
               }).join("")}
               <th style="background:#e2ebf7; color:var(--navy);">${college ? 'Total' : 'Total<br><small style="font-weight:normal;">/ ' + escapeHtml(DONNEES_RAPPORT.stats.totalMaxPoints) + '</small>'}</th>
               <th style="background:#e2ebf7; color:var(--navy);">Moyenne</th>
@@ -1147,7 +1155,7 @@ function genererVueReleve() {
 function genererVueMerite() {
   const resultats = DONNEES_RAPPORT.resultats;
   const stats = DONNEES_RAPPORT.stats;
-  const estColMer = typeof estCollege === "function" ? estCollege(DONNEES_CLASSE?.niveau_base) : Boolean(stats.estCollege);
+  const estColMer = (typeof estCollege === "function" && estCollege(DONNEES_CLASSE?.niveau_base)) || (typeof estClasseEtendue === "function" && estClasseEtendue(DONNEES_CLASSE?.niveau_base)) || Boolean(stats.estCollege);
   const modePointsPrimaire = !estColMer && !EST_MAITRE_COLLEGE;
 
   if (!resultats.length) {
@@ -1253,7 +1261,7 @@ function genererVueMerite() {
 function genererVueRapportEvaluation() {
   const stats = DONNEES_RAPPORT.stats;
   const matieresStats = DONNEES_RAPPORT.statsMatieres || [];
-  const estColRap = typeof estCollege === "function" ? estCollege(DONNEES_CLASSE?.niveau_base) : Boolean(stats.estCollege);
+  const estColRap = (typeof estCollege === "function" && estCollege(DONNEES_CLASSE?.niveau_base)) || (typeof estClasseEtendue === "function" && estClasseEtendue(DONNEES_CLASSE?.niveau_base)) || Boolean(stats.estCollege);
   const modePointsPrimaire = !estColRap && !EST_MAITRE_COLLEGE;
   const tauxPartRap = stats.totalInscrits > 0 ? ((stats.composants / stats.totalInscrits) * 100).toFixed(1) : 0;
 
@@ -1454,16 +1462,88 @@ function genererVueRapportEvaluation() {
 // ============================================================
 // 4. VUE RAPPORT GÉNÉRAL DE TOUTES LES CLASSES DE L'ÉCOLE
 // ============================================================
+let CYCLE_RAPPORT_GENERAL_ACTIF = "tous";
+
+function obtenirDonneesRapportGeneralFiltrees() {
+  if (!DONNEES_RAPPORT_GENERAL) return null;
+  const parCycle = Array.isArray(DONNEES_RAPPORT_GENERAL.parCycle) ? DONNEES_RAPPORT_GENERAL.parCycle : [];
+  if (CYCLE_RAPPORT_GENERAL_ACTIF !== "tous" && parCycle.length > 1) {
+    const bloc = parCycle.find(c => c.cycleId === CYCLE_RAPPORT_GENERAL_ACTIF);
+    if (bloc) {
+      return {
+        ecole: DONNEES_RAPPORT_GENERAL.ecole,
+        periode: `${DONNEES_RAPPORT_GENERAL.periode} · Cycle : ${bloc.label}`,
+        classesData: bloc.classesData,
+        totaux: bloc.totaux,
+        parCycle
+      };
+    }
+  }
+  return DONNEES_RAPPORT_GENERAL;
+}
+
+function changerCycleRapportGeneral(cycleId) {
+  CYCLE_RAPPORT_GENERAL_ACTIF = cycleId || "tous";
+  const zone = document.getElementById("zoneResultats");
+  if (zone) zone.innerHTML = genererVueRapportGeneral();
+}
+
 function genererVueRapportGeneral() {
   if (!DONNEES_RAPPORT_GENERAL) {
     return `<div class="carte empty">Aucune donnée de synthèse disponible.</div>`;
   }
-  const { ecole, periode, classesData = [], totaux = {} } = DONNEES_RAPPORT_GENERAL;
+  const parCycle = Array.isArray(DONNEES_RAPPORT_GENERAL.parCycle) ? DONNEES_RAPPORT_GENERAL.parCycle : [];
+  if (CYCLE_RAPPORT_GENERAL_ACTIF !== "tous" && !parCycle.some(c => c.cycleId === CYCLE_RAPPORT_GENERAL_ACTIF)) {
+    CYCLE_RAPPORT_GENERAL_ACTIF = "tous";
+  }
+  const vueFiltree = obtenirDonneesRapportGeneralFiltrees() || DONNEES_RAPPORT_GENERAL;
+  const { ecole, periode, classesData = [], totaux = {} } = vueFiltree;
   const nomEc = typeof extraireNomEcole === "function" ? extraireNomEcole(ecole, "ÉTABLISSEMENT SCOLAIRE") : (ecole?.nom || "ÉTABLISSEMENT SCOLAIRE");
 
-  if (!classesData.length) {
+  if (!DONNEES_RAPPORT_GENERAL.classesData?.length) {
     return `<div class="carte empty">Aucune classe enregistrée pour <b>${escapeHtml(nomEc)}</b>.</div>`;
   }
+
+  const barreCyclesHtml = parCycle.length > 1 ? `
+    <div class="carte no-print" style="margin-bottom:14px;padding:12px 14px;background:#FAF8F4;border:1.5px solid #E5D5B5;">
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+        <strong style="font-size:13px;color:var(--navy);">👑 Rapport séparé par cycle (${parCycle.length} cycles)</strong>
+        <span style="font-size:11.5px;color:var(--muted);">Sélectionnez un cycle pour analyser et télécharger son rapport PDF séparément</span>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="btn btn-sm ${CYCLE_RAPPORT_GENERAL_ACTIF === 'tous' ? 'btn-or' : 'btn-fantome'}" style="margin:0;" onclick="changerCycleRapportGeneral('tous')">
+          📊 Tous les cycles (${DONNEES_RAPPORT_GENERAL.classesData.length} classes)
+        </button>
+        ${parCycle.map(c => `
+          <button type="button" class="btn btn-sm ${CYCLE_RAPPORT_GENERAL_ACTIF === c.cycleId ? 'btn-or' : 'btn-fantome'}" style="margin:0;" onclick="changerCycleRapportGeneral('${escapeHtml(c.cycleId)}')">
+            ${escapeHtml(c.icone)} ${escapeHtml(c.label)} (${c.classesData.length})
+          </button>
+        `).join("")}
+      </div>
+      ${CYCLE_RAPPORT_GENERAL_ACTIF === 'tous' ? `
+        <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(220px, 1fr));gap:10px;margin-top:12px;">
+          ${parCycle.map(c => {
+            const ct = c.totaux || {};
+            const indic = ct.estToutPrimaire
+              ? ((ct.pointMoyenEcole !== null && ct.baremeCommunPrimaire)
+                  ? `${escapeHtml(ct.pointMoyenEcole)} / ${escapeHtml(ct.baremeCommunPrimaire)} pts`
+                  : `${escapeHtml(ct.tauxPointsEcole || "0.00")} % pts`)
+              : `${escapeHtml(ct.moyenneGeneraleEcole || "0.00")} / 20`;
+            return `
+              <div onclick="changerCycleRapportGeneral('${escapeHtml(c.cycleId)}')" style="cursor:pointer;background:#fff;border:1px solid var(--border);border-radius:9px;padding:10px 12px;">
+                <div style="font-size:12.5px;font-weight:800;color:var(--navy);">${escapeHtml(c.icone)} ${escapeHtml(c.label)}</div>
+                <div style="font-size:11.5px;color:var(--muted);margin-top:3px;">${escapeHtml(ct.nbClasses || 0)} classe(s) · ${escapeHtml(ct.composants || 0)}/${escapeHtml(ct.totalInscrits || 0)} présents</div>
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;font-size:12px;font-weight:700;">
+                  <span style="color:var(--green);">Réussite : ${escapeHtml(ct.pourcentage || "0.00")} %</span>
+                  <span style="color:var(--navy);">${indic}</span>
+                </div>
+              </div>
+            `;
+          }).join("")}
+        </div>
+      ` : ""}
+    </div>
+  ` : "";
 
   const estToutPrimaire = Boolean(totaux.estToutPrimaire);
   const estToutCollege = Boolean(totaux.estToutCollege);
@@ -1479,6 +1559,7 @@ function genererVueRapportGeneral() {
   const medaillesTop3 = ["🥇", "🥈", "🥉"];
 
   return `
+    ${barreCyclesHtml}
     <div class="stats-cartes-grille no-print">
       <div class="stat-carte">
         <span>🏫 Classes de l'école</span>

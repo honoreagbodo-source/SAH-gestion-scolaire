@@ -122,8 +122,10 @@
 </head>
 <body>
 <script src="js/supabaseClient.js?v=20261217"></script>
+<script src="js/securityCenter.js?v=20261220"></script>
 <script src="js/auth.js?v=20261217"></script>
 <script src="js/constantes.js?v=20261217"></script>
+<script src="js/antiDoublons.js?v=20261219"></script>
 <script src="js/db.js?v=20261217"></script>
 <script src="js/abonnements.js?v=20261217"></script>
 <script src="js/pdfExport.js?v=20261217"></script>
@@ -196,7 +198,9 @@ function actualiserTitreSectionAdmin(onglet) {
     abonnement:     ["Abonnement & Quotas", "Formule active, capacité en classes et impressions"],
     recus:          ["Reçus d'abonnement", "Télécharger, gérer et éditer les reçus de paiement de toutes les écoles"],
     assistance:     ["Assistance Mots de passe", "Vérifiez l'identité des utilisateurs ayant perdu leur clé et générez un code temporaire unique"],
-    activites:      ["Connexions & Activités", "Suivi en direct de toutes les personnes connectées et de leurs actions"]
+    activites:      ["Connexions & Activités", "Suivi en direct de toutes les personnes connectées et de leurs actions"],
+    avis:           ["Avis & Notes des utilisateurs", "Consultez les notes de 1 à 5 étoiles laissées lors de la déconnexion"],
+    security:       ["SAH Security Center", "Surveillance en temps réel, alertes, retour dans le temps & sauvegardes"]
   };
   const [titre, sousTitre] = titres[onglet] || titres.classes;
   definirEnTete(titre, sousTitre);
@@ -208,7 +212,7 @@ function changerOnglet(nouvelOnglet) {
     ? normaliserOngletAdmin(nouvelOnglet, role)
     : (role === "secretaire"
       ? (nouvelOnglet === "bouclage" ? "bouclage" : "classes")
-      : (["etablissements", "notifications", "classes", "bouclage", "creer_compte", "comptes", "abonnement", "recus", "assistance", "activites"].includes(nouvelOnglet) ? nouvelOnglet : "classes"));
+      : (["etablissements", "notifications", "classes", "bouclage", "creer_compte", "comptes", "abonnement", "recus", "assistance", "activites", "avis", "security"].includes(nouvelOnglet) ? nouvelOnglet : "classes"));
 
   document.querySelectorAll(".panneau-onglet").forEach(p => {
     p.classList.toggle("actif", p.id === `panneau-${ONGLET_ACTIF}`);
@@ -224,8 +228,10 @@ function changerOnglet(nouvelOnglet) {
     else if (cle === "bouclage") lien.classList.toggle("actif", ONGLET_ACTIF === "bouclage");
     else if (cle === "recusAdmin") lien.classList.toggle("actif", ONGLET_ACTIF === "recus");
     else if (cle === "activitesAdmin") lien.classList.toggle("actif", ONGLET_ACTIF === "activites");
+    else if (cle === "avisAdmin") lien.classList.toggle("actif", ONGLET_ACTIF === "avis");
+    else if (cle === "securityAdmin") lien.classList.toggle("actif", ONGLET_ACTIF === "security");
     else if (cle === "classes") lien.classList.toggle("actif", ONGLET_ACTIF === "classes");
-    else if (cle === "admin") lien.classList.toggle("actif", !["etablissements", "bouclage", "recus", "activites", "notifications", "assistance"].includes(ONGLET_ACTIF));
+    else if (cle === "admin") lien.classList.toggle("actif", !["etablissements", "bouclage", "recus", "activites", "notifications", "assistance", "avis", "security"].includes(ONGLET_ACTIF));
   });
 
   actualiserTitreSectionAdmin(ONGLET_ACTIF);
@@ -249,6 +255,12 @@ function changerOnglet(nouvelOnglet) {
   }
   if (ONGLET_ACTIF === "activites" && role === "super_admin" && typeof chargerPanneauActivitesCreateur === "function") {
     chargerPanneauActivitesCreateur();
+  }
+  if (ONGLET_ACTIF === "avis" && role === "super_admin" && typeof chargerPanneauAvisCreateur === "function") {
+    chargerPanneauAvisCreateur();
+  }
+  if (ONGLET_ACTIF === "security" && role === "super_admin" && typeof chargerPanneauSecurityCenter === "function") {
+    chargerPanneauSecurityCenter();
   }
 }
 window.changerOnglet = changerOnglet;
@@ -357,12 +369,16 @@ async function rendreTout() {
           <div>
             <label>Formule</label>
             <select id="selFormuleLicenceSuperAdmin" onchange="const f = typeof resoudreFormuleParId==='function'?resoudreFormuleParId(this.value):null; if(f && document.getElementById('nbClassesLicenceSuperAdmin')) document.getElementById('nbClassesLicenceSuperAdmin').value = f.classesMax;">
-              <option value="vip">👑 VIP — Classes illimitées · 9 mois (22 000 F)</option>
-              <option value="college_seul">🎓 Collège Seul — 4 classes · 9 mois (10 000 F)</option>
-              <option value="primaire_avec_bulletin">⭐ École Primaire — limite 15 classes · Avec bulletins · 9 mois (10 000 F)</option>
+              <option value="vip">👑 VIP — Tout inclus (Tous cycles &amp; formations · Illimité · 9 mois) — 22 000 F</option>
+              <option value="primaire_avec_bulletin">⭐ Primaire + Bulletins (1 cycle · 15 classes · 9 mois) — 10 000 F</option>
+              <option value="college_seul">📘 Collège (1 cycle · 4 classes · 9 mois) — 10 000 F</option>
+              <option value="lycee_general_seul">🎓 Lycée Général (1 cycle · 9 mois) — 10 000 F</option>
+              <option value="lycee_technique_seul">⚙️ Lycée Technique (1 cycle · 9 mois) — 10 000 F</option>
+              <option value="professionnel_seul">🛠️ Établissement Professionnel (1 cycle · 9 mois) — 10 000 F</option>
+              <option value="centre_formation_seul">🧰 Centre de Formation (1 cycle · 9 mois) — 10 000 F</option>
               <option value="primaire_sans_bulletin">📘 École Primaire — 0-6 classes · Sans bulletin · 9 mois (7 500 F)</option>
-              <option value="basique">👤 Basique — 1 seul enseignant · 1 classe · 9 mois (2 500 F)</option>
-              <option value="gratuit">🎁 Inscription Gratuite — Classes illimitées · Exploration libre (0 F)</option>
+              <option value="basique">👤 Basique — 1 seul enseignant Primaire · 1 classe · 9 mois (2 500 F)</option>
+              <option value="gratuit">🎁 Inscription Gratuite — Exploration libre (0 F)</option>
             </select>
           </div>
           <div>
@@ -390,7 +406,32 @@ async function rendreTout() {
           <div><label>IEPP</label><input id="nouvEcoleIepp" placeholder="Ex: Lomé Centre"></div>
           <div><label>DRE</label><input id="nouvEcoleDre" placeholder="Ex: Maritime"></div>
         </div>
-        <label>Devise de l'école</label><input id="nouvEcoleDevise" placeholder="Ex: Travail - Discipline - Succès">
+        <div class="row">
+          <div>
+            <label>Catégorie d'établissement *</label>
+            <select id="nouvEcoleType" onchange="surChangementTypeNouvEcole('nouvEcoleType','blocCyclesMultiNouvEcole')">
+              <option value="primaire">🎒 École primaire (10 000 F / cycle)</option>
+              <option value="college">📘 Collège (10 000 F / cycle)</option>
+              <option value="lycee_general">🎓 Lycée général (10 000 F / cycle)</option>
+              <option value="lycee_technique">⚙️ Lycée technique (10 000 F / cycle)</option>
+              <option value="professionnel">🛠️ Établissement professionnel (10 000 F / cycle)</option>
+              <option value="centre_formation">🧰 Centre de formation (10 000 F / cycle)</option>
+              <option value="multi_cycles">👑 Multi-cycles (VIP uniquement — choisir les cycles)</option>
+            </select>
+          </div>
+          <div><label>Devise de l'école</label><input id="nouvEcoleDevise" placeholder="Ex: Travail - Discipline - Succès"></div>
+        </div>
+        <div id="blocCyclesMultiNouvEcole" style="display:none;margin-top:10px;background:#FFFBEB;border:1.5px solid #F59E0B;border-radius:10px;padding:12px;">
+          <strong style="font-size:12.5px;color:#92400E;display:block;margin-bottom:6px;">👑 Cycles de cet établissement Multi-cycles (VIP) *</strong>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(175px, 1fr));gap:6px;">
+            <label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;margin:0;cursor:pointer;"><input type="checkbox" name="cyclesNouvEcole" value="primaire" checked style="width:auto;margin:0;"> 🎒 École primaire</label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;margin:0;cursor:pointer;"><input type="checkbox" name="cyclesNouvEcole" value="college" checked style="width:auto;margin:0;"> 📘 Collège</label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;margin:0;cursor:pointer;"><input type="checkbox" name="cyclesNouvEcole" value="lycee_general" style="width:auto;margin:0;"> 🎓 Lycée général</label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;margin:0;cursor:pointer;"><input type="checkbox" name="cyclesNouvEcole" value="lycee_technique" style="width:auto;margin:0;"> ⚙️ Lycée technique</label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;margin:0;cursor:pointer;"><input type="checkbox" name="cyclesNouvEcole" value="professionnel" style="width:auto;margin:0;"> 🛠️ Établissement pro</label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;margin:0;cursor:pointer;"><input type="checkbox" name="cyclesNouvEcole" value="centre_formation" style="width:auto;margin:0;"> 🧰 Centre de formation</label>
+          </div>
+        </div>
         <button class="btn-green" onclick="onCreerEcole()" style="margin-top:12px;">✅ Enregistrer la nouvelle école</button>
         <div id="msgEcole" class="msg"></div>
       </div>
@@ -438,9 +479,34 @@ async function rendreTout() {
           <div><label>IEPP / Inspection</label><input id="directeurNouvEcoleIepp" placeholder="Ex: Lomé Ouest"></div>
           <div><label>DRE</label><input id="directeurNouvEcoleDre" placeholder="Ex: Maritime"></div>
         </div>
-        <div style="margin-bottom:12px;">
-          <label>Devise de l'école</label>
-          <input id="directeurNouvEcoleDevise" placeholder="Ex: Rigueur - Travail - Succès">
+        <div class="row" style="margin-bottom:12px;">
+          <div>
+            <label>Catégorie d'établissement *</label>
+            <select id="directeurNouvEcoleType" onchange="surChangementTypeNouvEcole('directeurNouvEcoleType','blocCyclesMultiDirEcole')">
+              <option value="primaire">🎒 École primaire (10 000 F / cycle)</option>
+              <option value="college">📘 Collège (10 000 F / cycle)</option>
+              <option value="lycee_general">🎓 Lycée général (10 000 F / cycle)</option>
+              <option value="lycee_technique">⚙️ Lycée technique (10 000 F / cycle)</option>
+              <option value="professionnel">🛠️ Établissement professionnel (10 000 F / cycle)</option>
+              <option value="centre_formation">🧰 Centre de formation (10 000 F / cycle)</option>
+              <option value="multi_cycles">👑 Multi-cycles (VIP uniquement — choisir les cycles)</option>
+            </select>
+          </div>
+          <div>
+            <label>Devise de l'école</label>
+            <input id="directeurNouvEcoleDevise" placeholder="Ex: Rigueur - Travail - Succès">
+          </div>
+        </div>
+        <div id="blocCyclesMultiDirEcole" style="display:none;margin-bottom:12px;background:#FFFBEB;border:1.5px solid #F59E0B;border-radius:10px;padding:12px;">
+          <strong style="font-size:12.5px;color:#92400E;display:block;margin-bottom:6px;">👑 Cycles de votre établissement Multi-cycles (VIP) *</strong>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(175px, 1fr));gap:6px;">
+            <label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;margin:0;cursor:pointer;"><input type="checkbox" name="cyclesDirEcole" value="primaire" checked style="width:auto;margin:0;"> 🎒 École primaire</label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;margin:0;cursor:pointer;"><input type="checkbox" name="cyclesDirEcole" value="college" checked style="width:auto;margin:0;"> 📘 Collège</label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;margin:0;cursor:pointer;"><input type="checkbox" name="cyclesDirEcole" value="lycee_general" style="width:auto;margin:0;"> 🎓 Lycée général</label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;margin:0;cursor:pointer;"><input type="checkbox" name="cyclesDirEcole" value="lycee_technique" style="width:auto;margin:0;"> ⚙️ Lycée technique</label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;margin:0;cursor:pointer;"><input type="checkbox" name="cyclesDirEcole" value="professionnel" style="width:auto;margin:0;"> 🛠️ Établissement pro</label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;margin:0;cursor:pointer;"><input type="checkbox" name="cyclesDirEcole" value="centre_formation" style="width:auto;margin:0;"> 🧰 Centre de formation</label>
+          </div>
         </div>
         <button class="btn btn-or" onclick="onCreerEcoleDirecteur()">✅ Enregistrer et relier mon école</button>
         <div id="msgDirecteurEcole" class="msg" style="margin-top:10px;"></div>
@@ -468,9 +534,31 @@ async function rendreTout() {
         </select>
       ` : `<input type="hidden" id="selEcoleClasses" value="${escapeHtml(ECOLES_ADMIN[0]?.id || '')}">`}
 
+      ${(() => {
+        const aboInitClasses = (typeof getAbonnementEcole === "function" && ECOLE_SELECTIONNEE) ? getAbonnementEcole(ECOLE_SELECTIONNEE) : null;
+        const groupesInitClasses = typeof getNiveauxGroupesPourEcole === "function"
+          ? getNiveauxGroupesPourEcole(ECOLE_SELECTIONNEE, aboInitClasses, CLASSES_ADMIN)
+          : [{ label: "Classes", type: "primaire", niveaux: CLASSES_DE_BASE }];
+        const optionsInitClasses = typeof construireOptionsSelectNiveaux === "function"
+          ? construireOptionsSelectNiveaux(groupesInitClasses, "", true)
+          : CLASSES_DE_BASE.map(n => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join("");
+        const typeInitId = typeof getTypeEtablissementEcole === "function"
+          ? getTypeEtablissementEcole(ECOLE_SELECTIONNEE, CLASSES_ADMIN)
+          : "primaire";
+        const infoTypeInit = typeof getInfoTypeEtablissement === "function"
+          ? getInfoTypeEtablissement(typeInitId)
+          : { icone: "🎒", label: "École primaire" };
+        return `
       <div class="row" style="margin-top:14px;">
-        <div><label>Niveau</label>
-          <select id="nouvClasseNiveau">${CLASSES_DE_BASE.map(n => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join("")}</select>
+        <div>
+          <label>Niveau <span id="badgeCycleClasseSelect" style="font-size:11px;font-weight:700;color:#1D4ED8;background:#EFF6FF;border:1px solid #BFDBFE;border-radius:6px;padding:2px 7px;margin-left:6px;">${escapeHtml(infoTypeInit.icone)} ${escapeHtml(infoTypeInit.label)}</span></label>
+          <select id="nouvClasseNiveau">${optionsInitClasses}</select>
+          <div id="blocToggleTousCyclesVip" style="display:none;margin-top:6px;font-size:12px;color:#475569;">
+            <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;margin:0;font-weight:600;">
+              <input type="checkbox" id="chkAfficherTousCyclesVip" onchange="onToggleTousCyclesVip()" style="width:auto;margin:0;">
+              Afficher aussi les autres cycles (VIP multi-cycles)
+            </label>
+          </div>
         </div>
         <div><label>Suffixe (optionnel)</label>
           <select id="nouvClasseSuffixe"><option value="">Aucun</option>${SUFFIXES_CLASSE.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join("")}</select>
@@ -479,11 +567,12 @@ async function rendreTout() {
       </div>
       <button class="btn btn-green" onclick="onCreerClasse()">➕ Ajouter la classe</button>
       ${MON_PROFIL.role !== "secretaire" ? `
-        <div style="margin-top:10px;background:#EFF6FF;border:1px solid #BFDBFE;border-radius:8px;padding:9px 12px;font-size:12.5px;color:#1E3A8A;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
-          <span>🎓 <b>Collège :</b> après avoir créé vos classes (6e à 3e), créez l'accès de chaque professeur par matière ou validez leurs demandes.</span>
+        <div id="hintCycleClasses" style="margin-top:10px;background:#EFF6FF;border:1px solid #BFDBFE;border-radius:8px;padding:9px 12px;font-size:12.5px;color:#1E3A8A;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+          <span>${escapeHtml(infoTypeInit.icone)} <b>${escapeHtml(infoTypeInit.label)} :</b> seules les classes de ce cycle sont proposées ici.</span>
           <button type="button" class="btn btn-sm btn-or" style="margin:0;" onclick="changerOnglet('creer_compte')">⚡ Fournir un accès enseignant →</button>
         </div>
-      ` : ''}
+      ` : ''}`;
+      })()}
       <div id="msgClasse" class="msg"></div>
       <div class="table-responsive">
         <table id="tableClasses">
@@ -508,7 +597,7 @@ async function rendreTout() {
       <div class="carte" id="sectionAccesEnseignants">
         <h3 style="margin-top:0;margin-bottom:4px;">⚡ Créer un compte Enseignant / Secrétaire</h3>
         <p style="color:var(--muted);font-size:13px;margin:0 0 14px 0;">
-          Fournissez un accès (identifiant + mot de passe) à vos enseignants du Primaire ou du Collège et obtenez le coupon à leur remettre.
+          Fournissez un accès (identifiant + mot de passe) à vos enseignants ou formateurs (Primaire, Collège, Lycées, Professionnel ou Centre de formation) et obtenez le coupon à leur remettre.
         </p>
 
         ${MON_PROFIL.role === "super_admin" ? `
@@ -546,8 +635,8 @@ async function rendreTout() {
             <input type="tel" id="nouvProfTel" placeholder="Ex: +228 90 12 34 56">
           </div>
           <div>
-            <label>Adresse Gmail / E-mail *</label>
-            <input type="email" id="nouvProfEmail" required placeholder="Ex: paul.mensah@gmail.com">
+            <label>Adresse Gmail / E-mail (facultatif)</label>
+            <input type="email" id="nouvProfEmail" placeholder="Ex: paul.mensah@gmail.com (optionnel)">
           </div>
           <div>
             <label>Mot de passe initial</label>
@@ -712,17 +801,32 @@ async function rendreTout() {
             <div>
               <label>Formule</label>
               <select id="selFormuleAbo" onchange="surChangementFormulePredefinie()">
-                <option value="gratuit">🎁 Inscription Gratuite (0 F · Classes illimitées · Exploration)</option>
-                <option value="basique">Basique — 1 seul enseignant · 1 classe · Sans bulletin (2 500 F / 9 mois)</option>
+                <option value="gratuit">🎁 Inscription Gratuite (0 F · Exploration libre)</option>
+                <option value="basique">Basique — 1 enseignant Primaire · 1 classe · Sans bulletin (2 500 F / 9 mois)</option>
                 <option value="primaire_sans_bulletin">École Primaire seule (0-6 classes · Sans bulletin) — 7 500 F / 9 mois</option>
-                <option value="primaire_avec_bulletin">École Primaire seule (limite 15 classes · Avec bulletins) — 10 000 F / 9 mois</option>
-                <option value="college_seul">Collège Seul (4 classes · Bulletins tous trimestres) — 10 000 F / 9 mois</option>
-                <option value="vip">VIP — Classes illimitées (9 mois) (22 000 F / 9 mois)</option>
+                <option value="primaire_avec_bulletin">Primaire + Bulletins (1 cycle · limite 15 classes) — 10 000 F / 9 mois</option>
+                <option value="college_seul">Collège (1 cycle · 4 classes · Bulletins tous trimestres) — 10 000 F / 9 mois</option>
+                <option value="lycee_general_seul">Lycée Général (1 cycle · Séries A4, C, D) — 10 000 F / 9 mois</option>
+                <option value="lycee_technique_seul">Lycée Technique (1 cycle · Séries G1–G3, F1–F4) — 10 000 F / 9 mois</option>
+                <option value="professionnel_seul">Établissement Professionnel (1 cycle) — 10 000 F / 9 mois</option>
+                <option value="centre_formation_seul">Centre de Formation (1 cycle) — 10 000 F / 9 mois</option>
+                <option value="vip">👑 VIP — Tout inclus (Tous cycles &amp; formations illimités) — 22 000 F / 9 mois</option>
               </select>
             </div>
             <div>
               <label>Classes max</label>
               <input type="number" id="nbClassesMaxAbo" min="1" max="999" value="15">
+            </div>
+          </div>
+          <div id="blocCyclesAboVipAdmin" style="display:none;margin-top:12px;background:#FFFBEB;border:1.5px solid #F59E0B;border-radius:10px;padding:12px;">
+            <strong style="font-size:12.5px;color:#92400E;display:block;margin-bottom:6px;">👑 Cycles autorisés pour cet établissement VIP (nombre &amp; séparation des rapports) :</strong>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(175px, 1fr));gap:6px;">
+              <label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;margin:0;cursor:pointer;"><input type="checkbox" name="cyclesAboVipAdmin" value="primaire" style="width:auto;margin:0;"> 🎒 École primaire</label>
+              <label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;margin:0;cursor:pointer;"><input type="checkbox" name="cyclesAboVipAdmin" value="college" style="width:auto;margin:0;"> 📘 Collège</label>
+              <label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;margin:0;cursor:pointer;"><input type="checkbox" name="cyclesAboVipAdmin" value="lycee_general" style="width:auto;margin:0;"> 🎓 Lycée général</label>
+              <label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;margin:0;cursor:pointer;"><input type="checkbox" name="cyclesAboVipAdmin" value="lycee_technique" style="width:auto;margin:0;"> ⚙️ Lycée technique</label>
+              <label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;margin:0;cursor:pointer;"><input type="checkbox" name="cyclesAboVipAdmin" value="professionnel" style="width:auto;margin:0;"> 🛠️ Établissement pro</label>
+              <label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;margin:0;cursor:pointer;"><input type="checkbox" name="cyclesAboVipAdmin" value="centre_formation" style="width:auto;margin:0;"> 🧰 Centre de formation</label>
             </div>
           </div>
           <div style="margin-top:10px;display:flex;gap:10px;">
@@ -907,6 +1011,138 @@ async function rendreTout() {
           <div id="zoneListeAssistanceAdmin"><div class="empty">Chargement des demandes d'assistance...</div></div>
         </div>
       </div>`;
+
+    // ─── 11. AVIS & NOTES (1–5 ÉTOILES) LAISSÉS À LA DÉCONNEXION ───
+    html += `
+      <div id="panneau-avis" class="panneau-onglet ${ONGLET_ACTIF === 'avis' ? 'actif' : ''}">
+        <div class="carte" id="sectionAvisUtilisateurs">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+            <div>
+              <h3 style="margin:0 0 3px 0;color:var(--navy);display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <span>⭐ Avis & Notes des utilisateurs</span>
+              </h3>
+              <p style="color:var(--muted);font-size:13px;margin:0;">
+                Notes de 1 à 5 étoiles et commentaires laissés par les utilisateurs lorsqu'ils se déconnectent. Visible uniquement par votre compte créateur.
+              </p>
+            </div>
+            <button type="button" class="btn btn-or btn-sm" onclick="chargerPanneauAvisCreateur()">🔄 Actualiser</button>
+          </div>
+
+          <div id="msgAvisAdmin" class="msg" style="margin-bottom:12px;"></div>
+          <div id="zoneAlerteSqlAvis" style="display:none;margin-bottom:12px;background:#FFFBEB;border:1.5px solid #FDE68A;color:#92400E;padding:10px 14px;border-radius:10px;font-size:12.5px;"></div>
+          <div id="kpisAvisAdmin" style="display:grid;grid-template-columns:repeat(auto-fit, minmax(170px, 1fr));gap:10px;margin-bottom:14px;"></div>
+          <div id="repartitionAvisAdmin" style="background:#F8FAFC;border:1px solid var(--border);border-radius:12px;padding:14px 16px;margin-bottom:16px;"></div>
+
+          <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
+            <input type="search" id="rechercheAvisAdmin" oninput="filtrerAvisCreateur()" placeholder="🔍 Rechercher par nom, école, rôle ou commentaire..." style="flex:2;min-width:220px;padding:8px 12px;border:1px solid #CBD5E1;border-radius:8px;font-size:13px;">
+            <select id="filtreNoteAvisAdmin" onchange="filtrerAvisCreateur()" style="min-width:170px;padding:8px 10px;border:1px solid #CBD5E1;border-radius:8px;font-size:13px;background:#fff;">
+              <option value="toutes" selected>⭐ Toutes les notes</option>
+              <option value="5">★★★★★ (5 étoiles)</option>
+              <option value="4">★★★★☆ (4 étoiles)</option>
+              <option value="3">★★★☆☆ (3 étoiles)</option>
+              <option value="2">★★☆☆☆ (2 étoiles)</option>
+              <option value="1">★☆☆☆☆ (1 étoile)</option>
+            </select>
+          </div>
+
+          <div id="zoneListeAvisAdmin"><div class="empty">Chargement des avis...</div></div>
+        </div>
+      </div>`;
+
+    // ─── 12. SAH SECURITY CENTER (CRÉATEUR / SUPER ADMIN UNIQUEMENT) ───
+    html += `
+      <div id="panneau-security" class="panneau-onglet ${ONGLET_ACTIF === 'security' ? 'actif' : ''}">
+        <div class="carte" id="sectionSecurityCenter">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+            <div>
+              <h3 style="margin:0 0 3px 0;color:var(--navy);display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <span>🛡️ SAH Security Center</span>
+                <span id="badgePostureSecurite" class="badge badge-vert" style="font-size:12px;">Analyse...</span>
+              </h3>
+              <p style="color:var(--muted);font-size:13px;margin:0;">
+                Surveillance en temps réel, journaux immuables, alertes automatiques, retour dans le temps et restauration assistée. Réservé exclusivement au créateur.
+              </p>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-or btn-sm" onclick="chargerPanneauSecurityCenter()">🔄 Actualiser</button>
+              <button type="button" class="btn btn-sm" style="background:#0F172A;color:#fff;" onclick="exporterSauvegardeSecurityCenter()">💾 Sauvegarde JSON</button>
+            </div>
+          </div>
+
+          <div id="msgSecurityCenter" class="msg" style="margin-bottom:12px;"></div>
+          <div id="alerteSqlSecurityCenter" style="display:none;margin-bottom:12px;background:#FFFBEB;border:1.5px solid #FDE68A;color:#92400E;padding:10px 14px;border-radius:10px;font-size:12.5px;"></div>
+          <div id="kpisSecurityCenter" style="display:grid;grid-template-columns:repeat(auto-fit, minmax(150px, 1fr));gap:10px;margin-bottom:16px;"></div>
+
+          <div style="background:#FEF2F2;border:1.5px solid #FECACA;border-radius:12px;padding:14px 16px;margin-bottom:16px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:8px;">
+              <h4 style="margin:0;color:#991B1B;font-size:14px;">🚨 Alertes de sécurité & Incidents</h4>
+              <span id="compteurAlertesSecurity" style="font-size:12px;font-weight:700;color:#991B1B;">0 alerte ouverte</span>
+            </div>
+            <div id="zoneAlertesSecurityCenter"><div class="empty">Chargement des alertes...</div></div>
+          </div>
+
+          <div style="background:#F8FAFC;border:1.5px solid #CBD5E1;border-radius:12px;padding:14px 16px;margin-bottom:16px;">
+            <h4 style="margin:0 0 10px 0;color:var(--navy);font-size:14px;">🕰️ Historique immuable & Retour dans le temps</h4>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(160px, 1fr));gap:8px;margin-bottom:10px;">
+              <div>
+                <label style="font-size:11px;font-weight:700;color:#475569;display:block;margin-bottom:3px;">Date précise</label>
+                <input type="date" id="secDatePrecise" style="width:100%;padding:7px 9px;border:1px solid #CBD5E1;border-radius:7px;font-size:12.5px;">
+              </div>
+              <div>
+                <label style="font-size:11px;font-weight:700;color:#475569;display:block;margin-bottom:3px;">Heure précise (±30 min)</label>
+                <input type="time" id="secHeurePrecise" style="width:100%;padding:7px 9px;border:1px solid #CBD5E1;border-radius:7px;font-size:12.5px;">
+              </div>
+              <div>
+                <label style="font-size:11px;font-weight:700;color:#475569;display:block;margin-bottom:3px;">Ou du (date)</label>
+                <input type="datetime-local" id="secDateDebut" style="width:100%;padding:7px 9px;border:1px solid #CBD5E1;border-radius:7px;font-size:12.5px;">
+              </div>
+              <div>
+                <label style="font-size:11px;font-weight:700;color:#475569;display:block;margin-bottom:3px;">Au (date)</label>
+                <input type="datetime-local" id="secDateFin" style="width:100%;padding:7px 9px;border:1px solid #CBD5E1;border-radius:7px;font-size:12.5px;">
+              </div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+              <input type="search" id="secRecherche" placeholder="🔍 Utilisateur, table, IP, appareil ou détail..." style="flex:2;min-width:200px;padding:7px 10px;border:1px solid #CBD5E1;border-radius:7px;font-size:12.5px;">
+              <select id="secFiltreOperation" style="padding:7px 9px;border:1px solid #CBD5E1;border-radius:7px;font-size:12.5px;background:#fff;">
+                <option value="">Toutes opérations</option>
+                <option value="LOGIN_OK">Connexion réussie</option>
+                <option value="LOGIN_FAIL">Connexion refusée</option>
+                <option value="LOGOUT">Déconnexion</option>
+                <option value="INSERT">Création</option>
+                <option value="UPDATE">Modification</option>
+                <option value="DELETE">Suppression</option>
+                <option value="ACCESS_DENIED">Accès refusé</option>
+                <option value="BACKUP">Sauvegarde</option>
+                <option value="RESTORE">Restauration</option>
+              </select>
+              <select id="secFiltreGravite" style="padding:7px 9px;border:1px solid #CBD5E1;border-radius:7px;font-size:12.5px;background:#fff;">
+                <option value="">Toute gravité</option>
+                <option value="critical">Critique</option>
+                <option value="warning">Avertissement</option>
+                <option value="info">Info</option>
+              </select>
+              <button type="button" class="btn btn-or btn-sm" onclick="appliquerFiltreLogsSecurityCenter()">🔎 Reconstituer</button>
+              <button type="button" class="btn btn-fantome btn-sm" onclick="reinitialiserFiltresSecurityCenter()">Réinitialiser</button>
+            </div>
+            <div id="zoneLogsSecurityCenter"><div class="empty">Chargement du journal immuable...</div></div>
+          </div>
+
+          <div style="background:#EFF6FF;border:1.5px solid #BFDBFE;border-radius:12px;padding:14px 16px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px;">
+              <div>
+                <h4 style="margin:0;color:#1E3A8A;font-size:14px;">💾 Sauvegardes & Restauration assistée (sans écrasement automatique)</h4>
+                <p style="margin:2px 0 0 0;font-size:12px;color:#1E40AF;">Chargez un fichier <code>SAH_Backup_*.json</code> pour prévisualiser uniquement les lignes manquantes avant de confirmer.</p>
+              </div>
+              <label class="btn btn-sm" style="background:#1D4ED8;color:#fff;cursor:pointer;margin:0;">
+                📂 Analyser une sauvegarde JSON
+                <input type="file" id="inputRestoreBackupJson" accept="application/json,.json" style="display:none;" onchange="chargerFichierRestaurationSecurityCenter(this)">
+              </label>
+            </div>
+            <div id="zonePrevisualisationRestore" style="display:none;margin-bottom:12px;"></div>
+            <div id="zoneHistoriqueBackupsSecurity"><div class="empty">Aucune sauvegarde enregistrée pour le moment.</div></div>
+          </div>
+        </div>
+      </div>`;
   }
 
   main.innerHTML = html;
@@ -926,24 +1162,65 @@ async function rendreTout() {
     await chargerPanneauAssistanceCreateur();
     await chargerPanneauActivitesCreateur();
     await chargerPanneauRecus();
+    await chargerPanneauAvisCreateur();
+    if (ONGLET_ACTIF === "security") await chargerPanneauSecurityCenter();
   }
 }
 
 
 // ─── ÉCOLES ───
+function surChangementTypeNouvEcole(selectId, blocId) {
+  const val = document.getElementById(selectId)?.value || "primaire";
+  const bloc = document.getElementById(blocId);
+  if (bloc) bloc.style.display = val === "multi_cycles" ? "block" : "none";
+}
+
 async function onCreerEcole() {
   if (MON_PROFIL?.role !== "super_admin") {
     return afficherMsg("msgEcole", "error", "⛔ Action réservée au Super Administrateur.");
   }
   const nom = document.getElementById("nouvEcoleNom").value.trim();
   if (!nom) return afficherMsg("msgEcole", "error", "Le nom de l'école est requis.");
+  const typeEtabBrut = document.getElementById("nouvEcoleType")?.value || "primaire";
+  const cyclesChoisis = typeEtabBrut === "multi_cycles"
+    ? Array.from(document.querySelectorAll('input[name="cyclesNouvEcole"]:checked')).map(el => el.value)
+    : [typeEtabBrut];
+  if (typeEtabBrut === "multi_cycles" && cyclesChoisis.length < 2) {
+    return afficherMsg("msgEcole", "error", "Pour un établissement Multi-cycles (VIP), veuillez cocher au moins 2 cycles.");
+  }
+  const typeEtab = cyclesChoisis.length >= 2 ? "multi_cycles" : (cyclesChoisis[0] || typeEtabBrut);
+  const nbCycles = Math.max(1, cyclesChoisis.length);
+  const deviseBrute = document.getElementById("nouvEcoleDevise").value.trim();
+  const deviseFinale = typeof encoderDeviseAbonnement === "function"
+    ? encoderDeviseAbonnement(deviseBrute, {
+        plan: "gratuit",
+        nom_plan: "Inscription Gratuite",
+        nb_classes_max: 999,
+        bulletins_inclus: false,
+        cycle_autorise: cyclesChoisis.length === 1 ? cyclesChoisis[0] : "tous",
+        type_etablissement: typeEtab,
+        cycles_autorises: cyclesChoisis,
+        nb_cycles: nbCycles,
+        prix: 0,
+        modules: ["notes_bulletins"],
+        statut: "actif",
+        type_compte: "ecole",
+        est_solo: false
+      })
+    : deviseBrute;
   try {
-    await creerEcole(nom,
+    const nouvelleEc = await creerEcole(nom,
       document.getElementById("nouvEcoleLieu").value.trim(),
       document.getElementById("nouvEcoleTel").value.trim(),
       document.getElementById("nouvEcoleIepp").value.trim(),
-      document.getElementById("nouvEcoleDevise").value.trim(),
+      deviseFinale,
       document.getElementById("nouvEcoleDre").value.trim());
+    if (nouvelleEc?.id) {
+      try {
+        const c = JSON.parse(localStorage.getItem("SAH_ECOLE_" + nouvelleEc.id) || "{}");
+        localStorage.setItem("SAH_ECOLE_" + nouvelleEc.id, JSON.stringify({ ...c, id: nouvelleEc.id, type_etablissement: typeEtab, cycles_autorises: cyclesChoisis, nb_cycles: nbCycles }));
+      } catch (_) {}
+    }
     if (typeof enregistrerActiviteUtilisateur === "function") {
       enregistrerActiviteUtilisateur({ actionCode: "admin_creer_ecole", actionLabel: "A créé un établissement", page: "admin.html", details: nom, profil: MON_PROFIL }).catch(() => {});
     }
@@ -1713,6 +1990,12 @@ async function chargerDetailsAbonnement() {
         </div>
       </div>
       <div>
+        <small style="color:var(--muted);text-transform:uppercase;font-size:11px;font-weight:700;">Cycle(s) configuré(s)</small>
+        <div style="font-size:13px;font-weight:700;color:var(--navy);margin-top:3px;line-height:1.35;">
+          ${escapeHtml(typeof formaterResumeCyclesEcole === "function" ? formaterResumeCyclesEcole(ecole, classes) : "École primaire")}
+        </div>
+      </div>
+      <div>
         <small style="color:var(--muted);text-transform:uppercase;font-size:11px;font-weight:700;">Activités &amp; Bulletins PDF</small>
         <div style="font-size:14px;font-weight:700;color:${bulletinsInclus ? '#059669' : 'var(--red)'};margin-top:2px;">
           ${statutBulletins}
@@ -1739,7 +2022,10 @@ async function chargerDetailsAbonnement() {
 
 function togglePanneauAbonnement() {
   const p = document.getElementById("panneauAbonnement");
-  if (p) p.style.display = p.style.display === "none" ? "block" : "none";
+  if (!p) return;
+  const ouvrir = p.style.display === "none";
+  p.style.display = ouvrir ? "block" : "none";
+  if (ouvrir) surChangementFormulePredefinie();
 }
 
 function surChangementFormulePredefinie() {
@@ -1748,6 +2034,16 @@ function surChangementFormulePredefinie() {
   if (formule) {
     const inpMax = document.getElementById("nbClassesMaxAbo");
     if (inpMax) inpMax.value = formule.classesMax;
+  }
+  const blocVip = document.getElementById("blocCyclesAboVipAdmin");
+  if (blocVip) {
+    blocVip.style.display = (formule ? formule.id : plan) === "vip" ? "block" : "none";
+    if ((formule ? formule.id : plan) === "vip" && ECOLE_SELECTIONNEE) {
+      const cyclesActuels = typeof getCyclesAutorisesEcole === "function" ? getCyclesAutorisesEcole(ECOLE_SELECTIONNEE) : ["primaire"];
+      document.querySelectorAll('input[name="cyclesAboVipAdmin"]').forEach(cb => {
+        cb.checked = cyclesActuels.includes(cb.value);
+      });
+    }
   }
 }
 
@@ -1766,18 +2062,36 @@ async function sauvegarderNouvelAbonnement() {
   let classesMax = parseInt(document.getElementById("nbClassesMaxAbo").value, 10) || (formule ? formule.classesMax : 6);
   if (formule && formule.classesMax >= 999) classesMax = 999;
 
+  const planFinal = formule ? formule.id : plan;
+  let cyclesAbo = undefined;
+  let typeEtabAbo = undefined;
+  if (planFinal === "vip") {
+    cyclesAbo = Array.from(document.querySelectorAll('input[name="cyclesAboVipAdmin"]:checked')).map(el => el.value);
+    if (cyclesAbo.length === 0) {
+      afficherMsg("msgAbonnement", "error", "Veuillez cocher au moins un cycle pour l'établissement VIP.");
+      return;
+    }
+    typeEtabAbo = cyclesAbo.length >= 2 ? "multi_cycles" : cyclesAbo[0];
+  } else if (formule && formule.cycleAutorise && formule.cycleAutorise !== "tous") {
+    cyclesAbo = [formule.cycleAutorise];
+    typeEtabAbo = formule.cycleAutorise;
+  }
+
   const modules = ["notes_bulletins"];
 
   const maintenantIso = new Date().toISOString();
-  const dateFinIso = (formule ? formule.id : plan) !== "gratuit" && typeof calculerDateFin9Mois === "function"
+  const dateFinIso = planFinal !== "gratuit" && typeof calculerDateFin9Mois === "function"
     ? calculerDateFin9Mois(maintenantIso)
     : null;
   const aboData = {
-    plan: formule ? formule.id : plan,
+    plan: planFinal,
     nom_plan: formule ? formule.nom : "Personnalisé",
     nb_classes_max: classesMax,
     bulletins_inclus: formule ? formule.bulletinsInclus : true,
     cycle_autorise: formule ? formule.cycleAutorise : "tous",
+    type_etablissement: typeEtabAbo,
+    cycles_autorises: cyclesAbo,
+    nb_cycles: cyclesAbo ? cyclesAbo.length : undefined,
     prix: formule ? formule.prixBase : 0,
     modules: modules,
     statut: "actif",
@@ -1785,26 +2099,56 @@ async function sauvegarderNouvelAbonnement() {
     date_fin: dateFinIso
   };
 
-  try {
-    afficherMsg("msgAbonnement", "info", "Enregistrement en cours...");
-    await sauvegarderAbonnementEcole(ecole.id, aboData);
+  const executerSauvegardeAbo = async () => {
+    try {
+      afficherMsg("msgAbonnement", "info", "Enregistrement en cours...");
+      await sauvegarderAbonnementEcole(ecole.id, aboData);
 
-    // Mettre à jour l'état mémoire
-    const { data: ecUp } = await supabaseClient.from("ecoles").select("*").eq("id", ecole.id).single();
-    if (ecUp) {
-      ECOLE_SELECTIONNEE = ecUp;
-      const idx = ECOLES_ADMIN.findIndex(e => e.id === ecole.id);
-      if (idx !== -1) ECOLES_ADMIN[idx] = ecUp;
+      // Mettre à jour l'état mémoire
+      const { data: ecUp } = await supabaseClient.from("ecoles").select("*").eq("id", ecole.id).single();
+      if (ecUp) {
+        ECOLE_SELECTIONNEE = ecUp;
+        const idx = ECOLES_ADMIN.findIndex(e => e.id === ecole.id);
+        if (idx !== -1) ECOLES_ADMIN[idx] = ecUp;
+      }
+
+      afficherMsg("msgAbonnement", "success", "✅ Formule d'abonnement et quotas enregistrés avec succès !");
+      setTimeout(() => {
+        togglePanneauAbonnement();
+        chargerDetailsAbonnement();
+      }, 800);
+    } catch(e) {
+      afficherMsg("msgAbonnement", "error", "❌ Erreur : " + e.message);
     }
+  };
 
-    afficherMsg("msgAbonnement", "success", "✅ Formule d'abonnement et quotas enregistrés avec succès !");
-    setTimeout(() => {
-      togglePanneauAbonnement();
-      chargerDetailsAbonnement();
-    }, 800);
-  } catch(e) {
-    afficherMsg("msgAbonnement", "error", "❌ Erreur : " + e.message);
+  if (typeof estTransitionInferieureAbonnement === "function") {
+    const evalTrans = estTransitionInferieureAbonnement(ecole, planFinal);
+    if (evalTrans.estInferieur) {
+      afficherMsg(
+        "msgAbonnement",
+        "error",
+        `⛔ Rétrogradation interdite : cet établissement a déjà l'abonnement actif « ${evalTrans.nomPlanActuel} ». On ne peut jamais passer à une formule inférieure (« ${evalTrans.nomPlanCible} »).`
+      );
+      return;
+    }
+    if (evalTrans.estEvolution) {
+      const msgVip = planFinal === "vip"
+        ? `<div style="margin-top:8px;padding:8px 10px;background:#FFFBEB;border:1px solid #FCD34D;border-radius:8px;color:#78350F;font-size:13px;">👑 En validant en tant que Super Admin ce passage en <b>VIP</b>, l'établissement obtient tous les avantages VIP (classes illimitées, ${cyclesAbo.length} cycle(s), tous bulletins/attestations/PV PDF inclus) tout en conservant ses données.</div>`
+        : "";
+      afficherDialogueConfirmation({
+        icone: "⚠️",
+        titre: "Abonnement déjà en cours",
+        message: `Cet établissement possède déjà l'abonnement actif <b>${escapeHtml(evalTrans.nomPlanActuel)}</b>${evalTrans.dateFinFr ? ` (valable jusqu'au <b>${escapeHtml(evalTrans.dateFinFr)}</b>)` : ""}.${msgVip}<p style="margin:10px 0 0 0;">Souhaitez-vous vraiment passer à la formule supérieure <b>${escapeHtml(evalTrans.nomPlanCible)}</b> ? (Le retour à une formule inférieure sera impossible.)</p>`,
+        texteBouton: "Oui, passer au supérieur",
+        boutonClasse: "btn-or",
+        onConfirmer: executerSauvegardeAbo
+      });
+      return;
+    }
   }
+
+  await executerSauvegardeAbo();
 }
 
 // ─── CRÉATION DIRECTE D'ACCÈS ENSEIGNANT / PERSONNEL ───
@@ -1890,11 +2234,8 @@ async function onCreerAccesEnseignant() {
   if (!["enseignant", "secretaire", "directeur"].includes(role)) {
     return afficherMsg("msgNouvProf", "error", "Rôle demandé invalide.");
   }
-  if (!emailReel) {
-    return afficherMsg("msgNouvProf", "error", "Veuillez renseigner une adresse Gmail / e-mail valide pour ce compte.");
-  }
-  if (typeof estEmailReelValide === "function" ? !estEmailReelValide(emailReel) : (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailReel) || emailReel.endsWith("@sah-ecole.local") || emailReel === "honoreagbodo@gmail.com")) {
-    return afficherMsg("msgNouvProf", "error", "⛔ Veuillez saisir une véritable adresse Gmail ou e-mail personnelle (ex: nom@gmail.com).");
+  if (emailReel && (typeof estEmailReelValide === "function" ? !estEmailReelValide(emailReel) : (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailReel) || emailReel.endsWith("@sah-ecole.local") || emailReel === "honoreagbodo@gmail.com"))) {
+    return afficherMsg("msgNouvProf", "error", "⛔ Si vous renseignez un e-mail, veuillez saisir une véritable adresse Gmail ou e-mail personnelle (ex: nom@gmail.com).");
   }
   if (telBrut && (!telNorm || telNorm.replace(/[^0-9]/g, "").length < 8)) {
     return afficherMsg("msgNouvProf", "error", "Numéro de téléphone invalide (minimum 8 chiffres, ex: 90123456 ou +22890123456).");
@@ -2172,13 +2513,25 @@ async function onCreerEcoleDirecteur() {
   const iepp = document.getElementById("directeurNouvEcoleIepp").value.trim();
   const dre = document.getElementById("directeurNouvEcoleDre").value.trim();
   const deviseSaisie = document.getElementById("directeurNouvEcoleDevise").value.trim();
+  const typeEtabDirBrut = document.getElementById("directeurNouvEcoleType")?.value || "primaire";
+  const cyclesChoisisDir = typeEtabDirBrut === "multi_cycles"
+    ? Array.from(document.querySelectorAll('input[name="cyclesDirEcole"]:checked')).map(el => el.value)
+    : [typeEtabDirBrut];
+  if (typeEtabDirBrut === "multi_cycles" && cyclesChoisisDir.length < 2) {
+    return afficherMsg("msgDirecteurEcole", "error", "Pour un établissement Multi-cycles (VIP), veuillez cocher au moins 2 cycles.");
+  }
+  const typeEtabDir = cyclesChoisisDir.length >= 2 ? "multi_cycles" : (cyclesChoisisDir[0] || typeEtabDirBrut);
+  const nbCyclesDir = Math.max(1, cyclesChoisisDir.length);
   const devise = typeof encoderDeviseAbonnement === "function"
     ? encoderDeviseAbonnement(deviseSaisie, {
         plan: "gratuit",
         nom_plan: "Inscription Gratuite",
         nb_classes_max: 999,
         bulletins_inclus: false,
-        cycle_autorise: "tous",
+        cycle_autorise: cyclesChoisisDir.length === 1 ? cyclesChoisisDir[0] : "tous",
+        type_etablissement: typeEtabDir,
+        cycles_autorises: cyclesChoisisDir,
+        nb_cycles: nbCyclesDir,
         prix: 0,
         modules: ["notes_bulletins"],
         statut: "actif",
@@ -2191,6 +2544,10 @@ async function onCreerEcoleDirecteur() {
     afficherMsg("msgDirecteurEcole", "info", "Création de l'établissement en cours...");
     const nouvelleEcole = await creerEcole(nom, lieu, tel, iepp, devise, dre);
     if (nouvelleEcole && nouvelleEcole.id) {
+      try {
+        const c = JSON.parse(localStorage.getItem("SAH_ECOLE_" + nouvelleEcole.id) || "{}");
+        localStorage.setItem("SAH_ECOLE_" + nouvelleEcole.id, JSON.stringify({ ...c, id: nouvelleEcole.id, type_etablissement: typeEtabDir, cycles_autorises: cyclesChoisisDir, nb_cycles: nbCyclesDir }));
+      } catch (_) {}
       MON_PROFIL.ecole_id = nouvelleEcole.id;
       await supabaseClient.from("profiles").update({ ecole_id: nouvelleEcole.id }).eq("id", MON_PROFIL.id);
     }
@@ -2204,10 +2561,104 @@ async function onCreerEcoleDirecteur() {
 }
 
 // ─── CLASSES ───
+let _derniereEcoleClassesSelectId = null;
+
+function rafraichirSelectNiveauxClasses(ecole, classesExistantes = []) {
+  const selNiveau = document.getElementById("nouvClasseNiveau");
+  if (!selNiveau || !ecole) return;
+
+  const abo = typeof getAbonnementEcole === "function" ? getAbonnementEcole(ecole) : null;
+  const estVipActif = Boolean(abo && abo.statut === "actif" && (abo.plan === "vip" || abo.cycle_autorise === "tous") && abo.plan !== "gratuit");
+  const typeExplicite = typeof getTypeEtablissementExplicite === "function" ? getTypeEtablissementExplicite(ecole) : "";
+  const typeEffectif = (abo && abo.statut === "actif" && abo.plan !== "gratuit" && abo.plan !== "vip" && abo.cycle_autorise && abo.cycle_autorise !== "tous")
+    ? abo.cycle_autorise
+    : (typeof getTypeEtablissementEcole === "function" ? getTypeEtablissementEcole(ecole, classesExistantes) : "primaire");
+
+  const nomEcoleSpan = document.getElementById("nomEcoleClassesActuelle");
+  if (nomEcoleSpan) {
+    nomEcoleSpan.textContent = typeof extraireNomEcole === "function"
+      ? extraireNomEcole(ecole, "ÉTABLISSEMENT SCOLAIRE")
+      : (ecole.nom || "ÉTABLISSEMENT SCOLAIRE");
+  }
+
+  const chkVip = document.getElementById("chkAfficherTousCyclesVip");
+  const blocVip = document.getElementById("blocToggleTousCyclesVip");
+  if (_derniereEcoleClassesSelectId !== ecole.id) {
+    _derniereEcoleClassesSelectId = ecole.id;
+    if (chkVip) chkVip.checked = false;
+  }
+  const peutBasculerTous = Boolean(typeof MON_PROFIL !== "undefined" && MON_PROFIL?.role === "super_admin");
+  if (blocVip) {
+    blocVip.style.display = peutBasculerTous ? "block" : "none";
+  }
+  const inclureTous = Boolean(peutBasculerTous && chkVip && chkVip.checked);
+
+  const groupes = typeof getNiveauxGroupesPourEcole === "function"
+    ? getNiveauxGroupesPourEcole(ecole, abo, classesExistantes, { inclureTous })
+    : [{ label: "Classes", type: "primaire", niveaux: CLASSES_DE_BASE }];
+
+  const valPrec = selNiveau.value;
+  selNiveau.innerHTML = typeof construireOptionsSelectNiveaux === "function"
+    ? construireOptionsSelectNiveaux(groupes, valPrec, true)
+    : CLASSES_DE_BASE.map(n => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join("");
+
+  const tousNiveaux = [];
+  groupes.forEach(g => (g.niveaux || []).forEach(n => { if (!tousNiveaux.includes(n)) tousNiveaux.push(n); }));
+  if (valPrec && tousNiveaux.includes(valPrec)) {
+    selNiveau.value = valPrec;
+  } else if (tousNiveaux.length > 0) {
+    selNiveau.value = tousNiveaux[0];
+  }
+
+  const infoType = typeof getInfoTypeEtablissement === "function"
+    ? getInfoTypeEtablissement(typeEffectif)
+    : { id: "primaire", icone: "🎒", label: "École primaire" };
+  const resumeCycles = typeof formaterResumeCyclesEcole === "function"
+    ? formaterResumeCyclesEcole(ecole, classesExistantes)
+    : `${infoType.icone} ${infoType.label}`;
+
+  const badge = document.getElementById("badgeCycleClasseSelect");
+  if (badge) {
+    badge.textContent = inclureTous ? "👑 Tous les cycles (Super Admin)" : resumeCycles;
+  }
+
+  const hint = document.getElementById("hintCycleClasses");
+  if (hint) {
+    if (typeEffectif === "multi_cycles") {
+      hint.innerHTML = `
+        <span>👑 <b>Établissement Multi-cycles (${escapeHtml(resumeCycles)}) :</b> seules les classes des cycles sélectionnés sont affichées. Les matières et rapports généraux sont automatiquement séparés par cycle.</span>
+        <button type="button" class="btn btn-sm btn-or" style="margin:0;" onclick="changerOnglet('creer_compte')">⚡ Fournir un accès enseignant →</button>
+      `;
+    } else if (["lycee_general", "lycee_technique", "professionnel", "centre_formation"].includes(typeEffectif)) {
+      hint.innerHTML = `
+        <span>${escapeHtml(infoType.icone)} <b>${escapeHtml(infoType.label)} :</b> seules les classes/niveaux de ce type apparaissent ici. Gérez vos séries, filières, spécialités, formations, matières, coefficients et barèmes dans la rubrique centrale.</span>
+        <a class="btn btn-sm btn-or" style="margin:0;text-decoration:none;" href="renseignements-ecole.html?onglet=bareme">Matières, Coefficients &amp; Barèmes →</a>
+      `;
+    } else if (typeEffectif === "college") {
+      hint.innerHTML = `
+        <span>📘 <b>Collège :</b> seules les classes de 6ème à 3ème sont affichées. Après création, fournissez l'accès de chaque professeur par matière.</span>
+        <button type="button" class="btn btn-sm btn-or" style="margin:0;" onclick="changerOnglet('creer_compte')">⚡ Fournir un accès enseignant →</button>
+      `;
+    } else {
+      hint.innerHTML = `
+        <span>🎒 <b>École primaire :</b> seules les classes de Maternelle à CM2 sont affichées. Après création, assignez un enseignant à chaque classe.</span>
+        <button type="button" class="btn btn-sm btn-or" style="margin:0;" onclick="changerOnglet('creer_compte')">⚡ Fournir un accès enseignant →</button>
+      `;
+    }
+  }
+}
+
+async function onToggleTousCyclesVip() {
+  const ecole = await getEcoleCourante();
+  if (!ecole || !ecole.id) return;
+  rafraichirSelectNiveauxClasses(ecole, CLASSES_ADMIN);
+}
+
 async function onChangeEcoleClasses() {
   const ecole = await getEcoleCourante();
   if (!ecole || !ecole.id) return;
   CLASSES_ADMIN = await listerClasses(ecole.id);
+  rafraichirSelectNiveauxClasses(ecole, CLASSES_ADMIN);
 
   // Hydrater tous les enseignants assignés (1 ou plusieurs au Collège)
   const profilsEcole = await listerProfilsValides(ecole.id);
@@ -2578,15 +3029,15 @@ function ouvrirModalContactMembre(profilId) {
       </div>
       <div style="padding:18px 20px;display:flex;flex-direction:column;gap:12px;">
         <div>
-          <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Adresse Gmail / E-mail *</label>
-          <input type="email" id="editContactEmail" value="${escapeHtml(emailActuel)}" placeholder="Ex: membre@gmail.com" style="width:100%;padding:9px 11px;border:1px solid #CBD5E1;border-radius:8px;">
+          <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Adresse Gmail / E-mail (facultatif)</label>
+          <input type="email" id="editContactEmail" value="${escapeHtml(emailActuel)}" placeholder="Ex: membre@gmail.com (optionnel)" style="width:100%;padding:9px 11px;border:1px solid #CBD5E1;border-radius:8px;">
         </div>
         <div>
           <label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px;">Téléphone (optionnel)</label>
           <input type="tel" id="editContactTel" value="${escapeHtml(profil.telephone || "")}" placeholder="Ex: +228 90 12 34 56" style="width:100%;padding:9px 11px;border:1px solid #CBD5E1;border-radius:8px;">
         </div>
         <div style="font-size:11.5px;color:#475569;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;padding:9px 11px;line-height:1.45;">
-          Si un ancien membre n'avait pas encore de Gmail, créez-lui un nouvel accès avec son véritable Gmail (et détachez l'ancien) pour qu'il puisse recevoir les codes de récupération.
+          L'adresse e-mail est facultative : le membre peut se connecter avec son identifiant et réinitialiser son mot de passe grâce à sa clé de récupération personnelle SAH.
         </div>
         <div id="msgModalContactMembre" class="msg" style="margin:0;"></div>
       </div>
@@ -2602,8 +3053,8 @@ function ouvrirModalContactMembre(profilId) {
     const telBrut = (document.getElementById("editContactTel")?.value || "").trim();
     const telNorm = typeof normaliserTelephoneE164 === "function" ? normaliserTelephoneE164(telBrut) : telBrut;
     const em = (document.getElementById("editContactEmail")?.value || "").trim().toLowerCase();
-    if (!em || (typeof estEmailReelValide === "function" ? !estEmailReelValide(em) : (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em) || em.endsWith("@sah-ecole.local") || em === "honoreagbodo@gmail.com"))) {
-      return afficherMsg("msgModalContactMembre", "error", "Veuillez saisir une véritable adresse Gmail ou e-mail personnelle.");
+    if (em && (typeof estEmailReelValide === "function" ? !estEmailReelValide(em) : (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em) || em.endsWith("@sah-ecole.local") || em === "honoreagbodo@gmail.com"))) {
+      return afficherMsg("msgModalContactMembre", "error", "Si vous saisissez un e-mail, veuillez entrer une véritable adresse Gmail ou e-mail personnelle.");
     }
     if (telBrut && (!telNorm || telNorm.replace(/[^0-9]/g, "").length < 8)) {
       return afficherMsg("msgModalContactMembre", "error", "Numéro invalide (ex: 90123456 ou +22890123456).");
@@ -3774,6 +4225,492 @@ async function validerEditionPayeur() {
   }
 }
 window.validerEditionPayeur = validerEditionPayeur;
+
+// ─── AVIS & NOTES (1–5 ÉTOILES) — CRÉATEUR / SUPER ADMIN ───
+let _AVIS_CREATEUR_CACHE = [];
+
+function _rendreEtoilesTexte(note) {
+  const n = Math.max(0, Math.min(5, parseInt(note, 10) || 0));
+  return `<span style="color:#F59E0B;font-size:15px;letter-spacing:1px;" aria-label="${n} sur 5">${"★".repeat(n)}<span style="color:#CBD5E1;">${"★".repeat(5 - n)}</span></span>`;
+}
+
+async function chargerPanneauAvisCreateur() {
+  if (MON_PROFIL?.role !== "super_admin") return;
+  const zone = document.getElementById("zoneListeAvisAdmin");
+  const alerteSql = document.getElementById("zoneAlerteSqlAvis");
+  if (!zone) return;
+
+  try {
+    const res = typeof listerAvisUtilisateursSuperAdmin === "function"
+      ? await listerAvisUtilisateursSuperAdmin({ limite: 300 })
+      : { avis: [], erreurServeur: null };
+    _AVIS_CREATEUR_CACHE = Array.isArray(res?.avis) ? res.avis : [];
+
+    if (alerteSql) {
+      if (res?.erreurServeur) {
+        const msgErr = String(res.erreurServeur.message || res.erreurServeur || "");
+        alerteSql.style.display = "block";
+        alerteSql.innerHTML = msgErr.toLowerCase().includes("avis_utilisateurs")
+          ? `ℹ️ La table Supabase <b>public.avis_utilisateurs</b> n'est pas encore créée. Exécutez <b>sql/26_avis_utilisateurs.sql</b> dans Supabase SQL Editor pour centraliser tous les avis en ligne. Les avis enregistrés sur cet appareil restent affichés ci-dessous.`
+          : `⚠️ Synchro serveur partielle (${escapeHtml(msgErr)}). Les avis enregistrés localement restent affichés ci-dessous.`;
+      } else {
+        alerteSql.style.display = "none";
+      }
+    }
+
+    filtrerAvisCreateur();
+  } catch (e) {
+    zone.innerHTML = `<div class="empty">Impossible de charger les avis (${escapeHtml(e.message || e)}).</div>`;
+  }
+}
+window.chargerPanneauAvisCreateur = chargerPanneauAvisCreateur;
+
+function filtrerAvisCreateur() {
+  const zone = document.getElementById("zoneListeAvisAdmin");
+  const kpiZone = document.getElementById("kpisAvisAdmin");
+  const repZone = document.getElementById("repartitionAvisAdmin");
+  if (!zone) return;
+
+  const tous = _AVIS_CREATEUR_CACHE || [];
+  const total = tous.length;
+  const somme = tous.reduce((acc, item) => acc + (parseInt(item.note, 10) || 0), 0);
+  const moyenne = total > 0 ? (somme / total) : 0;
+  const nb5 = tous.filter(i => parseInt(i.note, 10) === 5).length;
+  const nbComm = tous.filter(i => String(i.commentaire || "").trim().length > 0).length;
+
+  if (kpiZone) {
+    kpiZone.innerHTML = `
+      <div style="background:#FFFBEB;border:1.5px solid #FDE68A;border-radius:10px;padding:12px;">
+        <div style="font-size:11px;color:#92400E;font-weight:700;text-transform:uppercase;">Note moyenne</div>
+        <div style="font-size:24px;font-weight:800;color:#B45309;margin-top:2px;">${total > 0 ? moyenne.toFixed(1) + " / 5" : "—"}</div>
+        <div style="margin-top:2px;">${_rendreEtoilesTexte(Math.round(moyenne))}</div>
+      </div>
+      <div style="background:#F8FAFC;border:1px solid var(--border);border-radius:10px;padding:12px;">
+        <div style="font-size:11px;color:var(--muted);font-weight:700;text-transform:uppercase;">Total des avis</div>
+        <div style="font-size:24px;font-weight:800;color:var(--navy);margin-top:2px;">${total}</div>
+      </div>
+      <div style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:10px;padding:12px;">
+        <div style="font-size:11px;color:#065F46;font-weight:700;text-transform:uppercase;">Notes 5 étoiles</div>
+        <div style="font-size:24px;font-weight:800;color:#059669;margin-top:2px;">${nb5}</div>
+      </div>
+      <div style="background:#EFF6FF;border:1px solid #BFDBFE;border-radius:10px;padding:12px;">
+        <div style="font-size:11px;color:#1E40AF;font-weight:700;text-transform:uppercase;">Avec commentaire</div>
+        <div style="font-size:24px;font-weight:800;color:#1D4ED8;margin-top:2px;">${nbComm}</div>
+      </div>`;
+  }
+
+  if (repZone) {
+    const lignes = [5, 4, 3, 2, 1].map(n => {
+      const cnt = tous.filter(i => parseInt(i.note, 10) === n).length;
+      const pct = total > 0 ? Math.round((cnt / total) * 100) : 0;
+      const couleur = n >= 4 ? "#10B981" : (n === 3 ? "#F59E0B" : "#EF4444");
+      return `
+        <div style="display:flex;align-items:center;gap:10px;margin:5px 0;font-size:12.5px;">
+          <span style="min-width:46px;font-weight:700;color:#334155;">${n} ★</span>
+          <div style="flex:1;height:10px;background:#E2E8F0;border-radius:999px;overflow:hidden;">
+            <div style="height:100%;width:${pct}%;background:${couleur};border-radius:999px;transition:width 0.25s ease;"></div>
+          </div>
+          <span style="min-width:68px;text-align:right;font-weight:700;color:#475569;font-variant-numeric:tabular-nums;">${cnt} (${pct}%)</span>
+        </div>`;
+    }).join("");
+    repZone.innerHTML = `<div style="font-size:12px;font-weight:800;color:var(--navy);margin-bottom:6px;text-transform:uppercase;">Répartition des notes</div>${lignes}`;
+  }
+
+  const q = String(document.getElementById("rechercheAvisAdmin")?.value || "").trim().toLowerCase();
+  const fNote = String(document.getElementById("filtreNoteAvisAdmin")?.value || "toutes");
+
+  const filtres = tous.filter(item => {
+    if (fNote !== "toutes" && String(item.note) !== fNote) return false;
+    if (q) {
+      const bloc = `${item.user_nom || ""} ${item.user_email || ""} ${item.user_role || ""} ${item.ecole_nom || ""} ${item.commentaire || ""}`.toLowerCase();
+      if (!bloc.includes(q)) return false;
+    }
+    return true;
+  });
+
+  if (!filtres.length) {
+    zone.innerHTML = `<div class="empty">${total ? "Aucun avis ne correspond à ces filtres." : "Aucune note utilisateur reçue pour le moment. Les avis apparaîtront ici dès qu'un utilisateur notera la plateforme lors de sa déconnexion."}</div>`;
+    return;
+  }
+
+  const libRole = (r) => ({
+    super_admin: "👑 Créateur",
+    directeur: "👔 Directeur",
+    enseignant: "👨‍🏫 Enseignant",
+    secretaire: "📋 Secrétaire"
+  }[r] || r || "Utilisateur");
+
+  zone.innerHTML = `
+    <div class="table-responsive">
+      <table>
+        <thead>
+          <tr>
+            <th>Date & Heure</th>
+            <th>Note</th>
+            <th>Commentaire</th>
+            <th>Utilisateur</th>
+            <th>Établissement</th>
+            <th style="width:90px;text-align:center;">Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${filtres.map(item => {
+            const dateAff = item.created_at ? new Date(item.created_at).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" }) : "—";
+            const idSafe = escapeHtml(String(item.id || "")).replace(/'/g, "\\'");
+            const commTxt = String(item.commentaire || "").trim();
+            return `
+              <tr>
+                <td style="white-space:nowrap;font-family:monospace;font-size:12px;color:#334155;">${escapeHtml(dateAff)}</td>
+                <td style="white-space:nowrap;">
+                  ${_rendreEtoilesTexte(item.note)}
+                  <div style="font-size:11.5px;font-weight:800;color:#92400E;">${escapeHtml(String(item.note))}/5</div>
+                </td>
+                <td style="font-size:13px;color:#1E293B;max-width:300px;">${commTxt ? escapeHtml(commTxt) : '<span style="color:#94A3B8;font-style:italic;">Aucun commentaire</span>'}</td>
+                <td>
+                  <div style="font-weight:700;color:var(--navy);">${escapeHtml(item.user_nom || "Utilisateur")}</div>
+                  <div style="font-size:11.5px;color:var(--muted);">${escapeHtml(libRole(item.user_role))}</div>
+                </td>
+                <td>
+                  <div style="font-weight:600;color:var(--navy);">${escapeHtml(item.ecole_nom || "—")}</div>
+                  ${item.source === "local" ? '<small style="color:#B45309;font-weight:700;">En attente sync</small>' : ""}
+                </td>
+                <td style="text-align:center;">
+                  <button type="button" class="btn btn-fantome btn-sm" style="color:#DC2626;padding:4px 8px;" title="Supprimer cet avis" onclick="ouvrirConfirmationSuppressionAvis('${idSafe}')">🗑️</button>
+                </td>
+              </tr>`;
+          }).join("")}
+        </tbody>
+      </table>
+    </div>`;
+}
+window.filtrerAvisCreateur = filtrerAvisCreateur;
+
+function ouvrirConfirmationSuppressionAvis(idAvis) {
+  if (!idAvis) return;
+  const exist = document.getElementById("modalConfirmSuppAvis");
+  if (exist) exist.remove();
+  const overlay = document.createElement("div");
+  overlay.id = "modalConfirmSuppAvis";
+  overlay.style.cssText = "position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,0.55);display:flex;align-items:center;justify-content:center;padding:16px;";
+  overlay.innerHTML = `
+    <div style="background:#FFFFFF;border-radius:14px;max-width:380px;width:100%;padding:20px;box-shadow:0 20px 50px rgba(15,23,42,0.3);">
+      <h4 style="margin:0 0 8px 0;color:var(--navy);">Supprimer cet avis ?</h4>
+      <p style="margin:0 0 16px 0;font-size:13px;color:#475569;">Cette note sera retirée définitivement de votre liste.</p>
+      <div style="display:flex;justify-content:flex-end;gap:10px;">
+        <button type="button" class="btn btn-fantome btn-sm" onclick="document.getElementById('modalConfirmSuppAvis')?.remove();">Annuler</button>
+        <button type="button" class="btn btn-sm" style="background:#DC2626;color:#fff;border:none;" id="btnValiderSuppAvis">Supprimer</button>
+      </div>
+    </div>`;
+  document.body.appendChild(overlay);
+  overlay.addEventListener("click", (e) => { if (e.target === overlay) overlay.remove(); });
+  overlay.querySelector("#btnValiderSuppAvis")?.addEventListener("click", async () => {
+    overlay.remove();
+    const res = typeof supprimerAvisUtilisateurSuperAdmin === "function"
+      ? await supprimerAvisUtilisateurSuperAdmin(idAvis)
+      : { ok: false };
+    if (res?.ok) afficherMsg("msgAvisAdmin", "success", "Avis supprimé avec succès.");
+    else afficherMsg("msgAvisAdmin", "error", "Impossible de supprimer cet avis sur le serveur.");
+    await chargerPanneauAvisCreateur();
+  });
+}
+window.ouvrirConfirmationSuppressionAvis = ouvrirConfirmationSuppressionAvis;
+
+// ─── SAH SECURITY CENTER (CRÉATEUR / SUPER ADMIN UNIQUEMENT) ───
+let _SEC_SNAPSHOT_EN_ATTENTE = null;
+
+async function chargerPanneauSecurityCenter() {
+  if (MON_PROFIL?.role !== "super_admin") return;
+  const api = window.SAH_SECURITY;
+  const alerteSql = document.getElementById("alerteSqlSecurityCenter");
+  const badge = document.getElementById("badgePostureSecurite");
+  const kpiZone = document.getElementById("kpisSecurityCenter");
+  if (!api) return;
+
+  try {
+    const resEtat = await api.chargerEtatSecurite();
+    const etat = resEtat?.etat || {};
+    if (alerteSql) {
+      if (resEtat?.erreurServeur) {
+        alerteSql.style.display = "block";
+        alerteSql.innerHTML = `ℹ️ Pour activer les triggers serveur immuables et la détection temps réel, exécutez <b>sql/27_securisation_complete_rls.sql</b> puis <b>sql/28_security_audit_logs_et_alertes.sql</b> dans Supabase SQL Editor. Les événements locaux de cet appareil s'affichent ci-dessous.`;
+      } else {
+        alerteSql.style.display = "none";
+      }
+    }
+    if (badge) {
+      const map = {
+        sain: ["badge-vert", "✅ État : Sain"],
+        attention: ["badge-or", "⚠️ État : Attention"],
+        critique: ["badge-rose", "🚨 État : Critique"]
+      };
+      const [cls, txt] = map[etat.statut] || map.sain;
+      badge.className = "badge " + cls;
+      badge.textContent = txt;
+    }
+    if (kpiZone) {
+      const dBkp = etat.derniere_sauvegarde ? new Date(etat.derniere_sauvegarde).toLocaleDateString("fr-FR") : "Aucune";
+      kpiZone.innerHTML = `
+        <div style="background:#FEF2F2;border:1px solid #FECACA;border-radius:10px;padding:11px;">
+          <div style="font-size:10.5px;color:#991B1B;font-weight:700;text-transform:uppercase;">Alertes ouvertes</div>
+          <div style="font-size:22px;font-weight:800;color:#DC2626;">${Number(etat.alertes_ouvertes || 0)}</div>
+          <small style="color:#991B1B;">dont ${Number(etat.alertes_critiques || 0)} critique(s)</small>
+        </div>
+        <div style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:10px;padding:11px;">
+          <div style="font-size:10.5px;color:#065F46;font-weight:700;text-transform:uppercase;">Connexions OK (24h)</div>
+          <div style="font-size:22px;font-weight:800;color:#059669;">${Number(etat.connexions_ok_24h || 0)}</div>
+        </div>
+        <div style="background:#FFFBEB;border:1px solid #FDE68A;border-radius:10px;padding:11px;">
+          <div style="font-size:10.5px;color:#92400E;font-weight:700;text-transform:uppercase;">Échecs connexion (24h)</div>
+          <div style="font-size:22px;font-weight:800;color:#B45309;">${Number(etat.connexions_ko_24h || 0)}</div>
+        </div>
+        <div style="background:#EFF6FF;border:1px solid #BFDBFE;border-radius:10px;padding:11px;">
+          <div style="font-size:10.5px;color:#1E40AF;font-weight:700;text-transform:uppercase;">Modifications (24h)</div>
+          <div style="font-size:22px;font-weight:800;color:#1D4ED8;">${Number(etat.modifications_24h || 0)}</div>
+          <small style="color:#1E40AF;">${Number(etat.suppressions_24h || 0)} suppression(s)</small>
+        </div>
+        <div style="background:#F8FAFC;border:1px solid var(--border);border-radius:10px;padding:11px;">
+          <div style="font-size:10.5px;color:var(--muted);font-weight:700;text-transform:uppercase;">Dernière sauvegarde</div>
+          <div style="font-size:16px;font-weight:800;color:var(--navy);margin-top:4px;">${escapeHtml(dBkp)}</div>
+          <small style="color:var(--muted);">${Number(etat.total_logs || 0)} événement(s)</small>
+        </div>`;
+    }
+
+    // Alertes
+    const resAlertes = await api.listerAlertesSecurite();
+    const alertes = Array.isArray(resAlertes?.alertes) ? resAlertes.alertes : [];
+    const ouvertes = alertes.filter(a => a.status === "open").length;
+    const cntEl = document.getElementById("compteurAlertesSecurity");
+    if (cntEl) cntEl.textContent = `${ouvertes} alerte${ouvertes > 1 ? "s" : ""} ouverte${ouvertes > 1 ? "s" : ""}`;
+    const zoneAlertes = document.getElementById("zoneAlertesSecurityCenter");
+    if (zoneAlertes) {
+      if (!alertes.length) {
+        zoneAlertes.innerHTML = `<div style="font-size:13px;color:#065F46;font-weight:600;background:#ECFDF5;padding:10px 12px;border-radius:8px;">✅ Aucune alerte de sécurité détectée.</div>`;
+      } else {
+        zoneAlertes.innerHTML = alertes.slice(0, 20).map(a => {
+          const dt = a.created_at ? new Date(a.created_at).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" }) : "—";
+          const estRes = a.status === "resolved";
+          const badgeSev = a.severity === "critical" ? "badge-rose" : (a.severity === "warning" ? "badge-or" : "badge-bleu");
+          const idSafe = escapeHtml(String(a.id || "")).replace(/'/g, "\\'");
+          return `
+            <div style="background:#FFFFFF;border:1px solid ${estRes ? '#E2E8F0' : '#FCA5A5'};border-radius:9px;padding:10px 12px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;opacity:${estRes ? '0.68' : '1'};">
+              <div style="flex:1;min-width:220px;">
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <span class="badge ${badgeSev}">${escapeHtml(a.severity || "warning")}</span>
+                  <b style="color:var(--navy);font-size:13px;">${escapeHtml(a.title || a.alert_type || "Alerte")}</b>
+                  <span style="font-size:11px;color:var(--muted);font-family:monospace;">${escapeHtml(dt)}</span>
+                </div>
+                <div style="font-size:12.5px;color:#334155;margin-top:3px;">${escapeHtml(a.description || "")}</div>
+                ${a.ip_address ? `<div style="font-size:11px;color:var(--muted);margin-top:2px;">IP : ${escapeHtml(a.ip_address)}</div>` : ""}
+              </div>
+              <div>
+                ${estRes
+                  ? `<span class="badge badge-vert">Résolue</span>`
+                  : `<button type="button" class="btn btn-fantome btn-sm" onclick="resoudreAlerteSecurityCenter('${idSafe}')">✓ Marquer résolue</button>`}
+              </div>
+            </div>`;
+        }).join("");
+      }
+    }
+
+    await appliquerFiltreLogsSecurityCenter();
+
+    // Historique des sauvegardes
+    const backups = await api.listerSauvegardesMeta();
+    const zoneBkp = document.getElementById("zoneHistoriqueBackupsSecurity");
+    if (zoneBkp) {
+      if (!backups.length) {
+        zoneBkp.innerHTML = `<div class="empty" style="font-size:12.5px;">Aucune sauvegarde enregistrée. Cliquez sur « 💾 Sauvegarde JSON » pour créer un point de récupération immédiat.</div>`;
+      } else {
+        zoneBkp.innerHTML = `
+          <div class="table-responsive">
+            <table>
+              <thead><tr><th>Date</th><th>Type</th><th>Destination</th><th>Taille</th><th>Statut</th></tr></thead>
+              <tbody>
+                ${backups.slice(0, 15).map(b => {
+                  const dt = b.created_at ? new Date(b.created_at).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" }) : "—";
+                  const ko = Math.max(1, Math.round((Number(b.size_bytes) || 0) / 1024));
+                  return `<tr>
+                    <td style="font-family:monospace;font-size:12px;">${escapeHtml(dt)}</td>
+                    <td>${escapeHtml(b.backup_type || "manual_json")}</td>
+                    <td>${escapeHtml(b.storage_target || "—")}</td>
+                    <td>${ko} Ko</td>
+                    <td><span class="badge badge-vert">${escapeHtml(b.status || "completed")}</span></td>
+                  </tr>`;
+                }).join("")}
+              </tbody>
+            </table>
+          </div>`;
+      }
+    }
+  } catch (e) {
+    afficherMsg("msgSecurityCenter", "error", "Erreur chargement Security Center : " + (e.message || e));
+  }
+}
+window.chargerPanneauSecurityCenter = chargerPanneauSecurityCenter;
+
+async function appliquerFiltreLogsSecurityCenter() {
+  if (MON_PROFIL?.role !== "super_admin" || !window.SAH_SECURITY) return;
+  const zone = document.getElementById("zoneLogsSecurityCenter");
+  if (!zone) return;
+
+  const datePrecise = document.getElementById("secDatePrecise")?.value || "";
+  const heurePrecise = document.getElementById("secHeurePrecise")?.value || "";
+  let dateDebut = document.getElementById("secDateDebut")?.value || "";
+  let dateFin = document.getElementById("secDateFin")?.value || "";
+
+  if (datePrecise) {
+    if (heurePrecise) {
+      const centre = new Date(`${datePrecise}T${heurePrecise}:00`);
+      dateDebut = new Date(centre.getTime() - 30 * 60 * 1000).toISOString();
+      dateFin = new Date(centre.getTime() + 30 * 60 * 1000).toISOString();
+    } else {
+      dateDebut = new Date(`${datePrecise}T00:00:00`).toISOString();
+      dateFin = new Date(`${datePrecise}T23:59:59`).toISOString();
+    }
+  } else {
+    if (dateDebut) dateDebut = new Date(dateDebut).toISOString();
+    if (dateFin) dateFin = new Date(dateFin).toISOString();
+  }
+
+  const res = await window.SAH_SECURITY.rechercherLogsSecurite({
+    dateDebut: dateDebut || null,
+    dateFin: dateFin || null,
+    operation: document.getElementById("secFiltreOperation")?.value || "",
+    severity: document.getElementById("secFiltreGravite")?.value || "",
+    recherche: document.getElementById("secRecherche")?.value || "",
+    limite: 200
+  });
+
+  const logs = Array.isArray(res?.logs) ? res.logs : [];
+  if (!logs.length) {
+    zone.innerHTML = `<div class="empty">Aucun événement trouvé pour cette période / ces filtres.</div>`;
+    return;
+  }
+
+  zone.innerHTML = `
+    <div class="table-responsive">
+      <table>
+        <thead>
+          <tr>
+            <th>Date & Heure</th>
+            <th>Opération</th>
+            <th>Utilisateur</th>
+            <th>Table</th>
+            <th>Détails / IP / Appareil</th>
+            <th>Avant → Après</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${logs.map(l => {
+            const dt = l.created_at ? new Date(l.created_at).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "medium" }) : "—";
+            const badgeSev = l.severity === "critical" ? "badge-rose" : (l.severity === "warning" ? "badge-or" : "badge-bleu");
+            const hasDiff = l.old_value || l.new_value;
+            const diffHtml = hasDiff
+              ? `<details style="font-size:11px;max-width:260px;"><summary style="cursor:pointer;color:#1D4ED8;font-weight:700;">Voir valeurs</summary>
+                  ${l.old_value ? `<div style="margin-top:4px;background:#FEF2F2;padding:4px 6px;border-radius:5px;white-space:pre-wrap;word-break:break-word;"><b>Avant :</b> ${escapeHtml(JSON.stringify(l.old_value).slice(0, 500))}</div>` : ""}
+                  ${l.new_value ? `<div style="margin-top:4px;background:#ECFDF5;padding:4px 6px;border-radius:5px;white-space:pre-wrap;word-break:break-word;"><b>Après :</b> ${escapeHtml(JSON.stringify(l.new_value).slice(0, 500))}</div>` : ""}
+                 </details>`
+              : `<span style="color:#94A3B8;font-size:11.5px;">—</span>`;
+            return `
+              <tr>
+                <td style="white-space:nowrap;font-family:monospace;font-size:11.5px;">${escapeHtml(dt)}</td>
+                <td><span class="badge ${badgeSev}">${escapeHtml(l.operation || "—")}</span></td>
+                <td>
+                  <div style="font-weight:700;font-size:12px;color:var(--navy);">${escapeHtml(l.user_email || "Système")}</div>
+                  <small style="color:var(--muted);">${escapeHtml(l.user_role || "")}</small>
+                </td>
+                <td style="font-family:monospace;font-size:12px;">${escapeHtml(l.table_name || "—")}</td>
+                <td style="font-size:12px;max-width:260px;">
+                  <div>${escapeHtml(l.details || "—")}</div>
+                  ${(l.ip_address || l.device_info) ? `<small style="color:var(--muted);">${escapeHtml([l.ip_address ? "IP " + l.ip_address : "", l.device_info || ""].filter(Boolean).join(" · "))}</small>` : ""}
+                </td>
+                <td>${diffHtml}</td>
+              </tr>`;
+          }).join("")}
+        </tbody>
+      </table>
+    </div>`;
+}
+window.appliquerFiltreLogsSecurityCenter = appliquerFiltreLogsSecurityCenter;
+
+function reinitialiserFiltresSecurityCenter() {
+  ["secDatePrecise", "secHeurePrecise", "secDateDebut", "secDateFin", "secRecherche", "secFiltreOperation", "secFiltreGravite"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = "";
+  });
+  appliquerFiltreLogsSecurityCenter();
+}
+window.reinitialiserFiltresSecurityCenter = reinitialiserFiltresSecurityCenter;
+
+async function resoudreAlerteSecurityCenter(id) {
+  if (!window.SAH_SECURITY) return;
+  await window.SAH_SECURITY.traiterAlerteSecurite(id, "resolved", "Traitée par le créateur");
+  afficherMsg("msgSecurityCenter", "success", "Alerte marquée comme résolue.");
+  await chargerPanneauSecurityCenter();
+}
+window.resoudreAlerteSecurityCenter = resoudreAlerteSecurityCenter;
+
+async function exporterSauvegardeSecurityCenter() {
+  if (MON_PROFIL?.role !== "super_admin" || !window.SAH_SECURITY) return;
+  try {
+    await window.SAH_SECURITY.exporterSnapshotSauvegardeSecurise();
+    afficherMsg("msgSecurityCenter", "success", "✅ Sauvegarde JSON sécurisée générée et téléchargée.");
+    await chargerPanneauSecurityCenter();
+  } catch (e) {
+    afficherMsg("msgSecurityCenter", "error", "Erreur sauvegarde : " + (e.message || e));
+  }
+}
+window.exporterSauvegardeSecurityCenter = exporterSauvegardeSecurityCenter;
+
+async function chargerFichierRestaurationSecurityCenter(input) {
+  const file = input?.files?.[0];
+  const zone = document.getElementById("zonePrevisualisationRestore");
+  if (!file || !zone || !window.SAH_SECURITY) return;
+  try {
+    const txt = await file.text();
+    const snap = JSON.parse(txt);
+    const prev = await window.SAH_SECURITY.previsualiserRestaurationSecurisee(snap);
+    _SEC_SNAPSHOT_EN_ATTENTE = snap;
+    const dt = prev.created_at ? new Date(prev.created_at).toLocaleString("fr-FR") : "inconnue";
+    zone.style.display = "block";
+    zone.innerHTML = `
+      <div style="background:#FFFFFF;border:1.5px solid #93C5FD;border-radius:10px;padding:12px 14px;">
+        <div style="font-weight:800;color:#1E3A8A;margin-bottom:6px;">🔎 Aperçu avant restauration (sauvegarde du ${escapeHtml(dt)})</div>
+        <ul style="margin:0 0 10px 18px;font-size:12.5px;color:#1E293B;">
+          ${prev.rapports.map(r => `<li><b>${escapeHtml(r.table)}</b> : ${Number(r.total_analyse || 0)} analysées · <b style="color:#059669;">${Number(r.a_restaurer || 0)} manquante(s) à restaurer</b>${r.deja_presents !== null ? ` · ${Number(r.deja_presents)} déjà présente(s) (non écrasées)` : ""}</li>`).join("")}
+        </ul>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-sm" style="background:#059669;color:#fff;" onclick="confirmerRestaurationSecurityCenter()">✅ Confirmer et restaurer les lignes manquantes</button>
+          <button type="button" class="btn btn-fantome btn-sm" onclick="annulerPrevisualisationRestore()">Annuler</button>
+        </div>
+      </div>`;
+  } catch (e) {
+    afficherMsg("msgSecurityCenter", "error", "Fichier invalide : " + (e.message || e));
+    zone.style.display = "none";
+  }
+  input.value = "";
+}
+window.chargerFichierRestaurationSecurityCenter = chargerFichierRestaurationSecurityCenter;
+
+function annulerPrevisualisationRestore() {
+  _SEC_SNAPSHOT_EN_ATTENTE = null;
+  const zone = document.getElementById("zonePrevisualisationRestore");
+  if (zone) zone.style.display = "none";
+}
+window.annulerPrevisualisationRestore = annulerPrevisualisationRestore;
+
+async function confirmerRestaurationSecurityCenter() {
+  if (!_SEC_SNAPSHOT_EN_ATTENTE || !window.SAH_SECURITY) return;
+  try {
+    await window.SAH_SECURITY.executerRestaurationConfirmee(_SEC_SNAPSHOT_EN_ATTENTE);
+    annulerPrevisualisationRestore();
+    afficherMsg("msgSecurityCenter", "success", "✅ Restauration des données manquantes effectuée avec succès (aucune donnée existante écrasée).");
+    await chargerPanneauSecurityCenter();
+  } catch (e) {
+    afficherMsg("msgSecurityCenter", "error", "Restauration impossible : " + (e.message || e));
+  }
+}
+window.confirmerRestaurationSecurityCenter = confirmerRestaurationSecurityCenter;
 
 function afficherMsg(id, type, texte) {
   const el = document.getElementById(id);

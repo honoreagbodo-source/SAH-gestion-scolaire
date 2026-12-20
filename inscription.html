@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <title>Inscription &amp; Formules — SAH Gestion Scolaire</title>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="description" content="Créez votre compte gratuitement sur SAH Gestion Scolaire et découvrez nos formules adaptées à votre école (Maternelle, Primaire, Collège) ou enseignant solo.">
+<meta name="description" content="Créez votre compte gratuitement sur SAH Gestion Scolaire : Maternelle, Primaire, Collège, Lycées généraux et techniques, Établissements professionnels, Centres de formation ou Enseignant solo.">
 <meta name="theme-color" content="#0A192F">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -168,6 +168,7 @@
 
     <nav class="hidden md:flex items-center gap-6 text-sm font-semibold text-slate-600">
       <a href="index.html" class="hover:text-orange-600 transition whitespace-nowrap">Accueil</a>
+      <a href="index.html#apercu" class="hover:text-orange-600 transition whitespace-nowrap">Aperçu</a>
       <a href="index.html#features" class="hover:text-orange-600 transition whitespace-nowrap">Fonctionnalités</a>
       <a href="index.html#abonnement" class="hover:text-orange-600 transition whitespace-nowrap">Tarifs</a>
       <a href="index.html#contact" class="hover:text-orange-600 transition whitespace-nowrap">Contact</a>
@@ -215,7 +216,7 @@
             </div>
             <div class="font-extrabold text-slate-950 text-base mb-1">Directeur / École</div>
             <p class="text-xs text-slate-600 leading-relaxed">
-              Créez votre établissement (Primaire ou Collège), configurez les classes et fournissez les accès à vos enseignants.
+              Créez votre établissement (Primaire, Collège, Lycée général/technique, Professionnel ou Centre de formation), configurez vos classes/formations et fournissez les accès à votre équipe.
             </p>
           </div>
           <div class="mt-4 pt-3 border-t border-slate-100 text-xs font-bold text-orange-600 flex items-center justify-between">
@@ -245,9 +246,9 @@
             <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center text-lg mb-3">
               <i class="fas fa-user-tie"></i>
             </div>
-            <div class="font-extrabold text-slate-950 text-base mb-1">Personnel d'école (Primaire / Collège)</div>
+            <div class="font-extrabold text-slate-950 text-base mb-1">Personnel d'établissement</div>
             <p class="text-xs text-slate-600 leading-relaxed">
-              Enseignant (Primaire ou Collège) ou secrétaire : rejoignez l'école créée par votre directeur après qu'il vous a fourni ou validé votre accès.
+              Enseignant, formateur ou secrétaire (Primaire, Collège, Lycée, Pro ou Centre de formation) : rejoignez l'établissement créé par votre directeur après qu'il vous a fourni ou validé votre accès.
             </p>
           </div>
           <div class="mt-4 pt-3 border-t border-slate-100 text-xs font-bold text-emerald-700 flex items-center justify-between">
@@ -297,9 +298,49 @@
               <input id="dirEcoleTel" placeholder="Ex: 97293961">
             </div>
             <div>
-              <label>Inspection / IEPP (optionnel)</label>
-              <input id="dirEcoleIepp" placeholder="Ex: IEPP Lomé-Est">
+              <label>Inspection / IEPP / DRE (optionnel)</label>
+              <input id="dirEcoleIepp" placeholder="Ex: IEPP Lomé-Est / DRE Maritime">
             </div>
+          </div>
+          <div style="margin-top:8px;">
+            <label>Catégorie d'établissement *</label>
+            <select id="dirEcoleType" onchange="surChangementTypeEcoleDir(this.value)" style="font-weight:700;color:#0A192F;">
+              <option value="primaire">🎒 École primaire (Maternelle – CM2)</option>
+              <option value="college">📘 Collège (6e – 3e)</option>
+              <option value="lycee_general">🎓 Lycée général (Séries A4, C, D…)</option>
+              <option value="lycee_technique">⚙️ Lycée technique (Séries G1–G3, F1–F4…)</option>
+              <option value="professionnel">🛠️ Établissement professionnel (Filières, ateliers, stages)</option>
+              <option value="centre_formation">🧰 Centre de formation (Modulaire, semestriel, session)</option>
+              <option value="multi_cycles">👑 Multi-cycles (VIP uniquement — choisir vos cycles)</option>
+            </select>
+            <div id="blocCyclesMultiDir" style="display:none;margin-top:10px;background:#FFFBEB;border:1.5px solid #F59E0B;border-radius:10px;padding:12px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:6px;">
+                <span style="font-size:12px;font-weight:800;color:#92400E;">👑 Sélectionnez les cycles de l'établissement *</span>
+                <span id="compteurCyclesMultiDir" style="font-size:11px;font-weight:800;background:#FDE68A;color:#78350F;padding:2px 8px;border-radius:999px;">2 cycles</span>
+              </div>
+              <p style="font-size:11px;color:#78350F;margin:0 0 8px;">Permet de séparer correctement vos classes, vos matières et vos rapports par cycle (et de fixer le nombre de cycles de l'établissement).</p>
+              <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(175px, 1fr));gap:6px;">
+                <label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:#0A192F;background:#fff;border:1px solid #FDE68A;border-radius:7px;padding:6px 8px;margin:0;cursor:pointer;">
+                  <input type="checkbox" name="dirCyclesMulti" value="primaire" checked onchange="majCompteurCyclesDir()" style="width:auto;margin:0;"> 🎒 École primaire
+                </label>
+                <label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:#0A192F;background:#fff;border:1px solid #FDE68A;border-radius:7px;padding:6px 8px;margin:0;cursor:pointer;">
+                  <input type="checkbox" name="dirCyclesMulti" value="college" checked onchange="majCompteurCyclesDir()" style="width:auto;margin:0;"> 📘 Collège
+                </label>
+                <label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:#0A192F;background:#fff;border:1px solid #FDE68A;border-radius:7px;padding:6px 8px;margin:0;cursor:pointer;">
+                  <input type="checkbox" name="dirCyclesMulti" value="lycee_general" onchange="majCompteurCyclesDir()" style="width:auto;margin:0;"> 🎓 Lycée général
+                </label>
+                <label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:#0A192F;background:#fff;border:1px solid #FDE68A;border-radius:7px;padding:6px 8px;margin:0;cursor:pointer;">
+                  <input type="checkbox" name="dirCyclesMulti" value="lycee_technique" onchange="majCompteurCyclesDir()" style="width:auto;margin:0;"> ⚙️ Lycée technique
+                </label>
+                <label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:#0A192F;background:#fff;border:1px solid #FDE68A;border-radius:7px;padding:6px 8px;margin:0;cursor:pointer;">
+                  <input type="checkbox" name="dirCyclesMulti" value="professionnel" onchange="majCompteurCyclesDir()" style="width:auto;margin:0;"> 🛠️ Établissement pro
+                </label>
+                <label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:#0A192F;background:#fff;border:1px solid #FDE68A;border-radius:7px;padding:6px 8px;margin:0;cursor:pointer;">
+                  <input type="checkbox" name="dirCyclesMulti" value="centre_formation" onchange="majCompteurCyclesDir()" style="width:auto;margin:0;"> 🧰 Centre de formation
+                </label>
+              </div>
+            </div>
+            <small id="aideTypeEcoleDir" style="color:#64748B;font-size:11px;display:block;margin-top:4px;">1 cycle unique = <b>10 000 F / 9 mois</b> (seul l'abonnement de ce cycle est autorisé) · Multi-cycles = <b>VIP 22 000 F / 9 mois</b> uniquement.</small>
           </div>
         </div>
 
@@ -335,34 +376,78 @@
 
             <div class="plan-radio-card" data-plan="primaire_avec_bulletin" data-classes="15" onclick="selectionnerPlanDir('primaire_avec_bulletin', 15)">
               <div>
-                <div class="font-bold text-sm text-slate-950">École Primaire (Avec bulletins)</div>
+                <div class="font-bold text-sm text-slate-950">Primaire + Bulletins (1 cycle)</div>
                 <div class="text-xs text-slate-600 mt-0.5">Limite 15 classes Primaire · Bulletins PDF officiels inclus</div>
               </div>
               <div class="text-right shrink-0">
                 <div class="font-extrabold text-sm text-orange-600">10 000 F</div>
-                <div class="text-[11px] text-slate-500">pour 9 mois</div>
+                <div class="text-[11px] text-slate-500">1 cycle · 9 mois</div>
               </div>
             </div>
 
             <div class="plan-radio-card" data-plan="college_seul" data-classes="4" onclick="selectionnerPlanDir('college_seul', 4)">
               <div>
-                <div class="font-bold text-sm text-slate-950">Collège Seul (4 classes)</div>
+                <div class="font-bold text-sm text-slate-950">Collège (1 cycle · 4 classes)</div>
                 <div class="text-xs text-slate-600 mt-0.5">6e à 3e · Professeurs par matière + bulletins tous trimestres</div>
               </div>
               <div class="text-right shrink-0">
                 <div class="font-extrabold text-sm text-slate-950">10 000 F</div>
-                <div class="text-[11px] text-slate-500">pour 9 mois</div>
+                <div class="text-[11px] text-slate-500">1 cycle · 9 mois</div>
+              </div>
+            </div>
+
+            <div class="plan-radio-card" data-plan="lycee_general_seul" data-classes="12" onclick="selectionnerPlanDir('lycee_general_seul', 12)">
+              <div>
+                <div class="font-bold text-sm text-slate-950">Lycée Général (1 cycle)</div>
+                <div class="text-xs text-slate-600 mt-0.5">Séries A4, C, D &amp; perso · Bulletins, rangs &amp; PV de délibération</div>
+              </div>
+              <div class="text-right shrink-0">
+                <div class="font-extrabold text-sm text-slate-950">10 000 F</div>
+                <div class="text-[11px] text-slate-500">1 cycle · 9 mois</div>
+              </div>
+            </div>
+
+            <div class="plan-radio-card" data-plan="lycee_technique_seul" data-classes="12" onclick="selectionnerPlanDir('lycee_technique_seul', 12)">
+              <div>
+                <div class="font-bold text-sm text-slate-950">Lycée Technique (1 cycle)</div>
+                <div class="text-xs text-slate-600 mt-0.5">Séries G1–G3, F1–F4 · TP, éval. pro &amp; bulletins techniques</div>
+              </div>
+              <div class="text-right shrink-0">
+                <div class="font-extrabold text-sm text-slate-950">10 000 F</div>
+                <div class="text-[11px] text-slate-500">1 cycle · 9 mois</div>
+              </div>
+            </div>
+
+            <div class="plan-radio-card" data-plan="professionnel_seul" data-classes="12" onclick="selectionnerPlanDir('professionnel_seul', 12)">
+              <div>
+                <div class="font-bold text-sm text-slate-950">Établissement Professionnel (1 cycle)</div>
+                <div class="text-xs text-slate-600 mt-0.5">Filières, ateliers, stages · Bulletins pro &amp; attestations PDF</div>
+              </div>
+              <div class="text-right shrink-0">
+                <div class="font-extrabold text-sm text-slate-950">10 000 F</div>
+                <div class="text-[11px] text-slate-500">1 cycle · 9 mois</div>
+              </div>
+            </div>
+
+            <div class="plan-radio-card" data-plan="centre_formation_seul" data-classes="12" onclick="selectionnerPlanDir('centre_formation_seul', 12)">
+              <div>
+                <div class="font-bold text-sm text-slate-950">Centre de Formation (1 cycle)</div>
+                <div class="text-xs text-slate-600 mt-0.5">Modulaire, semestriel, session · Certificats &amp; attestations PDF</div>
+              </div>
+              <div class="text-right shrink-0">
+                <div class="font-extrabold text-sm text-slate-950">10 000 F</div>
+                <div class="text-[11px] text-slate-500">1 cycle · 9 mois</div>
               </div>
             </div>
 
             <div class="plan-radio-card" data-plan="vip" data-classes="999" onclick="selectionnerPlanDir('vip', 999)">
               <div>
-                <div class="font-bold text-sm text-slate-950">VIP (Classes illimitées)</div>
-                <div class="text-xs text-slate-600 mt-0.5">Maternelle, Primaire &amp; Collège · Tous bulletins (9 mois)</div>
+                <div class="font-bold text-sm text-slate-950">VIP — Tout inclus (Illimité)</div>
+                <div class="text-xs text-slate-600 mt-0.5">Primaire, Collège, Lycées, Pro &amp; Centre de formation · Tout PDF</div>
               </div>
               <div class="text-right shrink-0">
                 <div class="font-extrabold text-sm text-slate-950">22 000 F</div>
-                <div class="text-[11px] text-slate-500">pour 9 mois</div>
+                <div class="text-[11px] text-slate-500">Tout · 9 mois</div>
               </div>
             </div>
           </div>
@@ -378,19 +463,24 @@
             </div>
             <div>
               <label>Nom et prénom(s) *</label>
-              <input id="dirNomComplet" placeholder="Ex: Paul Mensah">
+              <input id="dirNomComplet" placeholder="Ex: Paul Mensah" oninput="autoSuggererIdentifiantInscription('dirNomComplet', 'dirIdentifiant')">
             </div>
           </div>
           <div class="ligne-double">
             <div>
-              <label>Adresse Gmail / E-mail *</label>
-              <input type="email" id="dirIdentifiant" required placeholder="ex: nom@gmail.com">
-              <small style="color:var(--muted);font-size:11px;">Sert à vous connecter ; une clé de récupération personnelle SAH est générée automatiquement à l'ouverture du compte.</small>
+              <label>Identifiant de connexion *</label>
+              <input type="text" id="dirIdentifiant" required autocomplete="username" oninput="this.dataset.manuel='1'" placeholder="ex: paul.mensah">
+              <small style="color:var(--muted);font-size:11px;">Sans espace — sert à vous connecter si vous n'indiquez pas d'e-mail.</small>
             </div>
             <div>
-              <label>Mot de passe *</label>
-              <input type="password" id="dirMotDePasse" placeholder="Au moins 6 caractères">
+              <label>Adresse Gmail / E-mail (facultatif)</label>
+              <input type="email" id="dirEmailOptionnel" autocomplete="email" placeholder="ex: nom@gmail.com (optionnel)">
+              <small style="color:var(--muted);font-size:11px;">Optionnel : une clé de récupération personnelle SAH est générée automatiquement.</small>
             </div>
+          </div>
+          <div style="margin-top:10px;">
+            <label>Mot de passe *</label>
+            <input type="password" id="dirMotDePasse" placeholder="Au moins 6 caractères">
           </div>
         </div>
 
@@ -548,7 +638,7 @@
           </div>
           <div>
             <label>Votre nom complet *</label>
-            <input id="soloNom" placeholder="Ex: Jean Agbodo">
+            <input id="soloNom" placeholder="Ex: Jean Agbodo" oninput="autoSuggererIdentifiantInscription('soloNom', 'soloIdentifiant')">
           </div>
         </div>
 
@@ -613,14 +703,19 @@
         <div class="mt-5 pt-4 border-t border-slate-100">
           <div class="ligne-double">
             <div>
-              <label>Adresse Gmail / E-mail *</label>
-              <input type="email" id="soloIdentifiant" required placeholder="ex: nom@gmail.com">
-              <small style="color:var(--muted);font-size:11px;">Sert à vous connecter ; votre clé de récupération personnelle SAH vous est remise immédiatement.</small>
+              <label>Identifiant de connexion *</label>
+              <input type="text" id="soloIdentifiant" required autocomplete="username" oninput="this.dataset.manuel='1'" placeholder="ex: jean.agbodo">
+              <small style="color:var(--muted);font-size:11px;">Sans espace — sert à vous connecter à votre espace.</small>
             </div>
             <div>
-              <label>Mot de passe *</label>
-              <input type="password" id="soloMotDePasse" placeholder="Au moins 6 caractères">
+              <label>Adresse Gmail / E-mail (facultatif)</label>
+              <input type="email" id="soloEmailOptionnel" autocomplete="email" placeholder="ex: nom@gmail.com (optionnel)">
+              <small style="color:var(--muted);font-size:11px;">Optionnel : votre clé de récupération SAH vous est remise immédiatement.</small>
             </div>
+          </div>
+          <div style="margin-top:10px;">
+            <label>Mot de passe *</label>
+            <input type="password" id="soloMotDePasse" placeholder="Au moins 6 caractères">
           </div>
         </div>
 
@@ -646,7 +741,7 @@
         </div>
         <ul id="resumeSoloFeatures" class="py-4 space-y-2 text-xs sm:text-sm text-slate-700"></ul>
         <div class="pt-4 border-t border-slate-100 text-xs text-slate-500 leading-relaxed">
-          Note : Le compte Enseignant Solo est réservé uniquement au Primaire (1 seule classe, sans bulletin PDF). Pour le Collège ou les bulletins officiels, le directeur crée l'établissement (Primaire + Bulletins, Collège ou VIP).
+          Note : Le compte Enseignant Solo est réservé uniquement au Primaire (1 seule classe, sans bulletin PDF). Pour un établissement complet ou les bulletins officiels, le directeur crée l'établissement (1 cycle à 10 000 F ou VIP Tout inclus à 22 000 F).
         </div>
       </aside>
     </div>
@@ -751,7 +846,7 @@
         </div>
 
         <label>Nom complet *</label>
-        <input id="rejNom" placeholder="Nom et prénom(s)">
+        <input id="rejNom" placeholder="Nom et prénom(s)" oninput="autoSuggererIdentifiantInscription('rejNom', 'rejIdentifiant')">
 
         <label>École * <span id="compteurRejEcole" style="font-weight:600;color:var(--muted);font-size:11px;margin-left:6px;"></span></label>
         <input type="search" id="rechercheRejEcole" autocomplete="off" oninput="filtrerEcolesRejoindre(this.value)" placeholder="🔍 Rechercher votre école par nom ou ville..." style="margin-bottom:8px;">
@@ -776,14 +871,23 @@
             <input id="rejTel" placeholder="Ex: +228 90000000">
           </div>
           <div>
-            <label>Adresse Gmail / E-mail *</label>
-            <input type="email" id="rejIdentifiant" required placeholder="ex: nom@gmail.com">
-            <small style="color:var(--muted);font-size:11px;">Sert à vous connecter ; une clé de récupération personnelle est générée automatiquement.</small>
+            <label>Identifiant de connexion *</label>
+            <input type="text" id="rejIdentifiant" required autocomplete="username" oninput="this.dataset.manuel='1'" placeholder="ex: kossi.mensah">
+            <small style="color:var(--muted);font-size:11px;">Sans espace — sert à vous connecter après validation.</small>
           </div>
         </div>
 
-        <label>Mot de passe *</label>
-        <input type="password" id="rejMotDePasse" placeholder="Au moins 6 caractères">
+        <div class="ligne-double">
+          <div>
+            <label>Adresse Gmail / E-mail (facultatif)</label>
+            <input type="email" id="rejEmailOptionnel" autocomplete="email" placeholder="ex: nom@gmail.com (optionnel)">
+            <small style="color:var(--muted);font-size:11px;">Optionnel : une clé de récupération personnelle est générée automatiquement.</small>
+          </div>
+          <div>
+            <label>Mot de passe *</label>
+            <input type="password" id="rejMotDePasse" placeholder="Au moins 6 caractères">
+          </div>
+        </div>
 
         <div class="bloc-cgu-obligatoire">
           <input type="checkbox" id="cguRejAccepte">
@@ -852,6 +956,7 @@
 <script src="js/supabaseClient.js?v=20261217"></script>
 <script src="js/auth.js?v=20261217"></script>
 <script src="js/constantes.js?v=20261217"></script>
+<script src="js/antiDoublons.js?v=20261219"></script>
 <script src="js/abonnements.js?v=20261217"></script>
 <script src="js/db.js?v=20261217"></script>
 <script src="js/pwa.js?v=20261217"></script>
@@ -883,7 +988,10 @@ function ouvrirModalCleInscription({ cle, identifiant = "", nomComplet = "", eco
   const valEl = document.getElementById("inscCleValeur");
   if (valEl) valEl.textContent = cle || "Clé générée (disponible dans votre espace)";
   const resEl = document.getElementById("inscCleResumeTexte");
-  if (resEl && resume) resEl.textContent = resume;
+  if (resEl) {
+    const infoIdent = identifiant ? ` (Identifiant de connexion : ${identifiant})` : "";
+    resEl.textContent = (resume || "Conservez précieusement cette clé personnelle.") + infoIdent;
+  }
   const btnGo = document.getElementById("btnContinuerApresCleInsc");
   if (btnGo) {
     btnGo.textContent = redirectUrl.includes("connexion.html") ? "Aller à la connexion →" : "Accéder à mon espace →";
@@ -960,10 +1068,10 @@ const DETAILS_PLANS_DIR = {
     ]
   },
   primaire_avec_bulletin: {
-    titre: "École Primaire (Avec bulletins)",
+    titre: "Primaire + Bulletins (1 cycle)",
     prix: "10 000 F / 9 mois",
     prixColor: "text-orange-600",
-    cycles: "Primaire (Maternelle – CM2)",
+    cycles: "1 cycle : Primaire (Maternelle – CM2)",
     classes: "Limite 15 classes",
     bulletins: "Bulletins PDF inclus",
     features: [
@@ -974,10 +1082,10 @@ const DETAILS_PLANS_DIR = {
     ]
   },
   college_seul: {
-    titre: "Collège Seul",
+    titre: "Collège (1 cycle)",
     prix: "10 000 F / 9 mois",
     prixColor: "text-slate-950",
-    cycles: "Collège (6e à 3e)",
+    cycles: "1 cycle : Collège (6e à 3e)",
     classes: "4 classes",
     bulletins: "Tous trimestres inclus",
     features: [
@@ -987,24 +1095,167 @@ const DETAILS_PLANS_DIR = {
       "Bulletins officiels PDF de tous les trimestres inclus"
     ]
   },
+  lycee_general_seul: {
+    titre: "Lycée Général (1 cycle)",
+    prix: "10 000 F / 9 mois",
+    prixColor: "text-slate-950",
+    cycles: "1 cycle : Lycée général (2nde – Tle)",
+    classes: "Jusqu'à 12 classes",
+    bulletins: "Bulletins & PV PDF inclus",
+    features: [
+      "Séries configurables A4, C, D & personnalisées",
+      "Matières réutilisables, coefficients & pondérations",
+      "Rangs classe, série, niveau & classement général",
+      "Bulletins lycée général & PV de délibération PDF"
+    ]
+  },
+  lycee_technique_seul: {
+    titre: "Lycée Technique (1 cycle)",
+    prix: "10 000 F / 9 mois",
+    prixColor: "text-slate-950",
+    cycles: "1 cycle : Lycée technique",
+    classes: "Jusqu'à 12 classes",
+    bulletins: "Bulletins techniques & PV inclus",
+    features: [
+      "Séries techniques G1–G3, F1–F4 & spécialités",
+      "Théorie, pratique, TP, ateliers & stages",
+      "Périodes isolées (trimestres, semestres, sessions)",
+      "Bulletins techniques & PV PDF inclus"
+    ]
+  },
+  professionnel_seul: {
+    titre: "Établissement Pro (1 cycle)",
+    prix: "10 000 F / 9 mois",
+    prixColor: "text-slate-950",
+    cycles: "1 cycle : Enseignement professionnel",
+    classes: "Jusqu'à 12 classes / groupes",
+    bulletins: "Bulletins pro & attestations inclus",
+    features: [
+      "Filières, spécialités, groupes & sous-groupes",
+      "Évaluations pro, TP, stages & soutenances",
+      "Suivi des entreprises partenaires & paiements",
+      "Bulletins pro & attestations PDF"
+    ]
+  },
+  centre_formation_seul: {
+    titre: "Centre de Formation (1 cycle)",
+    prix: "10 000 F / 9 mois",
+    prixColor: "text-slate-950",
+    cycles: "1 cycle : Centre de formation",
+    classes: "Jusqu'à 12 parcours / groupes",
+    bulletins: "Relevés & certificats PDF inclus",
+    features: [
+      "Modes : modulaire, semestriel, trimestriel, annuel, session",
+      "Modules, volume horaire, théorie/pratique & validation",
+      "Gestion des stagiaires, frais, reçus & stages",
+      "Certificats de réussite, attestations & rapports PDF"
+    ]
+  },
   vip: {
-    titre: "VIP (Classes illimitées)",
+    titre: "VIP — Tout inclus (Illimité)",
     prix: "22 000 F / 9 mois",
     prixColor: "text-orange-600",
-    cycles: "Maternelle, Primaire & Collège",
+    cycles: "Tous cycles & types d'établissements",
     classes: "Illimitées (9 mois)",
-    bulletins: "Tous bulletins PDF inclus",
+    bulletins: "Tous documents PDF inclus",
     features: [
-      "Nombre de classes et d'élèves illimité pendant 9 mois",
-      "Tous cycles : Maternelle, Primaire et Collège",
-      "Relevés, ordres de mérite et rapports PDF",
-      "Tous les bulletins officiels PDF de tous les trimestres"
+      "Classes, élèves, stagiaires & formations illimités (9 mois)",
+      "Primaire + Collège + Lycée général + Technique + Pro + Centre",
+      "Relevés, ordres de mérite, PV & rapports PDF",
+      "Tous bulletins, attestations de formation & certificats PDF"
     ]
   }
 };
 
+function getCyclesMultiDirSelectionnes() {
+  const typeId = document.getElementById("dirEcoleType")?.value || "primaire";
+  if (typeId !== "multi_cycles") {
+    return [typeId];
+  }
+  const checked = Array.from(document.querySelectorAll('input[name="dirCyclesMulti"]:checked')).map(el => el.value);
+  return checked;
+}
+
+function majCompteurCyclesDir() {
+  const checked = Array.from(document.querySelectorAll('input[name="dirCyclesMulti"]:checked')).map(el => el.value);
+  const badge = document.getElementById("compteurCyclesMultiDir");
+  if (badge) {
+    badge.textContent = `${checked.length} cycle${checked.length > 1 ? "s" : ""}`;
+    badge.style.background = checked.length >= 2 ? "#BBF7D0" : "#FDE68A";
+    badge.style.color = checked.length >= 2 ? "#166534" : "#78350F";
+  }
+  mettreAJourResumeDir();
+}
+
+function _estPlanDirCompatibleType(plan, typeId) {
+  if (plan === "gratuit") return true;
+  if (typeId === "multi_cycles") return plan === "vip";
+  if (plan === "vip") return false;
+  const mapAutorises = {
+    primaire: ["primaire_sans_bulletin", "primaire_avec_bulletin"],
+    college: ["college_seul"],
+    lycee_general: ["lycee_general_seul"],
+    lycee_technique: ["lycee_technique_seul"],
+    professionnel: ["professionnel_seul"],
+    centre_formation: ["centre_formation_seul"]
+  };
+  return (mapAutorises[typeId] || []).includes(plan);
+}
+
+function synchroniserVisibilitePlansDir() {
+  const typeId = document.getElementById("dirEcoleType")?.value || "primaire";
+  const blocMulti = document.getElementById("blocCyclesMultiDir");
+  const afficherBlocMulti = (typeId === "multi_cycles");
+  if (blocMulti) blocMulti.style.display = afficherBlocMulti ? "block" : "none";
+
+  document.querySelectorAll("#grillePlansDir .plan-radio-card").forEach(el => {
+    const planCard = el.dataset.plan;
+    const compatible = _estPlanDirCompatibleType(planCard, typeId);
+    el.style.display = compatible ? "" : "none";
+    el.style.opacity = compatible ? "1" : "0.4";
+    el.style.filter = compatible ? "none" : "grayscale(0.7)";
+    el.style.cursor = compatible ? "pointer" : "not-allowed";
+    el.setAttribute("aria-disabled", compatible ? "false" : "true");
+    el.title = compatible ? "" : (typeId === "multi_cycles"
+      ? "Un établissement multi-cycles nécessite l'abonnement VIP (22 000 F / 9 mois)."
+      : "Cet abonnement ne correspond pas au cycle sélectionné ci-dessus.");
+  });
+  majCompteurCyclesDir();
+}
+
+function surChangementTypeEcoleDir(typeId) {
+  const mapPlan = {
+    primaire: ["primaire_avec_bulletin", 15],
+    college: ["college_seul", 4],
+    lycee_general: ["lycee_general_seul", 12],
+    lycee_technique: ["lycee_technique_seul", 12],
+    professionnel: ["professionnel_seul", 12],
+    centre_formation: ["centre_formation_seul", 12]
+  };
+  const msg = document.getElementById("msgDirEtape1");
+  if (msg) msg.style.display = "none";
+
+  if (typeId === "multi_cycles") {
+    PLAN_DIR_CHOISI = "vip";
+    CLASSES_MAX_DIR = 999;
+    selectionnerPlanDir("vip", 999);
+  } else {
+    if (PLAN_DIR_CHOISI === "vip" || !_estPlanDirCompatibleType(PLAN_DIR_CHOISI, typeId)) {
+      if (mapPlan[typeId]) {
+        PLAN_DIR_CHOISI = mapPlan[typeId][0];
+        CLASSES_MAX_DIR = mapPlan[typeId][1];
+        selectionnerPlanDir(mapPlan[typeId][0], mapPlan[typeId][1]);
+      } else {
+        selectionnerPlanDir("gratuit", 999);
+      }
+    }
+  }
+  synchroniserVisibilitePlansDir();
+}
+
 function mettreAJourResumeDir() {
   const info = DETAILS_PLANS_DIR[PLAN_DIR_CHOISI] || DETAILS_PLANS_DIR.gratuit;
+  const typeId = document.getElementById("dirEcoleType")?.value || "primaire";
   const elT = document.getElementById("resumeDirTitre");
   const elP = document.getElementById("resumeDirPrix");
   const elCy = document.getElementById("resumeDirCycles");
@@ -1016,7 +1267,16 @@ function mettreAJourResumeDir() {
     elP.textContent = info.prix;
     elP.className = "text-xl font-extrabold whitespace-nowrap " + info.prixColor;
   }
-  if (elCy) elCy.textContent = info.cycles;
+  if (elCy) {
+    if (typeId === "multi_cycles") {
+      const sel = Array.from(document.querySelectorAll('input[name="dirCyclesMulti"]:checked')).map(el => el.value);
+      const labels = sel.map(id => (typeof getInfoTypeEtablissement === "function" ? getInfoTypeEtablissement(id).label : id));
+      elCy.textContent = sel.length ? `${sel.length} cycle${sel.length > 1 ? "s" : ""} : ${labels.join(", ")}` : "À sélectionner";
+    } else {
+      const infoT = typeof getInfoTypeEtablissement === "function" ? getInfoTypeEtablissement(typeId) : { label: typeId };
+      elCy.textContent = `1 cycle (${infoT.label})`;
+    }
+  }
   if (elCl) elCl.textContent = info.classes;
   if (elB) elB.textContent = info.bulletins;
   if (elF) {
@@ -1059,6 +1319,20 @@ function demarrerInscriptionPlan(role, planId, classesMax) {
   if (role === "solo") {
     selectionnerPlanSolo(planId);
   } else {
+    const selType = document.getElementById("dirEcoleType");
+    const mapPlanVersType = {
+      primaire_sans_bulletin: "primaire",
+      primaire_avec_bulletin: "primaire",
+      college_seul: "college",
+      lycee_general_seul: "lycee_general",
+      lycee_technique_seul: "lycee_technique",
+      professionnel_seul: "professionnel",
+      centre_formation_seul: "centre_formation",
+      vip: "multi_cycles"
+    };
+    if (selType && mapPlanVersType[planId]) {
+      selType.value = mapPlanVersType[planId];
+    }
     selectionnerPlanDir(planId, classesMax);
   }
   window.scrollTo({ top: 0, behavior: "smooth" });
@@ -1069,6 +1343,9 @@ function choisirParcours(parcours) {
   document.getElementById("vueDirecteur").hidden = (parcours !== "directeur");
   document.getElementById("vueSolo").hidden = (parcours !== "solo");
   document.getElementById("vueRejoindre").hidden = (parcours !== "rejoindre");
+  if (parcours === "directeur" && typeof synchroniserVisibilitePlansDir === "function") {
+    synchroniserVisibilitePlansDir();
+  }
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
@@ -1083,8 +1360,28 @@ function retourChoix() {
 }
 
 function selectionnerPlanDir(plan, classesMax) {
+  const typeId = document.getElementById("dirEcoleType")?.value || "primaire";
   const formule = typeof resoudreFormuleParId === "function" ? resoudreFormuleParId(plan) : null;
-  PLAN_DIR_CHOISI = formule ? formule.id : plan;
+  const planNorm = formule ? formule.id : plan;
+
+  if (!_estPlanDirCompatibleType(planNorm, typeId)) {
+    const msg = document.getElementById("msgDirEtape1");
+    if (msg) {
+      msg.className = "msg msg-error";
+      msg.textContent = typeId === "multi_cycles"
+        ? "Un établissement Multi-cycles nécessite uniquement l'abonnement VIP (22 000 F / 9 mois)."
+        : (planNorm === "vip"
+          ? "L'abonnement VIP (22 000 F / 9 mois) est réservé à la catégorie « Multi-cycles ». Sélectionnez d'abord « Multi-cycles » ci-dessus."
+          : "Cet abonnement ne correspond pas à la catégorie d'établissement choisie ci-dessus.");
+      msg.style.display = "block";
+    }
+    return;
+  }
+
+  const msg = document.getElementById("msgDirEtape1");
+  if (msg) msg.style.display = "none";
+
+  PLAN_DIR_CHOISI = planNorm;
   CLASSES_MAX_DIR = (PLAN_DIR_CHOISI === "gratuit") ? 999 : (classesMax || (formule ? formule.classesMax : 6));
   document.querySelectorAll("#grillePlansDir .plan-radio-card").forEach(el => {
     el.classList.toggle("selectionne", el.dataset.plan === PLAN_DIR_CHOISI);
@@ -1095,6 +1392,7 @@ function selectionnerPlanDir(plan, classesMax) {
       ? "Ouvrir mon compte gratuitement et explorer →"
       : "Continuer vers le règlement & l'activation →";
   }
+  synchroniserVisibilitePlansDir();
   mettreAJourResumeDir();
 }
 
@@ -1107,29 +1405,67 @@ function calculerMontantDir() {
   return calculerTarifAbonnement(CLASSES_MAX_DIR, modules, PLAN_DIR_CHOISI);
 }
 
+function autoSuggererIdentifiantInscription(nomInputId, identInputId) {
+  const nomEl = document.getElementById(nomInputId);
+  const idEl = document.getElementById(identInputId);
+  if (!nomEl || !idEl || idEl.dataset.manuel === "1") return;
+  const sugg = (typeof normaliserIdentifiantConnexion === "function")
+    ? normaliserIdentifiantConnexion(nomEl.value)
+    : String(nomEl.value || "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9._-]+/g, ".").replace(/\.+/g, ".").replace(/^[._-]+|[._-]+$/g, "").slice(0, 50);
+  idEl.value = sugg;
+}
+
+function validerEtResoudreAccesInscription(identInputId, emailInputId, nomComplet) {
+  const identBrut = (document.getElementById(identInputId)?.value || "").trim();
+  const emailBrut = (document.getElementById(emailInputId)?.value || "").trim();
+  if (typeof resoudreIdentifiantEtEmailConnexion === "function") {
+    return resoudreIdentifiantEtEmailConnexion({ identifiantBrut: identBrut, emailBrut, nomComplet });
+  }
+  const emailLow = emailBrut.toLowerCase();
+  if (emailLow && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailLow)) {
+    throw new Error("Veuillez saisir une adresse Gmail ou e-mail valide, ou laisser ce champ vide.");
+  }
+  const base = identBrut || (emailLow ? emailLow.split("@")[0] : nomComplet);
+  const identifiant = String(base || "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9._-]+/g, ".").replace(/^[._-]+|[._-]+$/g, "");
+  if (!identifiant || identifiant.length < 3 || /\s/.test(identBrut)) {
+    throw new Error("Veuillez choisir un identifiant de connexion d'au moins 3 caractères sans espace.");
+  }
+  return {
+    identifiant,
+    emailAuth: emailLow || identifiantVersEmail(identifiant),
+    emailReel: emailLow,
+    aEmailReel: Boolean(emailLow)
+  };
+}
+
 // ─── ÉTAPE PAIEMENT DIRECTEUR ───
 function passerAuPaiementDirecteur() {
   const nomEcole = document.getElementById("dirEcoleNom").value.trim();
   const lieu = document.getElementById("dirEcoleLieu").value.trim();
   const tel = document.getElementById("dirEcoleTel").value.trim();
   const nomDir = document.getElementById("dirNomComplet").value.trim();
-  const identifiant = document.getElementById("dirIdentifiant").value.trim();
   const mdp = document.getElementById("dirMotDePasse").value;
   const msg = document.getElementById("msgDirEtape1");
 
   msg.style.display = "none";
-  if (!nomEcole || !lieu || !tel || !nomDir || !identifiant || !mdp) {
+  if (!nomEcole || !lieu || !tel || !nomDir || !mdp) {
     msg.className = "msg msg-error";
     msg.textContent = "Veuillez renseigner tous les champs obligatoires (*) avant de continuer.";
     msg.style.display = "block";
     return;
   }
-  if (typeof estEmailReelValide === "function" ? !estEmailReelValide(identifiant) : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifiant)) {
+  let accesDir;
+  try {
+    accesDir = validerEtResoudreAccesInscription("dirIdentifiant", "dirEmailOptionnel", nomDir);
+  } catch (errAcc) {
     msg.className = "msg msg-error";
-    msg.textContent = "Veuillez renseigner une véritable adresse Gmail ou e-mail (ex: nom@gmail.com) pour sécuriser la récupération du compte.";
+    msg.textContent = errAcc.message;
     msg.style.display = "block";
     document.getElementById("dirIdentifiant")?.focus();
     return;
+  }
+  if (document.getElementById("dirIdentifiant")) {
+    document.getElementById("dirIdentifiant").value = accesDir.identifiant;
   }
   if (mdp.length < 6) {
     msg.className = "msg msg-error";
@@ -1138,6 +1474,23 @@ function passerAuPaiementDirecteur() {
     return;
   }
   if (!verifierCguAcceptee("cguDirAccepte", msg)) return;
+
+  const typeEcoleCheck = document.getElementById("dirEcoleType")?.value || "primaire";
+  if (!_estPlanDirCompatibleType(PLAN_DIR_CHOISI, typeEcoleCheck)) {
+    msg.className = "msg msg-error";
+    msg.textContent = "La formule sélectionnée ne correspond pas au cycle de votre établissement.";
+    msg.style.display = "block";
+    return;
+  }
+  if (typeEcoleCheck === "multi_cycles") {
+    const cyclesSel = getCyclesMultiDirSelectionnes();
+    if (cyclesSel.length < 2) {
+      msg.className = "msg msg-error";
+      msg.textContent = "Pour un établissement Multi-cycles (VIP), veuillez cocher au moins 2 cycles.";
+      msg.style.display = "block";
+      return;
+    }
+  }
 
   if (PLAN_DIR_CHOISI === "gratuit") {
     soumettreDirecteur();
@@ -1273,7 +1626,6 @@ function passerAuPaiementSolo() {
   const niveauSolo = document.getElementById("soloNiveau")?.value || "";
   const nom = document.getElementById("soloNom").value.trim();
   const nomClasse = document.getElementById("soloNomClasse").value.trim();
-  const identifiant = document.getElementById("soloIdentifiant").value.trim();
   const mdp = document.getElementById("soloMotDePasse").value;
   const msg = document.getElementById("msgSoloEtape1");
 
@@ -1284,18 +1636,24 @@ function passerAuPaiementSolo() {
     msg.style.display = "block";
     return;
   }
-  if (!ecoleNom || !ecoleLieu || !nom || !nomClasse || !identifiant || !mdp) {
+  if (!ecoleNom || !ecoleLieu || !nom || !nomClasse || !mdp) {
     msg.className = "msg msg-error";
-    msg.textContent = "Veuillez remplir le nom de votre école, la ville, votre nom, la classe, votre adresse Gmail et le mot de passe.";
+    msg.textContent = "Veuillez remplir le nom de votre école, la ville, votre nom, la classe, votre identifiant et le mot de passe.";
     msg.style.display = "block";
     return;
   }
-  if (typeof estEmailReelValide === "function" ? !estEmailReelValide(identifiant) : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifiant)) {
+  let accesSolo;
+  try {
+    accesSolo = validerEtResoudreAccesInscription("soloIdentifiant", "soloEmailOptionnel", nom);
+  } catch (errAcc) {
     msg.className = "msg msg-error";
-    msg.textContent = "Veuillez renseigner une véritable adresse Gmail ou e-mail (ex: nom@gmail.com) pour faciliter la récupération du compte.";
+    msg.textContent = errAcc.message;
     msg.style.display = "block";
     document.getElementById("soloIdentifiant")?.focus();
     return;
+  }
+  if (document.getElementById("soloIdentifiant")) {
+    document.getElementById("soloIdentifiant").value = accesSolo.identifiant;
   }
   if (mdp.length < 6) {
     msg.className = "msg msg-error";
@@ -1444,7 +1802,6 @@ async function soumettreDirecteur() {
   const iepp = document.getElementById("dirEcoleIepp").value.trim();
   const titre = document.getElementById("dirTitre").value;
   const nomDir = document.getElementById("dirNomComplet").value.trim();
-  const identifiant = document.getElementById("dirIdentifiant").value.trim();
   const mdp = document.getElementById("dirMotDePasse").value;
   const telPayeur = document.getElementById("dirPayeurTel") ? document.getElementById("dirPayeurTel").value.trim() : tel;
   const refPayeur = document.getElementById("dirPayeurRef") ? document.getElementById("dirPayeurRef").value.trim() : "PAIEMENT_INSCRIPTION";
@@ -1458,18 +1815,23 @@ async function soumettreDirecteur() {
     : document.getElementById("btnCreerEcole");
 
   msg.style.display = "none";
-  if (!nomEcole || !lieu || !tel || !nomDir || !identifiant || !mdp) {
+  if (!nomEcole || !lieu || !tel || !nomDir || !mdp) {
     msg.className = "msg msg-error";
     msg.textContent = "Veuillez remplir tous les champs obligatoires (*).";
     msg.style.display = "block";
     return;
   }
-  if (typeof estEmailReelValide === "function" ? !estEmailReelValide(identifiant) : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifiant)) {
+  let accesDir;
+  try {
+    accesDir = validerEtResoudreAccesInscription("dirIdentifiant", "dirEmailOptionnel", nomDir);
+  } catch (errAcc) {
     msg.className = "msg msg-error";
-    msg.textContent = "Veuillez renseigner une véritable adresse Gmail ou e-mail (ex: nom@gmail.com) avant d'ouvrir votre compte.";
+    msg.textContent = errAcc.message;
     msg.style.display = "block";
     return;
   }
+  const identifiant = accesDir.identifiant;
+  const emailNormDir = accesDir.emailAuth;
   if (mdp.length < 6) {
     msg.className = "msg msg-error";
     msg.textContent = "Le mot de passe doit comporter au moins 6 caractères.";
@@ -1485,8 +1847,7 @@ async function soumettreDirecteur() {
     return;
   }
 
-  const emailNormDir = resoudreEmail(identifiant);
-  if (typeof rechercherCompteParEmail === "function") {
+  if (accesDir.aEmailReel && typeof rechercherCompteParEmail === "function") {
     const dejaDir = await rechercherCompteParEmail(emailNormDir);
     if (dejaDir?.existe) {
       msg.className = "msg msg-error";
@@ -1495,7 +1856,16 @@ async function soumettreDirecteur() {
       return;
     }
   }
-  const verifPersonnelDir = await verifierMembrePersonnelExistant(null, { identifiant, nom_complet: nomDir, telephone: tel, email: emailNormDir });
+  if (typeof rechercherCompteParIdentifiant === "function") {
+    const dejaIdDir = await rechercherCompteParIdentifiant(identifiant);
+    if (dejaIdDir?.existe) {
+      msg.className = "msg msg-error";
+      msg.textContent = `❌ L'identifiant "${identifiant}" est déjà utilisé. Choisissez un autre identifiant (ex: ${identifiant}2).`;
+      msg.style.display = "block";
+      return;
+    }
+  }
+  const verifPersonnelDir = await verifierMembrePersonnelExistant(null, { identifiant, nom_complet: nomDir, telephone: tel, email: accesDir.aEmailReel ? emailNormDir : "" });
   if (verifPersonnelDir.existe) {
     msg.className = "msg msg-error";
     msg.textContent = "❌ " + verifPersonnelDir.message + " Si vous avez déjà un compte, veuillez vous connecter.";
@@ -1512,11 +1882,36 @@ async function soumettreDirecteur() {
     const formuleDir = typeof resoudreFormuleParId === "function" ? resoudreFormuleParId(PLAN_DIR_CHOISI) : null;
     const nomFormule = estGratuitDir ? "Inscription Gratuite" : (formuleDir ? formuleDir.nom : "École Primaire (Avec bulletins)");
 
+    const typeEcoleBrutDir = document.getElementById("dirEcoleType")?.value || "primaire";
+    const cyclesChoisisDir = (typeEcoleBrutDir === "multi_cycles")
+      ? getCyclesMultiDirSelectionnes()
+      : [typeEcoleBrutDir];
+    if (typeEcoleBrutDir === "multi_cycles" && cyclesChoisisDir.length < 2) {
+      btn.disabled = false;
+      msg.className = "msg msg-error";
+      msg.textContent = "Pour un établissement Multi-cycles (VIP), veuillez cocher au moins 2 cycles.";
+      msg.style.display = "block";
+      return;
+    }
+    const typeEcoleDir = (cyclesChoisisDir.length >= 2) ? "multi_cycles" : (cyclesChoisisDir[0] || typeEcoleBrutDir);
+    const nbCyclesDir = Math.max(1, cyclesChoisisDir.length);
+    const modesParType = {
+      primaire: "trimestrielle",
+      college: "trimestrielle",
+      lycee_general: "semestrielle",
+      lycee_technique: "semestrielle",
+      professionnel: "modulaire",
+      centre_formation: "modulaire",
+      multi_cycles: "trimestrielle"
+    };
+
     const demandePaiementDir = !estGratuitDir ? {
       id: "pay_" + Date.now(),
       ecole_nom: nomEcole,
       plan_demande: PLAN_DIR_CHOISI,
       nom_plan_demande: nomFormule,
+      cycles_autorises: cyclesChoisisDir,
+      nb_cycles: nbCyclesDir,
       montant: montant,
       moyen_paiement: MOYEN_DIR_CHOISI,
       telephone_payeur: telPayeur,
@@ -1533,7 +1928,11 @@ async function soumettreDirecteur() {
       nom_plan: estGratuitDir ? "Inscription Gratuite" : "Paiement en attente de vérification",
       nb_classes_max: 999,
       bulletins_inclus: false,
-      cycle_autorise: "tous",
+      cycle_autorise: (cyclesChoisisDir.length === 1 && PLAN_DIR_CHOISI !== "vip") ? cyclesChoisisDir[0] : "tous",
+      type_etablissement: typeEcoleDir,
+      cycles_autorises: cyclesChoisisDir,
+      nb_cycles: nbCyclesDir,
+      mode_organisation_pedagogique: modesParType[typeEcoleDir] || "trimestrielle",
       prix: 0,
       modules: modules,
       statut: estGratuitDir ? "actif" : "en_attente",
@@ -1546,6 +1945,19 @@ async function soumettreDirecteur() {
     });
 
     const ecole = await creerEcole(nomEcole, lieu, tel, iepp, deviseConfiguree, "");
+    try {
+      if (ecole?.id) {
+        const cacheEc = JSON.parse(localStorage.getItem("SAH_ECOLE_" + ecole.id) || "{}");
+        localStorage.setItem("SAH_ECOLE_" + ecole.id, JSON.stringify({
+          ...cacheEc,
+          id: ecole.id,
+          type_etablissement: typeEcoleDir,
+          cycles_autorises: cyclesChoisisDir,
+          nb_cycles: nbCyclesDir,
+          mode_organisation_pedagogique: modesParType[typeEcoleDir] || "trimestrielle"
+        }));
+      }
+    } catch (_) {}
 
     const email = emailNormDir;
     const estConnecteServeur = typeof supabaseClient?.estConnecteASupabase === "function" && supabaseClient.estConnecteASupabase();
@@ -1568,7 +1980,9 @@ async function soumettreDirecteur() {
 
     if (authError) {
       if (String(authError.message || "").toLowerCase().includes("already registered")) {
-        throw new Error(`L'adresse Gmail "${email}" possède déjà un compte. Veuillez vous connecter ou utiliser une autre adresse Gmail.`);
+        throw new Error(accesDir.aEmailReel
+          ? `L'adresse Gmail "${email}" possède déjà un compte. Veuillez vous connecter ou utiliser une autre adresse Gmail.`
+          : `L'identifiant "${identifiant}" est déjà utilisé. Choisissez un autre identifiant (ex: ${identifiant}2).`);
       }
       throw authError;
     }
@@ -1670,7 +2084,6 @@ async function soumettreSolo() {
   const telBrut = document.getElementById("soloTel").value.trim();
   const tel = typeof normaliserTelephoneE164 === "function" ? (normaliserTelephoneE164(telBrut) || telBrut) : telBrut;
   const annee = document.getElementById("soloAnnee").value.trim() || "2026-2027";
-  const identifiant = document.getElementById("soloIdentifiant").value.trim();
   const mdp = document.getElementById("soloMotDePasse").value;
   const telPayeur = document.getElementById("soloPayeurTel") ? document.getElementById("soloPayeurTel").value.trim() : tel;
   const refPayeur = document.getElementById("soloPayeurRef") ? document.getElementById("soloPayeurRef").value.trim() : "GRATUIT_SOLO";
@@ -1690,18 +2103,23 @@ async function soumettreSolo() {
     msg.style.display = "block";
     return;
   }
-  if (!ecoleNom || !ecoleLieu || !nom || !nomClasse || !identifiant || !mdp) {
+  if (!ecoleNom || !ecoleLieu || !nom || !nomClasse || !mdp) {
     msg.className = "msg msg-error";
-    msg.textContent = "Veuillez remplir le nom de votre école, la ville, votre nom, la classe, votre adresse Gmail et le mot de passe.";
+    msg.textContent = "Veuillez remplir le nom de votre école, la ville, votre nom, la classe, votre identifiant et le mot de passe.";
     msg.style.display = "block";
     return;
   }
-  if (typeof estEmailReelValide === "function" ? !estEmailReelValide(identifiant) : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifiant)) {
+  let accesSolo;
+  try {
+    accesSolo = validerEtResoudreAccesInscription("soloIdentifiant", "soloEmailOptionnel", nom);
+  } catch (errAcc) {
     msg.className = "msg msg-error";
-    msg.textContent = "Veuillez renseigner une véritable adresse Gmail ou e-mail (ex: nom@gmail.com) avant d'ouvrir votre compte.";
+    msg.textContent = errAcc.message;
     msg.style.display = "block";
     return;
   }
+  const identifiant = accesSolo.identifiant;
+  const emailNormSolo = accesSolo.emailAuth;
   if (mdp.length < 6) {
     msg.className = "msg msg-error";
     msg.textContent = "Le mot de passe doit comporter au moins 6 caractères.";
@@ -1717,8 +2135,7 @@ async function soumettreSolo() {
     return;
   }
 
-  const emailNormSolo = resoudreEmail(identifiant);
-  if (typeof rechercherCompteParEmail === "function") {
+  if (accesSolo.aEmailReel && typeof rechercherCompteParEmail === "function") {
     const dejaSolo = await rechercherCompteParEmail(emailNormSolo);
     if (dejaSolo?.existe) {
       msg.className = "msg msg-error";
@@ -1727,7 +2144,16 @@ async function soumettreSolo() {
       return;
     }
   }
-  const verifPersonnelSolo = await verifierMembrePersonnelExistant(null, { identifiant, nom_complet: nom, telephone: tel, email: emailNormSolo });
+  if (typeof rechercherCompteParIdentifiant === "function") {
+    const dejaIdSolo = await rechercherCompteParIdentifiant(identifiant);
+    if (dejaIdSolo?.existe) {
+      msg.className = "msg msg-error";
+      msg.textContent = `❌ L'identifiant "${identifiant}" est déjà utilisé. Choisissez un autre identifiant (ex: ${identifiant}2).`;
+      msg.style.display = "block";
+      return;
+    }
+  }
+  const verifPersonnelSolo = await verifierMembrePersonnelExistant(null, { identifiant, nom_complet: nom, telephone: tel, email: accesSolo.aEmailReel ? emailNormSolo : "" });
   if (verifPersonnelSolo.existe) {
     msg.className = "msg msg-error";
     msg.textContent = "❌ " + verifPersonnelSolo.message + " Si vous possédez déjà un compte, connectez-vous directement.";
@@ -1800,7 +2226,9 @@ async function soumettreSolo() {
 
     if (authError) {
       if (String(authError.message || "").toLowerCase().includes("already registered")) {
-        throw new Error(`L'adresse Gmail "${email}" possède déjà un compte. Connectez-vous ou utilisez une autre adresse Gmail.`);
+        throw new Error(accesSolo.aEmailReel
+          ? `L'adresse Gmail "${email}" possède déjà un compte. Connectez-vous ou utilisez une autre adresse Gmail.`
+          : `L'identifiant "${identifiant}" est déjà utilisé. Choisissez un autre identifiant (ex: ${identifiant}2).`);
       }
       throw authError;
     }
@@ -1951,7 +2379,6 @@ async function soumettreRejoindre() {
   const classeId = document.getElementById("rejClasse").value;
   const telBrut = document.getElementById("rejTel").value.trim();
   const tel = typeof normaliserTelephoneE164 === "function" ? (normaliserTelephoneE164(telBrut) || telBrut) : telBrut;
-  const identifiant = document.getElementById("rejIdentifiant").value.trim();
   const mdp = document.getElementById("rejMotDePasse").value;
   const zoneMat = document.getElementById("zoneRejMatiere");
   const matiere = zoneMat.style.display === "block" ? document.getElementById("rejMatiere").value : null;
@@ -1965,19 +2392,24 @@ async function soumettreRejoindre() {
     msg.style.display = "block";
     return;
   }
-  if (!nom || !ecoleId || (role === "enseignant" && !classeId) || !identifiant || !mdp) {
+  if (!nom || !ecoleId || (role === "enseignant" && !classeId) || !mdp) {
     msg.className = "msg msg-error";
     msg.textContent = "Veuillez remplir tous les champs obligatoires.";
     msg.style.display = "block";
     return;
   }
-  if (typeof estEmailReelValide === "function" ? !estEmailReelValide(identifiant) : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifiant)) {
+  let accesRej;
+  try {
+    accesRej = validerEtResoudreAccesInscription("rejIdentifiant", "rejEmailOptionnel", nom);
+  } catch (errAcc) {
     msg.className = "msg msg-error";
-    msg.textContent = "Veuillez renseigner une véritable adresse Gmail ou e-mail (ex: nom@gmail.com) avant d'ouvrir votre compte.";
+    msg.textContent = errAcc.message;
     msg.style.display = "block";
     document.getElementById("rejIdentifiant")?.focus();
     return;
   }
+  const identifiantRej = accesRej.identifiant;
+  const emailNormRejCheck = accesRej.emailAuth;
   if (mdp.length < 6) {
     msg.className = "msg msg-error";
     msg.textContent = "Le mot de passe doit comporter au moins 6 caractères.";
@@ -1986,8 +2418,25 @@ async function soumettreRejoindre() {
   }
   if (!verifierCguAcceptee("cguRejAccepte", msg)) return;
 
-  const emailRej = identifiant.toLowerCase();
-  const verifMembre = await verifierMembrePersonnelExistant(ecoleId, { identifiant: emailRej, nom_complet: nom, telephone: tel, email: emailRej, role });
+  if (accesRej.aEmailReel && typeof rechercherCompteParEmail === "function") {
+    const dejaRejEm = await rechercherCompteParEmail(emailNormRejCheck);
+    if (dejaRejEm?.existe) {
+      msg.className = "msg msg-error";
+      msg.textContent = `❌ L'adresse Gmail "${emailNormRejCheck}" est déjà associée à un compte existant. Connectez-vous directement.`;
+      msg.style.display = "block";
+      return;
+    }
+  }
+  if (typeof rechercherCompteParIdentifiant === "function") {
+    const dejaRejId = await rechercherCompteParIdentifiant(identifiantRej);
+    if (dejaRejId?.existe) {
+      msg.className = "msg msg-error";
+      msg.textContent = `❌ L'identifiant "${identifiantRej}" est déjà utilisé. Choisissez un autre identifiant (ex: ${identifiantRej}2).`;
+      msg.style.display = "block";
+      return;
+    }
+  }
+  const verifMembre = await verifierMembrePersonnelExistant(ecoleId, { identifiant: identifiantRej, nom_complet: nom, telephone: tel, email: accesRej.aEmailReel ? emailNormRejCheck : "", role });
   if (verifMembre.existe) {
     msg.className = "msg msg-error";
     msg.textContent = "❌ " + verifMembre.message + " Si vous possédez déjà un compte, connectez-vous directement.";
@@ -2026,7 +2475,7 @@ async function soumettreRejoindre() {
   btn.textContent = "Envoi de votre demande...";
 
   try {
-    const emailNormRej = resoudreEmail(identifiant);
+    const emailNormRej = emailNormRejCheck;
     const estConnecteServeur = typeof supabaseClient?.estConnecteASupabase === "function" && supabaseClient.estConnecteASupabase();
     const { data: authData, error } = await supabaseClient.auth.signUp({
       email: emailNormRej,
@@ -2042,14 +2491,16 @@ async function soumettreRejoindre() {
           matiere: matiere,
           role: "en_attente",
           demande_role: role,
-          identifiant: identifiant
+          identifiant: identifiantRej
         }
       }
     });
 
     if (error) {
       if (String(error.message || "").toLowerCase().includes("already registered")) {
-        throw new Error(`L'adresse Gmail "${emailNormRej}" possède déjà un compte. Connectez-vous directement.`);
+        throw new Error(accesRej.aEmailReel
+          ? `L'adresse Gmail "${emailNormRej}" possède déjà un compte. Connectez-vous directement.`
+          : `L'identifiant "${identifiantRej}" est déjà utilisé. Choisissez un autre identifiant (ex: ${identifiantRej}2).`);
       }
       throw error;
     }
@@ -2067,7 +2518,7 @@ async function soumettreRejoindre() {
           matiere: matiere,
           role: "en_attente",
           demande_role: role,
-          identifiant: identifiant
+          identifiant: identifiantRej
         });
       } catch (errProfile) {
         console.log("Upsert profil en attente validation directeur:", errProfile);
@@ -2092,7 +2543,7 @@ async function soumettreRejoindre() {
     if (cleGenereeRej) {
       ouvrirModalCleInscription({
         cle: cleGenereeRej,
-        identifiant,
+        identifiant: identifiantRej,
         nomComplet: nom,
         ecoleNom: ecoleRejObj?.nom || "",
         redirectUrl: "connexion.html",
@@ -2189,9 +2640,16 @@ async function init() {
 
   const emailUrl = params.get("email");
   if (emailUrl) {
-    ["dirIdentifiant", "soloIdentifiant", "rejIdentifiant"].forEach(fid => {
+    ["dirEmailOptionnel", "soloEmailOptionnel", "rejEmailOptionnel"].forEach(fid => {
       const el = document.getElementById(fid);
       if (el && !el.value) el.value = emailUrl;
+    });
+    const pref = emailUrl.includes("@") ? emailUrl.split("@")[0] : emailUrl;
+    ["dirIdentifiant", "soloIdentifiant", "rejIdentifiant"].forEach(fid => {
+      const el = document.getElementById(fid);
+      if (el && !el.value && typeof normaliserIdentifiantConnexion === "function") {
+        el.value = normaliserIdentifiantConnexion(pref);
+      }
     });
   }
   ["cguDirAccepte", "cguSoloAccepte", "cguRejAccepte"].forEach(id => {

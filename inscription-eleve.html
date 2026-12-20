@@ -13,7 +13,7 @@
 <style>.form-eleve{display:grid;grid-template-columns:repeat(2,1fr);gap:0 16px}.form-eleve .plein{grid-column:1/-1}.form-eleve button{grid-column:1/-1;width:max-content;margin:18px auto 0}.age-info{color:var(--muted);font-size:12px;margin-top:5px}@media(max-width:650px){.form-eleve{grid-template-columns:1fr}}</style>
 </head>
 <body>
-<script src="js/constantes.js?v=20261217"></script><script src="js/supabaseClient.js?v=20261217"></script><script src="js/auth.js?v=20261217"></script><script src="js/db.js?v=20261217"></script><script src="js/abonnements.js?v=20261217"></script><script src="js/layout.js?v=20261217"></script><script src="js/pwa.js?v=20261217"></script>
+<script src="js/constantes.js?v=20261217"></script><script src="js/supabaseClient.js?v=20261217"></script><script src="js/auth.js?v=20261217"></script><script src="js/antiDoublons.js?v=20261219"></script><script src="js/db.js?v=20261217"></script><script src="js/abonnements.js?v=20261217"></script><script src="js/layout.js?v=20261217"></script><script src="js/pwa.js?v=20261217"></script>
 <script>
 let MON_PROFIL=null,CLASSES=[],ECOLE_DATA=null,NB_ELEVES_TOTAL=0,ECOLES_LIST=[],ECOLE_CHOISIE_ID=null;
 async function init(){
@@ -315,10 +315,11 @@ function fermerModalConfirmationInscription() {
   DONNEES_INSCRIPTION_EN_ATTENTE = null;
 }
 
-async function validerInscriptionEleve() {
+async function validerInscriptionEleve(forcerHomonyme = false) {
   if (!DONNEES_INSCRIPTION_EN_ATTENTE) return;
   const d = DONNEES_INSCRIPTION_EN_ATTENTE;
   const btn = document.getElementById("btnConfirmerInscriptionModal");
+  if (btn && btn.disabled) return;
   if (btn) {
     btn.disabled = true;
     btn.textContent = "⏳ Inscription en cours...";
@@ -342,7 +343,8 @@ async function validerInscriptionEleve() {
       tuteur_nom: d.tuteurNom || null,
       tuteur_numero: d.tuteurNumero || null,
       domicile: d.domicile || null,
-      maladie: d.maladie
+      maladie: d.maladie,
+      _ignorerAlerteDoublon: Boolean(forcerHomonyme)
     });
     if (d.statutScolaire && eleveCree?.id && typeof setStatutScolaireEleve === "function") {
       setStatutScolaireEleve(eleveCree.id, d.statutScolaire);
@@ -369,6 +371,35 @@ async function validerInscriptionEleve() {
     }
     window.scrollTo({ top: 0, behavior: "smooth" });
   } catch (e) {
+    if (e && (e.code === "DOUBLON_ELEVE_EXACT" || e.code === "DOUBLON_ELEVE_PROBABLE") && typeof afficherAlerteDoublonsModal === "function") {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = "✅ Confirmer l'inscription";
+      }
+      const continuer = await afficherAlerteDoublonsModal({
+        titre: e.code === "DOUBLON_ELEVE_EXACT" ? "Doublon exact détecté" : "Fiche élève similaire détectée",
+        resultat: e.doublonInfo,
+        classes: CLASSES,
+        autoriserForcer: e.code !== "DOUBLON_ELEVE_EXACT"
+      });
+      if (continuer && e.code === "DOUBLON_ELEVE_PROBABLE") {
+        if (typeof enregistrerHistoriqueDoublon === "function") {
+          enregistrerHistoriqueDoublon({
+            ecole_id: targetEcoleId,
+            type_action: "confirmation_homonyme",
+            details: d.nom,
+            auteur_id: MON_PROFIL?.id || null,
+            auteur_nom: MON_PROFIL?.nom_complet || "Utilisateur"
+          });
+        }
+        return await validerInscriptionEleve(true);
+      }
+      fermerModalConfirmationInscription();
+      msg.className = "msg msg-error plein";
+      msg.textContent = e.message;
+      msg.style.display = "block";
+      return;
+    }
     fermerModalConfirmationInscription();
     msg.className = "msg msg-error plein";
     msg.textContent = e.message || "Erreur lors de l'inscription.";

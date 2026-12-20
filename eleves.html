@@ -148,6 +148,7 @@
 <script src="js/supabaseClient.js?v=20261217"></script>
 <script src="js/auth.js?v=20261217"></script>
 <script src="js/constantes.js?v=20261217"></script>
+<script src="js/antiDoublons.js?v=20261219"></script>
 <script src="js/db.js?v=20261217"></script>
 <script src="js/abonnements.js?v=20261217"></script>
 <script src="js/layout.js?v=20261217"></script>
@@ -322,29 +323,61 @@ async function afficherVueEnsembleEffectifs(ecoleId, classes) {
   }
   cible.innerHTML = '<div class="carte"><div class="vide">Chargement des effectifs par classe...</div></div>';
 
+  const normaliserSexe = (s) => {
+    const t = String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toUpperCase();
+    if (["F", "FEMININ", "FEMININE", "FILLE", "FEMME"].includes(t)) return "F";
+    if (["M", "G", "MASCULIN", "GARCON", "HOMME"].includes(t)) return "M";
+    return "";
+  };
+
   let elevesEcole = [];
   try {
-    const { data } = await supabaseClient.from("eleves").select("id, sexe, classe_id").eq("ecole_id", ecoleId);
-    elevesEcole = data || [];
+    const mapEl = new Map();
+    let offset = 0;
+    while (offset < 20000) {
+      let q = supabaseClient.from("eleves").select("id, sexe, classe_id").eq("ecole_id", ecoleId);
+      const aRange = typeof q.range === "function";
+      if (aRange) q = q.range(offset, offset + 999);
+      const { data, error } = await q;
+      if (error) break;
+      (data || []).forEach(el => { if (el && el.id != null) mapEl.set(String(el.id), el); });
+      if (!Array.isArray(data) || data.length < 1000 || !aRange) break;
+      offset += 1000;
+    }
+    elevesEcole = Array.from(mapEl.values());
   } catch (_) {
     elevesEcole = [];
   }
 
-  const estFille = (s) => ["F", "FEMININ", "FILLE"].includes(String(s || "").trim().toUpperCase());
-  const estGarcon = (s) => ["M", "MASCULIN", "GARCON"].includes(String(s || "").trim().toUpperCase());
   const totalEc = elevesEcole.length;
-  const fillesEc = elevesEcole.filter(e => estFille(e.sexe)).length;
-  const garconsEc = elevesEcole.filter(e => estGarcon(e.sexe)).length;
+  const fillesEc = elevesEcole.filter(e => normaliserSexe(e.sexe) === "F").length;
+  const garconsEc = elevesEcole.filter(e => normaliserSexe(e.sexe) === "M").length;
+  const nonPrecEc = Math.max(0, totalEc - fillesEc - garconsEc);
   const pctFEc = totalEc > 0 ? Math.round((fillesEc / totalEc) * 100) : 0;
-  const pctGEc = totalEc > 0 ? Math.max(0, 100 - pctFEc) : 0;
+  const pctGEc = totalEc > 0 ? Math.round((garconsEc / totalEc) * 100) : 0;
   const nomEc = (typeof extraireNomEcole === "function" ? extraireNomEcole(ECOLE_ACTUELLE_DATA, "Établissement") : (ECOLE_ACTUELLE_DATA?.nom || "Établissement"));
+  const idsClassesSet = new Set(classes.map(c => String(c.id)));
+  const stats = classes.map(c => {
+    const elCl = elevesEcole.filter(e => String(e.classe_id) === String(c.id));
+    const nb = elCl.length;
+    const nbF = elCl.filter(e => normaliserSexe(e.sexe) === "F").length;
+    const nbG = elCl.filter(e => normaliserSexe(e.sexe) === "M").length;
+    const nbNP = Math.max(0, nb - nbF - nbG);
+    const pctF = nb > 0 ? Math.round((nbF / nb) * 100) : 0;
+    const pctG = nb > 0 ? Math.round((nbG / nb) * 100) : 0;
+    return { c, nb, nbF, nbG, nbNP, pctF, pctG };
+  });
+  const sansCl = elevesEcole.filter(e => !e.classe_id || !idsClassesSet.has(String(e.classe_id)));
+  const nbSCF = sansCl.filter(e => normaliserSexe(e.sexe) === "F").length;
+  const nbSCG = sansCl.filter(e => normaliserSexe(e.sexe) === "M").length;
+  const nbSCNP = Math.max(0, sansCl.length - nbSCF - nbSCG);
 
   cible.innerHTML = `
     <div class="carte">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:14px;padding-bottom:16px;border-bottom:1px solid var(--border,#E2E8F0);">
         <div>
           <h3 style="margin:0 0 4px 0;color:var(--navy);font-size:17px;">📊 Effectifs de toutes les classes — ${escapeHtml(nomEc)}</h3>
-          <p style="margin:0;color:var(--muted);font-size:12.5px;">Cliquez sur une classe pour ouvrir la liste des élèves et télécharger le PDF officiel.</p>
+          <p style="margin:0;color:var(--muted);font-size:12.5px;">Cliquez sur une classe pour ouvrir la liste des élèves et télécharger le PDF officiel.${nonPrecEc > 0 ? ` (${nonPrecEc} sexe non précisé)` : ""}</p>
         </div>
         <div class="effectif-synthese-wrap" style="max-width:440px;">
           <div class="grille-stats">
@@ -368,13 +401,7 @@ async function afficherVueEnsembleEffectifs(ecoleId, classes) {
       </div>
 
       <div class="grille-apercu-classes">
-        ${classes.map(c => {
-          const elCl = elevesEcole.filter(e => e.classe_id === c.id);
-          const nb = elCl.length;
-          const nbF = elCl.filter(e => estFille(e.sexe)).length;
-          const nbG = elCl.filter(e => estGarcon(e.sexe)).length;
-          const pctF = nb > 0 ? Math.round((nbF / nb) * 100) : 0;
-          const pctG = nb > 0 ? Math.max(0, 100 - pctF) : 0;
+        ${stats.map(({ c, nb, nbF, nbG, nbNP, pctF, pctG }) => {
           const titulaire = c.enseignant_nom ? `${c.enseignant_titre || "M."} ${c.enseignant_nom}` : "Non assigné";
           return `
             <button type="button" class="carte-effectif-classe" onclick="selectionnerClasseApercu('${escapeHtml(escapeJsStr(c.id))}')">
@@ -395,6 +422,7 @@ async function afficherVueEnsembleEffectifs(ecoleId, classes) {
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;font-size:11.5px;font-weight:700;">
                   <span style="color:#BE185D;background:#FFF1F2;border:1px solid #FECDD3;padding:2px 8px;border-radius:6px;font-variant-numeric:tabular-nums;">Filles : ${nbF}${nb > 0 ? ` (${pctF}%)` : ''}</span>
                   <span style="color:#1D4ED8;background:#EFF6FF;border:1px solid #BFDBFE;padding:2px 8px;border-radius:6px;font-variant-numeric:tabular-nums;">Garçons : ${nbG}${nb > 0 ? ` (${pctG}%)` : ''}</span>
+                  ${nbNP > 0 ? `<span style="color:#92400E;background:#FFFBEB;border:1px solid #FDE68A;padding:2px 8px;border-radius:6px;font-variant-numeric:tabular-nums;">N.P. : ${nbNP}</span>` : ''}
                 </div>
               </div>
               <div style="font-size:11.5px;font-weight:700;color:var(--orange);display:flex;justify-content:flex-end;width:100%;">
@@ -403,6 +431,59 @@ async function afficherVueEnsembleEffectifs(ecoleId, classes) {
             </button>
           `;
         }).join("")}
+      </div>
+
+      <div style="margin-top:18px;border:1px solid #CBD5E1;border-radius:10px;overflow:hidden;">
+        <div style="background:#0A192F;color:#FFFFFF;padding:9px 14px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;font-size:13px;font-weight:700;">
+          <span>📋 Tableau récapitulatif des effectifs</span>
+          <span style="color:#FDBA74;font-size:11.5px;">${classes.length} classe${classes.length > 1 ? "s" : ""} · ${totalEc} élève${totalEc > 1 ? "s" : ""}</span>
+        </div>
+        <div style="overflow-x:auto;">
+          <table style="width:100%;border-collapse:collapse;font-size:12.5px;">
+            <thead>
+              <tr style="background:#F1F5F9;border-bottom:1.5px solid #CBD5E1;">
+                <th style="padding:8px 10px;text-align:left;">Classe</th>
+                <th style="padding:8px 10px;text-align:center;color:#1D4ED8;">Garçons</th>
+                <th style="padding:8px 10px;text-align:center;color:#BE185D;">Filles</th>
+                ${nonPrecEc > 0 ? `<th style="padding:8px 10px;text-align:center;color:#92400E;">Non préc.</th>` : ""}
+                <th style="padding:8px 10px;text-align:center;">Total</th>
+                <th style="padding:8px 10px;text-align:center;">% École</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${stats.map(({ c, nb, nbF, nbG, nbNP }) => `
+                <tr style="border-bottom:1px solid #E2E8F0;">
+                  <td style="padding:7px 10px;font-weight:700;color:var(--navy);">${escapeHtml(c.nom)}</td>
+                  <td style="padding:7px 10px;text-align:center;color:#1D4ED8;font-weight:700;">${nbG}</td>
+                  <td style="padding:7px 10px;text-align:center;color:#BE185D;font-weight:700;">${nbF}</td>
+                  ${nonPrecEc > 0 ? `<td style="padding:7px 10px;text-align:center;color:#92400E;">${nbNP}</td>` : ""}
+                  <td style="padding:7px 10px;text-align:center;font-weight:800;">${nb}</td>
+                  <td style="padding:7px 10px;text-align:center;color:#64748B;">${totalEc > 0 ? Math.round((nb / totalEc) * 100) : 0}%</td>
+                </tr>
+              `).join("")}
+              ${sansCl.length > 0 ? `
+                <tr style="background:#FFFBEB;border-bottom:1px solid #FCD34D;">
+                  <td style="padding:7px 10px;font-weight:700;color:#92400E;">⚠️ Sans classe attribuée</td>
+                  <td style="padding:7px 10px;text-align:center;color:#1D4ED8;font-weight:700;">${nbSCG}</td>
+                  <td style="padding:7px 10px;text-align:center;color:#BE185D;font-weight:700;">${nbSCF}</td>
+                  ${nonPrecEc > 0 ? `<td style="padding:7px 10px;text-align:center;color:#92400E;">${nbSCNP}</td>` : ""}
+                  <td style="padding:7px 10px;text-align:center;font-weight:800;color:#92400E;">${sansCl.length}</td>
+                  <td style="padding:7px 10px;text-align:center;color:#92400E;">${totalEc > 0 ? Math.round((sansCl.length / totalEc) * 100) : 0}%</td>
+                </tr>
+              ` : ""}
+            </tbody>
+            <tfoot>
+              <tr style="background:#EFF6FF;border-top:2px solid #0A192F;font-weight:800;">
+                <td style="padding:9px 10px;color:#0A192F;">TOTAL GÉNÉRAL</td>
+                <td style="padding:9px 10px;text-align:center;color:#1D4ED8;">${garconsEc}</td>
+                <td style="padding:9px 10px;text-align:center;color:#BE185D;">${fillesEc}</td>
+                ${nonPrecEc > 0 ? `<td style="padding:9px 10px;text-align:center;color:#92400E;">${nonPrecEc}</td>` : ""}
+                <td style="padding:9px 10px;text-align:center;color:#0A192F;">${totalEc}</td>
+                <td style="padding:9px 10px;text-align:center;color:#0A192F;">100%</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
       </div>
     </div>
   `;
@@ -523,6 +604,11 @@ async function rendrePage(cibleId) {
           ${MON_PROFIL.role !== "enseignant" ? `
             <button type="button" class="btn btn-fantome" onclick="selectionnerClasseApercu('')" style="display:inline-flex;align-items:center;gap:6px;padding:9px 14px;font-weight:700;">
               ← Toutes les classes
+            </button>
+          ` : ''}
+          ${["super_admin", "directeur", "secretaire"].includes(MON_PROFIL.role) ? `
+            <button type="button" class="btn btn-fantome" onclick="ouvrirScanDoublonsEleves()" style="display:inline-flex;align-items:center;gap:6px;padding:9px 14px;font-weight:700;border-color:#F59E0B;color:#92400E;background:#FFFBEB;">
+              🔍 Doublons
             </button>
           ` : ''}
           <button type="button" class="btn btn-or" onclick="lancerTelechargerListeClasse()" style="display:inline-flex;align-items:center;gap:6px;font-weight:800;padding:9px 18px;box-shadow:0 2px 8px rgba(201,148,54,0.3);">
@@ -690,6 +776,87 @@ function supprimerEleve(id) {
       }
     }
   });
+}
+
+async function ouvrirScanDoublonsEleves() {
+  if (!["super_admin", "directeur", "secretaire"].includes(MON_PROFIL?.role)) return;
+  if (typeof detecterDoublonsElevesEcole !== "function") return;
+  const targetEcoleId = MON_PROFIL.role === "super_admin"
+    ? (ECOLE_ACTUELLE_DATA?.id || MON_PROFIL.ecole_id)
+    : MON_PROFIL.ecole_id;
+  if (!targetEcoleId) return;
+
+  const classes = await listerClasses(targetEcoleId);
+  const eleves = typeof listerElevesEcole === "function" ? await listerElevesEcole(targetEcoleId) : ELEVES_ACTUELS;
+  const paires = detecterDoublonsElevesEcole(targetEcoleId, eleves);
+  const nomClasse = (cid) => (classes.find(c => String(c.id) === String(cid))?.nom || "Classe");
+  const hist = typeof listerHistoriqueDoublons === "function" ? listerHistoriqueDoublons(targetEcoleId).slice(0, 6) : [];
+
+  const zone = document.getElementById("modalEleve");
+  zone.innerHTML = `
+    <div class="modal-eleve">
+      <div class="carte" style="max-width:680px;width:100%;max-height:88vh;overflow-y:auto;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;">
+          <h3 style="margin:0;">🔍 Détection des doublons (cet établissement uniquement)</h3>
+          <button type="button" class="btn-sm btn-fantome" onclick="fermerModification()">Fermer</button>
+        </div>
+        <p style="font-size:12.5px;color:#475569;margin:0 0 12px;">
+          Analyse stricte dans votre établissement avec prise en compte obligatoire du <b>sexe</b> (un garçon et une fille ne sont jamais fusionnés). Aucune fusion n'est automatique.
+        </p>
+        ${paires.length === 0 ? `
+          <div style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:10px;padding:14px;color:#065F46;font-weight:700;font-size:13px;">
+            ✅ Aucun doublon d'élève détecté dans cet établissement.
+          </div>
+        ` : paires.map((p, idx) => `
+          <div style="background:${p.niveau === 'blocage' ? '#FEF2F2' : '#FFFBEB'};border:1px solid ${p.niveau === 'blocage' ? '#FCA5A5' : '#FCD34D'};border-radius:10px;padding:12px;margin-bottom:10px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+              <strong style="font-size:12.5px;color:${p.niveau === 'blocage' ? '#991B1B' : '#92400E'};">
+                ${p.niveau === 'blocage' ? '⛔ Doublon exact' : `⚠️ Ressemblance ${Math.round(p.score * 100)} %`}
+              </strong>
+              <span style="font-size:11.5px;color:#475569;">${escapeHtml(p.raison)}</span>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;font-size:12.5px;">
+              <div style="background:#fff;border:1px solid #E2E8F0;border-radius:8px;padding:8px 10px;">
+                <b>${escapeHtml(p.eleveA.nom)}</b> (${escapeHtml(p.eleveA.sexe || "?")})<br>
+                <small>Classe : ${escapeHtml(nomClasse(p.eleveA.classe_id))} · Né(e) : ${escapeHtml(p.eleveA.date_naissance || "—")}</small>
+                <div style="margin-top:6px;">
+                  <button type="button" class="btn-sm btn-or" onclick="executerFusionEleves('${escapeHtml(escapeJsStr(targetEcoleId))}','${escapeHtml(escapeJsStr(p.eleveA.id))}','${escapeHtml(escapeJsStr(p.eleveB.id))}')">
+                    Conserver cette fiche
+                  </button>
+                </div>
+              </div>
+              <div style="background:#fff;border:1px solid #E2E8F0;border-radius:8px;padding:8px 10px;">
+                <b>${escapeHtml(p.eleveB.nom)}</b> (${escapeHtml(p.eleveB.sexe || "?")})<br>
+                <small>Classe : ${escapeHtml(nomClasse(p.eleveB.classe_id))} · Né(e) : ${escapeHtml(p.eleveB.date_naissance || "—")}</small>
+                <div style="margin-top:6px;">
+                  <button type="button" class="btn-sm btn-or" onclick="executerFusionEleves('${escapeHtml(escapeJsStr(targetEcoleId))}','${escapeHtml(escapeJsStr(p.eleveB.id))}','${escapeHtml(escapeJsStr(p.eleveA.id))}')">
+                    Conserver cette fiche
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        `).join("")}
+        ${hist.length > 0 ? `
+          <div style="margin-top:14px;padding-top:12px;border-top:1px solid #E2E8F0;">
+            <strong style="font-size:12px;color:#0A192F;display:block;margin-bottom:6px;">Historique récent des fusions &amp; vérifications</strong>
+            ${hist.map(h => `<div style="font-size:11.5px;color:#475569;padding:4px 0;border-bottom:1px dashed #E2E8F0;">• <b>${escapeHtml(h.type_action)}</b> — ${escapeHtml(h.principal_nom || h.details || "")} ${h.doublon_nom ? `← ${escapeHtml(h.doublon_nom)}` : ""} (${escapeHtml(String(h.created_at || "").slice(0, 16).replace("T", " "))})</div>`).join("")}
+          </div>
+        ` : ""}
+      </div>
+    </div>
+  `;
+}
+
+async function executerFusionEleves(ecoleId, principalId, doublonId) {
+  if (!["super_admin", "directeur", "secretaire"].includes(MON_PROFIL?.role)) return;
+  try {
+    await fusionnerElevesMemeEcole({ ecoleId, principalId, doublonId, auteur: MON_PROFIL });
+    await rendrePage(MON_PROFIL.role === "enseignant" ? null : "zoneEleves");
+    await ouvrirScanDoublonsEleves();
+  } catch (e) {
+    afficherMsgEleves("Erreur fusion : " + (e.message || e));
+  }
 }
 
 init();

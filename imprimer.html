@@ -1453,7 +1453,112 @@ function genererHtmlBulletinCollege(classe, periode, eleve, res, nbTotal, effect
     </div>`;
 }
 
+function genererHtmlBulletinEtendu(classe, periode, eleve, res, nbTotal, effectifClasse, rapport) {
+  const ecole = classe.ecoles || {};
+  const esc = (t) => String(t ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const fmtV = (v, d = 2) => (v === undefined || v === null || v === "" || isNaN(Number(v))) ? "-" : Number(v).toFixed(d).replace(".", ",");
+  const decomp = typeof decomposerNiveauEtendu === "function" ? decomposerNiveauEtendu(classe.niveau_base) : { type: "lycee_general", classe: classe.niveau_base, serie: "" };
+  const infoType = typeof getInfoTypeEtablissement === "function" ? getInfoTypeEtablissement(decomp.type) : { label: "Établissement" };
+  const infosEcole = typeof extraireInfosCompletesEcole === "function" ? extraireInfosCompletesEcole(ecole) : { nom: ecole.nom || "ÉTABLISSEMENT" };
+  const details = Object.values(res.matieresDetails || {});
+  const totalCoefMoy = details.filter(d => d.compte_moyenne !== false && d.coeff > 0).reduce((s, d) => s + Number(d.coeff || 0), 0);
+  const totalPtsMoy = details.filter(d => d.compte_moyenne !== false && d.coeff > 0).reduce((s, d) => s + Number(d.moyCoef || 0), 0);
+  const logoSrc = _getLogoOuDefautImp(ecole);
+  const rangTxt = typeof formatRangFr === "function" ? formatRangFr(res, "", eleve?.sexe) : (res.rang ? `${res.rang}e` : "-");
+
+  const rowsHtml = details.map(d => {
+    const tags = [];
+    if (d.obligatoire === false) tags.push("Fac.");
+    if (d.compte_moyenne === false) tags.push("Hors moy.");
+    if (d.compte_classement === false) tags.push("Hors class.");
+    const app = typeof getAppreciationCollege === "function" ? getAppreciationCollege(d.moySur20) : "-";
+    const rMat = d.rang ? (typeof formatRangFr === "function" ? formatRangFr(d.rang, d.rangLettre || "", eleve?.sexe || d.sexe || "") : `${d.rang}e`) : "-";
+    return `<tr>
+      <td style="text-align:left;font-weight:700;">${esc(d.matiere)}${tags.length ? ` <small style="color:#64748B;">(${esc(tags.join(", "))})</small>` : ""}</td>
+      <td>${esc(d.type_matiere || "generale")}</td>
+      <td>${fmtV(d.n1, 1)}</td>
+      <td>${fmtV(d.nd, 1)}</td>
+      <td>${fmtV(d.tp, 1)}</td>
+      <td>${fmtV(d.nc, 1)}</td>
+      <td><b>${fmtV(d.moySur20, 2)}</b> <small>/${esc(d.note_max || 20)}</small></td>
+      <td>${esc(d.coeff)}</td>
+      <td><b>${d.compte_moyenne !== false ? fmtV(d.moyCoef, 2) : "—"}</b></td>
+      <td>${esc(rMat)}</td>
+      <td style="font-size:9.5px;">${esc(app)}</td>
+    </tr>`;
+  }).join("");
+
+  return `
+    <div class="cadre-bulletin" style="font-family:Arial,sans-serif;">
+      ${genererBlocFiligraneHtml(ecole)}
+      <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #0F172A;padding-bottom:8px;margin-bottom:10px;gap:10px;">
+        <div style="flex:1;font-size:10.5px;">
+          <div style="font-weight:800;font-size:13px;">${esc((infosEcole.nom || "").toUpperCase())}</div>
+          <div>${esc(infoType.label)}${decomp.serie ? " · " + esc(decomp.serie) : ""}</div>
+          ${infosEcole.adresse ? `<div>${esc(infosEcole.adresse)}</div>` : ""}
+          ${infosEcole.telephones ? `<div>Tél : ${esc(infosEcole.telephones)}</div>` : ""}
+        </div>
+        ${logoSrc ? `<img src="${_escImp(logoSrc)}" style="max-height:60px;max-width:82px;" alt="Logo">` : ""}
+        <div style="text-align:right;font-size:10.5px;">
+          <div><b>Année scolaire :</b> ${esc(classe.annee_scolaire || "")}</div>
+          <div><b>Classe :</b> ${esc(classe.nom)}</div>
+          <div><b>Effectif :</b> ${esc(effectifClasse || nbTotal || 1)}</div>
+          <div><b>Période :</b> ${esc(periode)}</div>
+        </div>
+      </div>
+
+      <h2 style="text-align:center;margin:8px 0;font-size:14px;text-decoration:underline;">BULLETIN DE NOTES — ${esc(periode.toUpperCase())}</h2>
+      <div style="display:flex;justify-content:space-between;margin:8px 0 10px;font-size:11.5px;border:1px solid #0F172A;padding:6px 10px;">
+        <span><b>Élève :</b> ${esc(eleve?.nom || res.nom || "")}</span>
+        <span><b>Sexe :</b> ${esc(eleve?.sexe || res.sexe || "-")}</span>
+        <span><b>Rang :</b> ${esc(rangTxt)} / ${esc(nbTotal || 1)}</span>
+      </div>
+
+      <table style="width:100%;border-collapse:collapse;font-size:10px;">
+        <thead>
+          <tr>
+            <th style="text-align:left;">Matière / Module</th>
+            <th>Type</th>
+            <th>Interro</th>
+            <th>Devoir</th>
+            <th>TP</th>
+            <th>Comp.</th>
+            <th>Moy./20</th>
+            <th>Coeff.</th>
+            <th>Points</th>
+            <th>Rang</th>
+            <th>Appréciation</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rowsHtml || '<tr><td colspan="11" style="text-align:center;padding:10px;">Aucune note saisie pour cette période.</td></tr>'}
+          <tr style="font-weight:bold;background:#F1F5F9;">
+            <td colspan="7" style="text-align:right;">TOTAL (matières comptabilisées dans la moyenne) :</td>
+            <td>${esc(totalCoefMoy)}</td>
+            <td>${fmtV(totalPtsMoy, 2)}</td>
+            <td colspan="2">Moy. : ${fmtV(res.moyenneGenerale, 2)} / 20</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div style="display:flex;justify-content:space-between;margin-top:12px;font-size:11px;border:1px solid #0F172A;padding:8px 10px;">
+        <span><b>Moyenne générale :</b> ${fmtV(res.moyenneGenerale, 2)} / 20</span>
+        <span><b>Rang :</b> ${esc(rangTxt)}</span>
+        <span><b>Décision :</b> ${res.admis ? "Admis(e)" : "Ajourné(e)"}</span>
+        <span><b>Mention :</b> ${esc(res.mention || "")}</span>
+      </div>
+
+      <div style="display:flex;justify-content:space-between;margin-top:24px;font-size:10.5px;">
+        <div style="text-align:center;width:45%;"><b>Le Titulaire / Formateur</b><div style="margin-top:34px;border-top:1px dotted #333;display:inline-block;min-width:140px;"></div></div>
+        <div style="text-align:center;width:45%;"><b>La Direction</b><div style="margin-top:34px;border-top:1px dotted #333;display:inline-block;min-width:140px;"></div></div>
+      </div>
+    </div>`;
+}
+
 function genererHtmlBulletin(classe, periode, eleve, res, nbTotal, effectifClasse = null, rapport = null) {
+  if (classe && typeof estClasseEtendue === "function" && estClasseEtendue(classe.niveau_base)) {
+    return genererHtmlBulletinEtendu(classe, periode, eleve, res, nbTotal, effectifClasse, rapport);
+  }
   if (classe && estCollege(classe.niveau_base)) {
     return genererHtmlBulletinCollege(classe, periode, eleve, res, nbTotal, effectifClasse, rapport);
   }

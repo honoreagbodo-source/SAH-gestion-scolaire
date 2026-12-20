@@ -1,6 +1,6 @@
 {
   "name": "SAH - Gestion Scolaire",
-  "description": "SAH Gestion Scolaire : gérez votre école facilement — classes, élèves, notes, classements et bulletins PDF officiels.",
+  "description": "SAH Gestion Scolaire : Maternelle, Primaire, Collège, Lycées généraux et techniques, Établissements professionnels et Centres de formation — classes, séries, modules, notes, classements et documents PDF officiels.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

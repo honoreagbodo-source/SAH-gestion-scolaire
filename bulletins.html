@@ -392,7 +392,10 @@ async function chargerBulletins() {
   }
 
   NOTES_BRUTES = notesRows || [];
-  DONNEES_RAPPORT = calculerRapportClasse(TOUS_LES_ELEVES, NOTES_BRUTES, DONNEES_CLASSE.niveau_base, DONNEES_CLASSE.ecoles);
+  const _optsBulExt = (DONNEES_CLASSE && typeof estClasseEtendue === "function" && estClasseEtendue(DONNEES_CLASSE.niveau_base))
+    ? { annee: DONNEES_CLASSE.annee_scolaire || null, classeId: DONNEES_CLASSE.id || CLASSE_ACTUELLE || null, periode: PERIODE_ACTUELLE || null }
+    : null;
+  DONNEES_RAPPORT = calculerRapportClasse(TOUS_LES_ELEVES, NOTES_BRUTES, DONNEES_CLASSE.niveau_base, DONNEES_CLASSE.ecoles, _optsBulExt);
 
   afficherListeBulletins();
 }
@@ -498,6 +501,24 @@ async function lancerTelechargerTous(event) {
   }
 
   try {
+    // Sauvegarder un snapshot historique pour les types étendus afin de figer les coefficients/barèmes de l'année
+    if (DONNEES_CLASSE && typeof estClasseEtendue === "function" && estClasseEtendue(DONNEES_CLASSE.niveau_base) && typeof sauvegarderSnapshotBulletinEtendu === "function" && typeof enregistrerRenseignementsEcole === "function") {
+      try {
+        const cfgAct = (typeof getBaremeConfigEcole === "function" ? getBaremeConfigEcole(DONNEES_CLASSE.ecoles) : null) || {};
+        const decompB = decomposerNiveauEtendu(DONNEES_CLASSE.niveau_base);
+        const cfgSnap = sauvegarderSnapshotBulletinEtendu(cfgAct, {
+          classeId: DONNEES_CLASSE.id || CLASSE_ACTUELLE,
+          annee: DONNEES_CLASSE.annee_scolaire || getAnneeScolaireActiveEcole(DONNEES_CLASSE.ecoles, DONNEES_CLASSE),
+          periode: PERIODE_ACTUELLE,
+          type: decompB.type,
+          classe: decompB.classe,
+          serie: decompB.serie,
+          matieres: DONNEES_RAPPORT.reglesMatieres || []
+        });
+        await enregistrerRenseignementsEcole(DONNEES_CLASSE.ecoles?.id || ECOLE_ACTUELLE, { bareme_config: cfgSnap });
+        DONNEES_CLASSE.ecoles = { ...(DONNEES_CLASSE.ecoles || {}), bareme_config: cfgSnap };
+      } catch (_) {}
+    }
     await telechargerPdfTousBulletins({
       classe: DONNEES_CLASSE,
       periode: PERIODE_ACTUELLE,
