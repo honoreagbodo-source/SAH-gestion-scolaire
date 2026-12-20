@@ -55,7 +55,9 @@ const SOUS_RUBRIQUES_ADMIN = [
   { onglet: "abonnement",     icone: "💳", titre: "Abonnement",       desc: "Formule & quotas", roles: ["super_admin", "directeur"] },
   { onglet: "recus",          icone: "🧾", titre: "Reçus d'abonnement", desc: "Télécharger et gérer les reçus", roles: ["super_admin"] },
   { onglet: "assistance",     icone: "🛟", titre: "Assistance Mots de passe", desc: "Vérifier & générer codes", roles: ["super_admin"], badgeId: "badgeSousMenuAssistanceMdp" },
-  { onglet: "activites",      icone: "👁️", titre: "Connexions & Activités", desc: "Journal en direct des utilisateurs", roles: ["super_admin"] }
+  { onglet: "activites",      icone: "👁️", titre: "Connexions & Activités", desc: "Journal en direct des utilisateurs", roles: ["super_admin"] },
+  { onglet: "avis",           icone: "⭐", titre: "Avis & Notes", desc: "Notes (1–5★) à la déconnexion", roles: ["super_admin"] },
+  { onglet: "security",       icone: "🛡️", titre: "SAH Security Center", desc: "Audit, alertes, temps & sauvegardes", roles: ["super_admin"] }
 ];
 
 function normaliserOngletAdmin(rawVal, role) {
@@ -93,13 +95,22 @@ function normaliserOngletAdmin(rawVal, role) {
     activites: "activites",
     activites_utilisateurs: "activites",
     connexions: "activites",
-    sectionActivites: "activites"
+    sectionActivites: "activites",
+    avis: "avis",
+    avis_utilisateurs: "avis",
+    notes_utilisateurs: "avis",
+    etoiles: "avis",
+    sectionAvis: "avis",
+    security: "security",
+    securite: "security",
+    security_center: "security",
+    sectionSecurity: "security"
   };
   let cible = map[rawVal] || "classes";
   if (role === "secretaire") {
     return (cible === "bouclage") ? "bouclage" : "classes";
   }
-  if ((cible === "etablissements" || cible === "activites" || cible === "recus" || cible === "notifications" || cible === "assistance") && role !== "super_admin") {
+  if ((cible === "etablissements" || cible === "activites" || cible === "recus" || cible === "notifications" || cible === "assistance" || cible === "avis" || cible === "security") && role !== "super_admin") {
     cible = "classes";
   }
   return cible;
@@ -120,7 +131,9 @@ const LIENS_NAV = [
   { cle: "notificationsAdmin", href: "admin.html?onglet=notifications", icone: "🔔", label: "Nouveaux comptes", roles: ["super_admin"], badgeId: "badgeSidebarNotifComptes" },
   { cle: "assistanceAdmin", href: "admin.html?onglet=assistance", icone: "🛟", label: "Assistance Mots de passe", roles: ["super_admin"], badgeId: "badgeSidebarAssistanceMdp" },
   { cle: "recusAdmin", href: "admin.html?onglet=recus", icone: "🧾", label: "Reçus d'abonnement", roles: ["super_admin"] },
-  { cle: "activitesAdmin", href: "admin.html?onglet=activites", icone: "👁️", label: "Connexions & Activités", roles: ["super_admin"] }
+  { cle: "activitesAdmin", href: "admin.html?onglet=activites", icone: "👁️", label: "Connexions & Activités", roles: ["super_admin"] },
+  { cle: "avisAdmin", href: "admin.html?onglet=avis", icone: "⭐", label: "Avis & Notes", roles: ["super_admin"] },
+  { cle: "securityAdmin", href: "admin.html?onglet=security", icone: "🛡️", label: "SAH Security Center", roles: ["super_admin"] }
 ];
 
 function montageLayout(profil, pageActive) {
@@ -362,7 +375,7 @@ function montageLayout(profil, pageActive) {
                   `;
                 }).join("");
 
-              const estActifMain = pageActive === "admin" && !["etablissements", "bouclage", "activites", "recus", "notifications", "assistance"].includes(ongletAdminActuel);
+              const estActifMain = pageActive === "admin" && !["etablissements", "bouclage", "activites", "recus", "notifications", "assistance", "avis", "security"].includes(ongletAdminActuel);
               const onclickMain = pageActive === "admin"
                 ? `onclick="window.changerOngletAdminNav('classes', event)"`
                 : "";
@@ -409,12 +422,18 @@ function montageLayout(profil, pageActive) {
             } else if (l.cle === "activitesAdmin") {
               estActifMain = pageActive === "admin" && ongletAdminCourant === "activites";
               if (pageActive === "admin") onclickDirect = `onclick="window.changerOngletAdminNav('activites', event)"`;
+            } else if (l.cle === "avisAdmin") {
+              estActifMain = pageActive === "admin" && ongletAdminCourant === "avis";
+              if (pageActive === "admin") onclickDirect = `onclick="window.changerOngletAdminNav('avis', event)"`;
+            } else if (l.cle === "securityAdmin") {
+              estActifMain = pageActive === "admin" && ongletAdminCourant === "security";
+              if (pageActive === "admin") onclickDirect = `onclick="window.changerOngletAdminNav('security', event)"`;
             } else if (l.cle === "classes") {
               estActifMain = pageActive === "admin" && ongletAdminCourant === "classes";
               if (pageActive === "admin") onclickDirect = `onclick="window.changerOngletAdminNav('classes', event)"`;
             }
             const badgeExtra = l.badgeId ? `<span id="${l.badgeId}" style="display:none;width:22px;min-width:22px;height:22px;padding:0 4px;border-radius:9999px;align-items:center;justify-content:center;background:#EF4444;color:#FFFFFF;font-size:11px;font-weight:800;line-height:1;margin-left:auto;box-shadow:0 2px 6px rgba(239,68,68,0.45);font-variant-numeric:tabular-nums;flex-shrink:0;">0</span>` : '';
-            const labelLien = (estSoloSidebar && l.cle === "eleves") ? "Ma classe & Élèves" : l.label;
+            let labelLien = (estSoloSidebar && l.cle === "eleves") ? "Ma classe & Élèves" : l.label;
             return `<a href="${l.href}" data-nav-cle="${l.cle}" data-module="${l.moduleReq || ''}" class="${estActifMain ? 'actif' : ''}" ${onclickDirect} style="display:flex;align-items:center;">${l.icone} <span style="margin-left:8px;">${labelLien}</span>${badgeVerrou}${badgeExtra}</a>`;
           }).join("")}
           <div class="sidebar-section-titre" style="margin-top:16px;border-top:1px solid rgba(255,255,255,0.12);padding-top:12px;">ℹ️ AIDE & INFORMATIONS</div>
@@ -509,7 +528,7 @@ function montageLayout(profil, pageActive) {
       const div = document.createElement("div");
       div.id = "sahBannerSessionExpiree";
       div.style.cssText = "margin:0 0 14px 0;background:#FEF2F2;border:1.5px solid #FCA5A5;color:#991B1B;border-radius:10px;padding:10px 14px;font-size:12.5px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;";
-      div.innerHTML = `<span>🔑 Votre session sécurisée a expiré sur cet appareil. Reconnectez-vous pour enregistrer et synchroniser vos modifications en direct.</span><button type="button" class="btn btn-sm btn-or" style="margin:0;white-space:nowrap;" onclick="if(typeof seDeconnecter==='function'){seDeconnecter();}else{window.location.href='connexion.html';}">🔄 Se reconnecter</button>`;
+      div.innerHTML = `<span>🔑 Votre session sécurisée a expiré sur cet appareil. Reconnectez-vous pour enregistrer et synchroniser vos modifications en direct.</span><button type="button" class="btn btn-sm btn-or" style="margin:0;white-space:nowrap;" onclick="if(typeof seDeconnecter==='function'){seDeconnecter({forceDirect:true});}else{window.location.href='connexion.html';}">🔄 Se reconnecter</button>`;
       zone.prepend(div);
     } catch (_) {}
   };
@@ -773,13 +792,15 @@ function changerOngletAdminNav(onglet, event) {
   const ongletNorm = normaliserOngletAdmin(onglet, roleNav);
   document.querySelectorAll("#sidebarNav a[data-nav-cle]").forEach(a => {
     const cle = a.getAttribute("data-nav-cle");
-    if (cle === "admin") a.classList.toggle("actif", !["etablissements", "bouclage", "activites", "recus", "notifications", "assistance"].includes(ongletNorm));
+    if (cle === "admin") a.classList.toggle("actif", !["etablissements", "bouclage", "activites", "recus", "notifications", "assistance", "avis", "security"].includes(ongletNorm));
     else if (cle === "paiementsAdmin") a.classList.toggle("actif", ongletNorm === "etablissements");
     else if (cle === "notificationsAdmin") a.classList.toggle("actif", ongletNorm === "notifications");
     else if (cle === "assistanceAdmin") a.classList.toggle("actif", ongletNorm === "assistance");
     else if (cle === "bouclage") a.classList.toggle("actif", ongletNorm === "bouclage");
     else if (cle === "recusAdmin") a.classList.toggle("actif", ongletNorm === "recus");
     else if (cle === "activitesAdmin") a.classList.toggle("actif", ongletNorm === "activites");
+    else if (cle === "avisAdmin") a.classList.toggle("actif", ongletNorm === "avis");
+    else if (cle === "securityAdmin") a.classList.toggle("actif", ongletNorm === "security");
     else if (cle === "classes") a.classList.toggle("actif", ongletNorm === "classes");
   });
   const sm = document.getElementById("sidebarSousMenuAdmin");

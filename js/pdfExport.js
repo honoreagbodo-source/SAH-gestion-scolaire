@@ -2178,7 +2178,108 @@ function dessinerPageBulletinCollege(doc, classe, periode, eleve, res, nbTotal, 
   doc.text("Aucune réclamation ne sera acceptée un (1) mois après la remise des bulletins", 105, 288.5, { align: "center" });
 }
 
+function dessinerPageBulletinEtendu(doc, classe, periode, eleve, res, nbTotal, estNouvellePage = false) {
+  if (estNouvellePage) doc.addPage();
+  const ecole = classe?.ecoles || {};
+  const decomp = typeof decomposerNiveauEtendu === "function" ? decomposerNiveauEtendu(classe?.niveau_base) : { type: "lycee_general", classe: classe?.niveau_base || "", serie: "" };
+  const infoType = typeof getInfoTypeEtablissement === "function" ? getInfoTypeEtablissement(decomp.type) : { label: "Établissement" };
+  const infosEcole = typeof extraireInfosCompletesEcole === "function" ? extraireInfosCompletesEcole(ecole) : { nom: ecole.nom || "ÉTABLISSEMENT" };
+  if (typeof dessinerLogoEtFiligranePdf === "function") dessinerLogoEtFiligranePdf(doc, ecole, { orientation: "portrait" });
+
+  doc.setDrawColor(15, 23, 42);
+  doc.setLineWidth(0.5);
+  doc.rect(8, 8, 194, 281);
+
+  doc.setTextColor(15, 23, 42);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(12);
+  doc.text(String(infosEcole.nom || "ÉTABLISSEMENT").toUpperCase(), 14, 17);
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(8.5);
+  doc.text(`${infoType.label}${decomp.serie ? " · Série/Filière : " + decomp.serie : ""}`, 14, 22);
+  if (infosEcole.adresse) doc.text(String(infosEcole.adresse), 14, 26.5);
+  if (infosEcole.telephones) doc.text(`Tél : ${infosEcole.telephones}`, 14, 31);
+
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(8.5);
+  doc.text(`Année : ${classe?.annee_scolaire || ""}`, 196, 17, { align: "right" });
+  doc.text(`Classe : ${classe?.nom || ""}`, 196, 22, { align: "right" });
+  doc.text(`Effectif : ${nbTotal || 1}`, 196, 26.5, { align: "right" });
+
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(13);
+  doc.text(`BULLETIN DE NOTES — ${String(periode || "").toUpperCase()}`, 105, 41, { align: "center" });
+
+  const fmtV = (v, d = 2) => (v === undefined || v === null || v === "" || isNaN(Number(v))) ? "-" : Number(v).toFixed(d).replace(".", ",");
+  const rangTxt = typeof formatRangFr === "function" ? formatRangFr(res, "", eleve?.sexe) : (res?.rang ? `${res.rang}e` : "-");
+  doc.setFontSize(9.5);
+  doc.rect(12, 46, 186, 10);
+  doc.text(`Élève : ${eleve?.nom || res?.nom || ""}`, 15, 52.2);
+  doc.text(`Sexe : ${eleve?.sexe || res?.sexe || "-"}`, 132, 52.2);
+  doc.text(`Rang : ${rangTxt} / ${nbTotal || 1}`, 195, 52.2, { align: "right" });
+
+  const details = Object.values(res?.matieresDetails || {});
+  const totalCoefMoy = details.filter(d => d.compte_moyenne !== false && d.coeff > 0).reduce((s, d) => s + Number(d.coeff || 0), 0);
+  const totalPtsMoy = details.filter(d => d.compte_moyenne !== false && d.coeff > 0).reduce((s, d) => s + Number(d.moyCoef || 0), 0);
+
+  const body = details.map(d => {
+    const tags = [];
+    if (d.obligatoire === false) tags.push("Fac.");
+    if (d.compte_moyenne === false) tags.push("H.moy");
+    if (d.compte_classement === false) tags.push("H.cl");
+    const app = typeof getAppreciationCollege === "function" ? getAppreciationCollege(d.moySur20) : "-";
+    const rMat = d.rang ? (typeof formatRangFr === "function" ? formatRangFr(d.rang, d.rangLettre || "", eleve?.sexe || d.sexe || "") : `${d.rang}e`) : "-";
+    return [
+      `${d.matiere}${tags.length ? " (" + tags.join(", ") + ")" : ""}`,
+      String(d.type_matiere || "generale"),
+      fmtV(d.n1, 1),
+      fmtV(d.nd, 1),
+      fmtV(d.tp, 1),
+      fmtV(d.nc, 1),
+      `${fmtV(d.moySur20, 2)} (/${d.note_max || 20})`,
+      String(d.coeff),
+      d.compte_moyenne !== false ? fmtV(d.moyCoef, 2) : "—",
+      rMat,
+      app
+    ];
+  });
+
+  if (typeof doc.autoTable === "function") {
+    doc.autoTable({
+      startY: 60,
+      margin: { left: 12, right: 12 },
+      head: [["Matière / Module", "Type", "Interro", "Devoir", "TP", "Comp.", "Moy./20", "Coeff.", "Points", "Rang", "Appréciation"]],
+      body: body.length ? body : [["Aucune note enregistrée pour cette période", "", "", "", "", "", "", "", "", "", ""]],
+      foot: [["TOTAL (matières comptabilisées)", "", "", "", "", "", `${fmtV(res?.moyenneGenerale, 2)} / 20`, String(totalCoefMoy), fmtV(totalPtsMoy, 2), rangTxt, res?.mention || ""]],
+      styles: { fontSize: 7.4, cellPadding: 1.8, lineColor: [30, 41, 59], lineWidth: 0.15 },
+      headStyles: { fillColor: [15, 23, 42], textColor: [255, 255, 255], fontStyle: "bold" },
+      footStyles: { fillColor: [241, 245, 249], textColor: [15, 23, 42], fontStyle: "bold" },
+      columnStyles: { 0: { cellWidth: 48 } }
+    });
+  }
+
+  const yFin = (doc.lastAutoTable?.finalY || 140) + 10;
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(9.5);
+  doc.rect(12, yFin, 186, 12);
+  doc.text(`Moyenne générale : ${fmtV(res?.moyenneGenerale, 2)} / 20`, 16, yFin + 7.5);
+  doc.text(`Décision : ${res?.admis ? "Admis(e)" : "Ajourné(e)"}`, 95, yFin + 7.5);
+  doc.text(`Mention : ${res?.mention || "—"}`, 194, yFin + 7.5, { align: "right" });
+
+  const ySign = Math.min(260, yFin + 30);
+  doc.setFontSize(9);
+  doc.text("Le Titulaire / Formateur", 45, ySign, { align: "center" });
+  doc.text("La Direction", 160, ySign, { align: "center" });
+  doc.setFont("helvetica", "italic");
+  doc.setFontSize(8);
+  doc.text(`Fait le ${new Date().toLocaleDateString("fr-FR")}`, 105, 282, { align: "center" });
+}
+
 function dessinerPageBulletin(doc, classe, periode, eleve, res, nbTotal, estNouvellePage = false, contexte = {}) {
+  if (classe && typeof estClasseEtendue === "function" && estClasseEtendue(classe.niveau_base)) {
+    dessinerPageBulletinEtendu(doc, classe, periode, eleve, res, nbTotal, estNouvellePage);
+    return;
+  }
   if (classe && estCollege(classe.niveau_base)) {
     dessinerPageBulletinCollege(doc, classe, periode, eleve, res, nbTotal, estNouvellePage, contexte);
     return;
@@ -3112,7 +3213,56 @@ function calculerSyntheseRapportGeneral({ ecole, periode, classes = [], eleves =
   }
   totaux.meilleursEleves = tousElevesEvalues.slice(0, 3);
 
-  return { ecole, periode, classesData, totaux };
+  // Séparation propre des rapports par cycle (Multi-cycles VIP / établissements mixtes)
+  let parCycle = [];
+  const typesOrdre = (typeof TYPES_ETABLISSEMENT !== "undefined" && Array.isArray(TYPES_ETABLISSEMENT))
+    ? TYPES_ETABLISSEMENT.map(t => t.id)
+    : ["primaire", "college", "lycee_general", "lycee_technique", "professionnel", "centre_formation"];
+  const classesParCycleMap = new Map();
+  classesEcole.forEach(cls => {
+    const tCls = typeof detecterTypeClasse === "function"
+      ? (detecterTypeClasse(cls.niveau_base) || (typeof estCollege === "function" && estCollege(cls.niveau_base) ? "college" : "primaire"))
+      : ((typeof estCollege === "function" && estCollege(cls.niveau_base)) ? "college" : "primaire");
+    if (!classesParCycleMap.has(tCls)) classesParCycleMap.set(tCls, []);
+    classesParCycleMap.get(tCls).push(cls);
+  });
+  if (classesParCycleMap.size > 1) {
+    typesOrdre.forEach(cycleId => {
+      const subset = classesParCycleMap.get(cycleId);
+      if (!subset || !subset.length) return;
+      const subSynth = calculerSyntheseRapportGeneral({
+        ecole,
+        periode,
+        classes: subset,
+        eleves: elevesEcole,
+        notes: notesEcole
+      });
+      const infoC = typeof getInfoTypeEtablissement === "function"
+        ? getInfoTypeEtablissement(cycleId)
+        : { id: cycleId, label: cycleId, icone: "🏫" };
+      parCycle.push({
+        cycleId,
+        label: infoC.label,
+        icone: infoC.icone,
+        classesData: subSynth.classesData,
+        totaux: subSynth.totaux
+      });
+    });
+  } else if (classesParCycleMap.size === 1) {
+    const [[cycleId, subset]] = Array.from(classesParCycleMap.entries());
+    const infoC = typeof getInfoTypeEtablissement === "function"
+      ? getInfoTypeEtablissement(cycleId)
+      : { id: cycleId, label: cycleId, icone: "🏫" };
+    parCycle = [{
+      cycleId,
+      label: infoC.label,
+      icone: infoC.icone,
+      classesData,
+      totaux
+    }];
+  }
+
+  return { ecole, periode, classesData, totaux, parCycle };
 }
 
 async function telechargerPdfRapportGeneral(params = {}) {

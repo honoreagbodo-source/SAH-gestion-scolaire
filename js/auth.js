@@ -141,6 +141,19 @@ async function seConnecter(emailOuIdentifiant, motDePasse, ecoleId = null) {
     ecoleSelectionnee = null;
   }
 
+  // Vérification anti-force brute (serveur prioritaire, repli local 5 échecs / 15 min)
+  if (typeof window !== "undefined" && window.SAH_SECURITY && typeof window.SAH_SECURITY.verifierBlocageConnexionSecurisee === "function") {
+    try {
+      const etatBloc = await window.SAH_SECURITY.verifierBlocageConnexionSecurisee(saisieMin);
+      if (etatBloc && etatBloc.bloque) {
+        const minRest = Math.max(1, Math.ceil((Number(etatBloc.secondes_restantes) || 60) / 60));
+        throw new Error(`Trop de tentatives de connexion échouées. Réessayez dans environ ${minRest} minute${minRest > 1 ? "s" : ""}.`);
+      }
+    } catch (errBloc) {
+      if (errBloc?.message && errBloc.message.includes("Trop de tentatives")) throw errBloc;
+    }
+  }
+
   // Déconnexion préventive terminée avant la nouvelle authentification
   try {
     if (typeof supabaseClient !== "undefined" && supabaseClient.auth) {
@@ -158,6 +171,15 @@ async function seConnecter(emailOuIdentifiant, motDePasse, ecoleId = null) {
         const { data: ecDb } = await supabaseClient.from("ecoles").select("*").eq("id", ecoleSelectionnee).maybeSingle();
         if (ecDb) ecoleChoisie = ecDb;
       } catch (_) {}
+      if (!ecoleChoisie && typeof supabaseClient.rpc === "function") {
+        try {
+          const { data: ann } = await supabaseClient.rpc("lister_ecoles_annuaire_public");
+          if (Array.isArray(ann)) {
+            const match = ann.find(e => e && String(e.id) === String(ecoleSelectionnee));
+            if (match) ecoleChoisie = match;
+          }
+        } catch (_) {}
+      }
     }
 
     if (!ecoleChoisie) {
@@ -368,6 +390,16 @@ async function seConnecter(emailOuIdentifiant, motDePasse, ecoleId = null) {
   }
 
   if (!motDePasseValide) {
+    if (typeof window !== "undefined" && window.SAH_SECURITY && typeof window.SAH_SECURITY.enregistrerTentativeConnexionSecurisee === "function") {
+      try {
+        await window.SAH_SECURITY.enregistrerTentativeConnexionSecurisee({
+          identifiant: saisieMin,
+          ecoleId: ecoleSelectionnee || null,
+          success: false,
+          reason: authErreurCode || "Identifiants invalides"
+        });
+      } catch (_) {}
+    }
     throw new Error("Nom d'utilisateur ou mot de passe incorrect.");
   }
 
@@ -484,13 +516,239 @@ async function seConnecter(emailOuIdentifiant, motDePasse, ecoleId = null) {
     }
   } catch (_) {}
 
+  if (typeof window !== "undefined" && window.SAH_SECURITY && typeof window.SAH_SECURITY.enregistrerTentativeConnexionSecurisee === "function") {
+    try {
+      await window.SAH_SECURITY.enregistrerTentativeConnexionSecurisee({
+        identifiant: profilFinal.email || saisieMin,
+        ecoleId: finalEcoleId || null,
+        success: true,
+        reason: "Connexion réussie"
+      });
+    } catch (_) {}
+  }
+
   return profilFinal;
 }
 
+const SAH_AVIS_STORAGE_KEY = "SAH_AVIS_UTILISATEURS";
+const SAH_LABELS_ETOILES = {
+  1: "Très insuffisant",
+  2: "Insuffisant",
+  3: "Correct",
+  4: "Très bien",
+  5: "Excellent !"
+};
+
+function _escAuthAvis(v) {
+  if (typeof escapeHtml === "function") return escapeHtml(v);
+  if (v === null || v === undefined) return "";
+  return String(v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+
+function _normaliserNoteAvis(note) {
+  const n = parseInt(note, 10);
+  if (!Number.isFinite(n) || n < 1 || n > 5) return 0;
+  return n;
+}
+
+function _lireAvisLocaux() {
+  if (typeof localStorage === "undefined") return [];
+  try {
+    const raw = JSON.parse(localStorage.getItem(SAH_AVIS_STORAGE_KEY) || "[]");
+    return Array.isArray(raw) ? raw : [];
+  } catch (_) {
+    return [];
+  }
+}
+
+function _sauvegarderAvisLocaux(liste) {
+  if (typeof localStorage === "undefined") return;
+  try {
+    const propre = Array.isArray(liste) ? liste.slice(0, 250) : [];
+    localStorage.setItem(SAH_AVIS_STORAGE_KEY, JSON.stringify(propre));
+  } catch (_) {}
+}
+
+function _estUuidValideAvis(val) {
+  return typeof val === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val);
+}
+
 /**
- * Déconnexion complète de l'application
+ * Enregistre une note (1 à 5 étoiles) laissée par un utilisateur lors de la déconnexion.
+ * Stockée dans Supabase (table public.avis_utilisateurs) avec repli localStorage garanti.
  */
-async function seDeconnecter() {
+async function enregistrerAvisUtilisateur({ note, commentaire = "", pageOrigine = "" } = {}) {
+  const noteValide = _normaliserNoteAvis(note);
+  if (!noteValide) return { ok: false, skipped: true, reason: "note_invalide" };
+
+  let profil = (typeof window !== "undefined" && window.MON_PROFIL_ACTIF) ? window.MON_PROFIL_ACTIF : null;
+  if (!profil && typeof localStorage !== "undefined") {
+    try {
+      profil = JSON.parse(localStorage.getItem("SAH_ACTIVE_USER_PROFILE") || "null");
+    } catch (_) {}
+  }
+
+  let ecoleObj = (typeof window !== "undefined" && window.ECOLE_ACTIVE_CONFIG) ? window.ECOLE_ACTIVE_CONFIG : null;
+  if (!ecoleObj && profil?.ecoles) {
+    ecoleObj = Array.isArray(profil.ecoles) ? profil.ecoles[0] : profil.ecoles;
+  }
+
+  const rawEcoleId = profil?.ecole_id || ecoleObj?.id || (typeof localStorage !== "undefined" ? localStorage.getItem("SAH_ECOLE_ACTIVE_ID") : null) || null;
+  const ecoleIdPropre = _estUuidValideAvis(String(rawEcoleId || "")) ? String(rawEcoleId) : null;
+  const userIdPropre = _estUuidValideAvis(String(profil?.id || "")) ? String(profil.id) : null;
+
+  const nomEcoleCache = (typeof localStorage !== "undefined" ? localStorage.getItem("SAH_ECOLE_ACTIVE_NOM") : "") || "";
+  let ecoleNom = ecoleObj?.nom || nomEcoleCache || "";
+  if (ecoleNom && (ecoleNom === "undefined" || ecoleNom === "null")) ecoleNom = "";
+  if (!ecoleNom && profil?.role === "super_admin") ecoleNom = "Réseau Global (Fondateur)";
+
+  const commPropre = String(commentaire || "").trim().slice(0, 500);
+  const pagePropre = String(pageOrigine || (typeof window !== "undefined" && window.location ? window.location.pathname.split("/").pop() : "") || "index.html").slice(0, 120);
+  const maintenantIso = new Date().toISOString();
+
+  const emailPropre = profil?.email && !String(profil.email).toLowerCase().endsWith("@sah-ecole.local")
+    ? String(profil.email).trim()
+    : (profil?.identifiant ? String(profil.identifiant).trim() : "");
+
+  const entreeLocale = {
+    id: "local_" + Date.now() + "_" + Math.random().toString(36).slice(2, 8),
+    user_id: userIdPropre,
+    user_nom: String(profil?.nom_complet || profil?.identifiant || "Utilisateur").trim().slice(0, 120),
+    user_email: emailPropre.slice(0, 150),
+    user_role: String(profil?.role || "inconnu").slice(0, 40),
+    ecole_id: ecoleIdPropre,
+    ecole_nom: ecoleNom.slice(0, 160),
+    note: noteValide,
+    commentaire: commPropre || null,
+    page_origine: pagePropre,
+    created_at: maintenantIso,
+    source: "local"
+  };
+
+  let sauvegardeServeur = false;
+  let idServeur = null;
+
+  try {
+    if (typeof supabaseClient !== "undefined" && supabaseClient && typeof supabaseClient.from === "function") {
+      const payloadDb = {
+        user_id: userIdPropre,
+        user_nom: entreeLocale.user_nom,
+        user_email: entreeLocale.user_email || null,
+        user_role: entreeLocale.user_role,
+        ecole_id: ecoleIdPropre,
+        ecole_nom: entreeLocale.ecole_nom || null,
+        note: noteValide,
+        commentaire: commPropre || null,
+        page_origine: pagePropre
+      };
+      const reqInsert = supabaseClient.from("avis_utilisateurs").insert(payloadDb).select("id, created_at").maybeSingle();
+      const res = await Promise.race([
+        reqInsert,
+        new Promise(resolve => setTimeout(() => resolve({ error: { message: "timeout" } }), 1800))
+      ]);
+      if (res && !res.error && res.data?.id) {
+        sauvegardeServeur = true;
+        idServeur = res.data.id;
+        entreeLocale.id = res.data.id;
+        entreeLocale.created_at = res.data.created_at || maintenantIso;
+        entreeLocale.source = "supabase";
+      } else if (res && !res.error) {
+        sauvegardeServeur = true;
+        entreeLocale.source = "supabase";
+      }
+    }
+  } catch (err) {
+    console.warn("Notice sauvegarde avis Supabase:", err);
+  }
+
+  const locaux = _lireAvisLocaux();
+  locaux.unshift(entreeLocale);
+  _sauvegarderAvisLocaux(locaux);
+
+  return { ok: true, serveur: sauvegardeServeur, id: idServeur || entreeLocale.id, avis: entreeLocale };
+}
+
+/**
+ * Liste les avis & notes des utilisateurs (réservé au Super Admin / Créateur).
+ * Fusionne les avis Supabase et les avis locaux en attente sans doublon.
+ */
+async function listerAvisUtilisateursSuperAdmin({ limite = 300 } = {}) {
+  let serveur = [];
+  let erreurServeur = null;
+
+  try {
+    if (typeof supabaseClient !== "undefined" && supabaseClient && typeof supabaseClient.from === "function") {
+      const { data, error } = await supabaseClient
+        .from("avis_utilisateurs")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .limit(limite);
+      if (error) {
+        erreurServeur = error;
+      } else if (Array.isArray(data)) {
+        serveur = data.map(item => ({ ...item, source: "supabase" }));
+      }
+    }
+  } catch (err) {
+    erreurServeur = err;
+  }
+
+  const locaux = _lireAvisLocaux();
+  const idsVus = new Set(serveur.map(i => String(i.id || "")).filter(Boolean));
+  const empreintesVues = new Set(
+    serveur.map(i => `${i.user_id || ""}|${i.note}|${String(i.commentaire || "").trim()}|${String(i.created_at || "").slice(0, 16)}`)
+  );
+
+  const fusion = [...serveur];
+  locaux.forEach(item => {
+    if (!item || !item.note) return;
+    if (item.id && idsVus.has(String(item.id))) return;
+    const emp = `${item.user_id || ""}|${item.note}|${String(item.commentaire || "").trim()}|${String(item.created_at || "").slice(0, 16)}`;
+    if (empreintesVues.has(emp)) return;
+    fusion.push({ ...item, source: item.source || "local" });
+  });
+
+  fusion.sort((a, b) => (Date.parse(b.created_at || 0) || 0) - (Date.parse(a.created_at || 0) || 0));
+  return { avis: fusion.slice(0, limite), erreurServeur };
+}
+
+/**
+ * Supprime un avis utilisateur (Super Admin uniquement).
+ */
+async function supprimerAvisUtilisateurSuperAdmin(id) {
+  if (!id) return { ok: false };
+  const idStr = String(id);
+  let erreurServeur = null;
+
+  if (_estUuidValideAvis(idStr) && typeof supabaseClient !== "undefined" && supabaseClient && typeof supabaseClient.from === "function") {
+    try {
+      const { error } = await supabaseClient.from("avis_utilisateurs").delete().eq("id", idStr);
+      if (error) erreurServeur = error;
+    } catch (err) {
+      erreurServeur = err;
+    }
+  }
+
+  const locaux = _lireAvisLocaux().filter(i => String(i?.id || "") !== idStr);
+  _sauvegarderAvisLocaux(locaux);
+
+  return { ok: !erreurServeur, erreurServeur };
+}
+
+/**
+ * Exécution immédiate de la déconnexion (sans modale de confirmation).
+ */
+async function executerDeconnexionImmediate() {
+  if (typeof window !== "undefined" && window.SAH_SECURITY && typeof window.SAH_SECURITY.journaliserEvenementSecurite === "function") {
+    try {
+      await window.SAH_SECURITY.journaliserEvenementSecurite({
+        operation: "LOGOUT",
+        severity: "info",
+        tableName: "auth",
+        details: "Déconnexion utilisateur"
+      });
+    } catch (_) {}
+  }
   try {
     if (typeof supabaseClient !== "undefined" && supabaseClient.auth) {
       await supabaseClient.auth.signOut();
@@ -499,8 +757,199 @@ async function seDeconnecter() {
     console.warn("Notice déconnexion:", e);
   }
   purgerSessionLocale();
+  if (typeof window !== "undefined" && window.location) {
+    window.location.href = "connexion.html";
+  }
+}
 
-  window.location.href = "connexion.html";
+/**
+ * Modale personnalisée de confirmation de déconnexion avec notation 1 à 5 étoiles (facultative).
+ */
+function demanderConfirmationDeconnexion() {
+  if (typeof document === "undefined" || !document.body) {
+    return executerDeconnexionImmediate();
+  }
+
+  const existante = document.getElementById("sahModalConfirmationDeconnexion");
+  if (existante) existante.remove();
+
+  let noteSelectionnee = 0;
+  let enCours = false;
+
+  const overlay = document.createElement("div");
+  overlay.id = "sahModalConfirmationDeconnexion";
+  overlay.setAttribute("role", "dialog");
+  overlay.setAttribute("aria-modal", "true");
+  overlay.setAttribute("aria-labelledby", "sahTitreDeconnexionModal");
+  overlay.style.cssText = "position:fixed;inset:0;z-index:99999;background:rgba(15,23,42,0.62);backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;padding:16px;animation:fadeInSahDeco 0.16s ease-out;";
+
+  if (!document.getElementById("sahStyleDeconnexionModal")) {
+    const style = document.createElement("style");
+    style.id = "sahStyleDeconnexionModal";
+    style.textContent = `
+      @keyframes fadeInSahDeco { from { opacity:0; } to { opacity:1; } }
+      #sahModalConfirmationDeconnexion .sah-deco-etoile {
+        background: transparent;
+        border: none;
+        padding: 4px 5px;
+        font-size: 32px;
+        line-height: 1;
+        cursor: pointer;
+        color: #CBD5E1;
+        transition: transform 0.12s ease, color 0.12s ease;
+      }
+      #sahModalConfirmationDeconnexion .sah-deco-etoile.active,
+      #sahModalConfirmationDeconnexion .sah-deco-etoile.survol {
+        color: #F59E0B;
+        transform: scale(1.12);
+      }
+      #sahModalConfirmationDeconnexion .sah-deco-etoile:focus-visible {
+        outline: 2px solid #F59E0B;
+        border-radius: 6px;
+      }
+    `;
+    document.head.appendChild(style);
+  }
+
+  overlay.innerHTML = `
+    <div style="background:#FFFFFF;border-radius:16px;max-width:440px;width:100%;box-shadow:0 24px 60px rgba(15,23,42,0.35);overflow:hidden;border:1px solid #E2E8F0;font-family:inherit;">
+      <div style="background:linear-gradient(135deg,#0F172A 0%,#1E3A5F 100%);padding:18px 22px;color:#FFFFFF;display:flex;align-items:center;justify-content:space-between;gap:12px;">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <span style="font-size:22px;line-height:1;">↩️</span>
+          <div>
+            <h3 id="sahTitreDeconnexionModal" style="margin:0;font-size:17px;font-weight:800;color:#FFFFFF;">Confirmer la déconnexion</h3>
+            <p style="margin:2px 0 0 0;font-size:12px;color:#CBD5E1;">SAH Gestion Scolaire</p>
+          </div>
+        </div>
+        <button type="button" id="sahBtnFermerModalDeco" aria-label="Fermer" style="background:rgba(255,255,255,0.12);border:none;color:#FFFFFF;width:30px;height:30px;border-radius:8px;cursor:pointer;font-size:15px;font-weight:700;">✕</button>
+      </div>
+      <div style="padding:20px 22px;">
+        <p style="margin:0 0 16px 0;font-size:14px;color:#334155;line-height:1.5;">
+          Voulez-vous vraiment vous déconnecter de votre compte ?
+        </p>
+
+        <div style="background:#FFFBEB;border:1.5px solid #FDE68A;border-radius:12px;padding:14px 16px;margin-bottom:16px;">
+          <div style="font-size:13px;font-weight:800;color:#92400E;margin-bottom:4px;text-align:center;">
+            ⭐ Notez SAH Gestion Scolaire <span style="font-weight:600;color:#B45309;">(facultatif)</span>
+          </div>
+          <div style="font-size:11.5px;color:#92400E;opacity:0.85;text-align:center;margin-bottom:8px;">
+            Votre avis aide directement le créateur à améliorer la plateforme.
+          </div>
+          <div id="sahZoneEtoilesDeco" style="display:flex;justify-content:center;gap:4px;" role="radiogroup" aria-label="Note de 1 à 5 étoiles">
+            ${[1, 2, 3, 4, 5].map(n => `
+              <button type="button" class="sah-deco-etoile" data-note="${n}" role="radio" aria-checked="false" aria-label="${n} étoile${n > 1 ? "s" : ""} sur 5 — ${_escAuthAvis(SAH_LABELS_ETOILES[n])}" title="${n}/5 — ${_escAuthAvis(SAH_LABELS_ETOILES[n])}">★</button>
+            `).join("")}
+          </div>
+          <div id="sahLibelleEtoileDeco" style="min-height:18px;text-align:center;font-size:12.5px;font-weight:700;color:#B45309;margin-top:4px;"></div>
+          <textarea id="sahCommentaireAvisDeco" maxlength="500" rows="2" placeholder="Un mot ou une suggestion pour le créateur ? (facultatif)" style="width:100%;box-sizing:border-box;margin-top:10px;padding:8px 10px;border:1px solid #FCD34D;border-radius:8px;font-size:12.5px;font-family:inherit;background:#FFFFFF;color:#1E293B;resize:vertical;"></textarea>
+        </div>
+
+        <div id="sahMsgMerciDeco" style="display:none;background:#ECFDF5;border:1.5px solid #6EE7B7;color:#065F46;padding:10px 12px;border-radius:10px;font-size:13px;font-weight:700;text-align:center;margin-bottom:14px;"></div>
+
+        <div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;">
+          <button type="button" id="sahBtnAnnulerDeco" style="padding:10px 16px;border-radius:9px;border:1.5px solid #CBD5E1;background:#FFFFFF;color:#334155;font-size:13.5px;font-weight:700;cursor:pointer;">
+            Annuler
+          </button>
+          <button type="button" id="sahBtnConfirmerDeco" style="padding:10px 18px;border-radius:9px;border:none;background:linear-gradient(135deg,#DC2626 0%,#B91C1C 100%);color:#FFFFFF;font-size:13.5px;font-weight:800;cursor:pointer;box-shadow:0 4px 12px rgba(220,38,38,0.28);">
+            ↩ Se déconnecter
+          </button>
+        </div>
+      </div>
+    </div>
+  `;
+
+  document.body.appendChild(overlay);
+
+  const etoiles = Array.from(overlay.querySelectorAll(".sah-deco-etoile"));
+  const libelle = overlay.querySelector("#sahLibelleEtoileDeco");
+  const txtCommentaire = overlay.querySelector("#sahCommentaireAvisDeco");
+  const msgMerci = overlay.querySelector("#sahMsgMerciDeco");
+  const btnAnnuler = overlay.querySelector("#sahBtnAnnulerDeco");
+  const btnFermer = overlay.querySelector("#sahBtnFermerModalDeco");
+  const btnConfirmer = overlay.querySelector("#sahBtnConfirmerDeco");
+
+  const actualiserEtoiles = (survol = 0) => {
+    const cible = survol || noteSelectionnee;
+    etoiles.forEach(btn => {
+      const val = parseInt(btn.dataset.note, 10);
+      btn.classList.toggle("active", noteSelectionnee > 0 && val <= noteSelectionnee);
+      btn.classList.toggle("survol", survol > 0 && val <= survol);
+      btn.setAttribute("aria-checked", noteSelectionnee === val ? "true" : "false");
+    });
+    if (libelle) {
+      libelle.textContent = cible ? `${cible}/5 — ${SAH_LABELS_ETOILES[cible]}` : "";
+    }
+  };
+
+  const fermerModal = () => {
+    if (enCours) return;
+    document.removeEventListener("keydown", onKeyDown);
+    overlay.remove();
+  };
+
+  const onKeyDown = (e) => {
+    if (e.key === "Escape") fermerModal();
+  };
+  document.addEventListener("keydown", onKeyDown);
+
+  etoiles.forEach(btn => {
+    const val = parseInt(btn.dataset.note, 10);
+    btn.addEventListener("mouseenter", () => actualiserEtoiles(val));
+    btn.addEventListener("mouseleave", () => actualiserEtoiles(0));
+    btn.addEventListener("click", () => {
+      noteSelectionnee = (noteSelectionnee === val) ? 0 : val;
+      actualiserEtoiles(0);
+    });
+  });
+
+  if (btnAnnuler) btnAnnuler.addEventListener("click", fermerModal);
+  if (btnFermer) btnFermer.addEventListener("click", fermerModal);
+  overlay.addEventListener("click", (e) => {
+    if (e.target === overlay) fermerModal();
+  });
+
+  if (btnConfirmer) {
+    btnConfirmer.addEventListener("click", async () => {
+      if (enCours) return;
+      enCours = true;
+      btnConfirmer.disabled = true;
+      if (btnAnnuler) btnAnnuler.disabled = true;
+      if (btnFermer) btnFermer.disabled = true;
+      btnConfirmer.textContent = noteSelectionnee > 0 ? "Envoi de votre note..." : "Déconnexion...";
+
+      if (noteSelectionnee > 0) {
+        try {
+          await enregistrerAvisUtilisateur({
+            note: noteSelectionnee,
+            commentaire: txtCommentaire ? txtCommentaire.value : "",
+            pageOrigine: (typeof window !== "undefined" && window.location) ? window.location.pathname.split("/").pop() : ""
+          });
+          if (msgMerci) {
+            msgMerci.textContent = `🙏 Merci pour votre note de ${noteSelectionnee}/5 ! Déconnexion en cours...`;
+            msgMerci.style.display = "block";
+          }
+          await new Promise(resolve => setTimeout(resolve, 650));
+        } catch (_) {}
+      }
+
+      document.removeEventListener("keydown", onKeyDown);
+      await executerDeconnexionImmediate();
+    });
+  }
+}
+
+/**
+ * Déconnexion de l'application (avec confirmation et notation 1–5 étoiles par défaut).
+ * Passer { forceDirect: true } pour une déconnexion immédiate (ex: session expirée).
+ */
+async function seDeconnecter(options = {}) {
+  if (options && options.forceDirect === true) {
+    return executerDeconnexionImmediate();
+  }
+  if (typeof document !== "undefined" && document.body) {
+    return demanderConfirmationDeconnexion();
+  }
+  return executerDeconnexionImmediate();
 }
 
 /**
@@ -919,6 +1368,103 @@ function estEmailReelValide(emailBrut) {
   if (em.endsWith("@sah-ecole.local")) return false;
   if (em === "honoreagbodo@gmail.com") return false;
   return true;
+}
+
+function normaliserIdentifiantConnexion(str) {
+  return String(str || "")
+    .trim()
+    .toLowerCase()
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, ".")
+    .replace(/\.+/g, ".")
+    .replace(/^\.+|\.+$/g, "")
+    .slice(0, 50);
+}
+
+function resoudreIdentifiantEtEmailConnexion({ identifiantBrut = "", emailBrut = "", nomComplet = "" } = {}) {
+  const rawIdent = String(identifiantBrut || "").trim();
+  const rawEmail = String(emailBrut || "").trim().toLowerCase();
+
+  let emailReel = rawEmail;
+  let identSaisi = rawIdent;
+
+  // Rétrocompatibilité : si l'utilisateur saisit une adresse e-mail dans le champ identifiant
+  if (!emailReel && identSaisi.includes("@")) {
+    emailReel = identSaisi.toLowerCase();
+    identSaisi = "";
+  }
+
+  if (emailReel && !estEmailReelValide(emailReel)) {
+    throw new Error("Veuillez saisir une adresse Gmail ou e-mail valide (ex: nom@gmail.com), ou laisser ce champ vide.");
+  }
+
+  if (identSaisi && /\s/.test(identSaisi)) {
+    throw new Error("L'identifiant de connexion ne doit contenir aucun espace (ex: paul.mensah).");
+  }
+
+  let identifiant = identSaisi
+    ? normaliserIdentifiantConnexion(identSaisi)
+    : (emailReel
+        ? normaliserIdentifiantConnexion(emailReel.split("@")[0])
+        : normaliserIdentifiantConnexion(nomComplet));
+
+  if (!identifiant || identifiant.length < 3 || !/^[a-z0-9._-]+$/.test(identifiant)) {
+    throw new Error("Veuillez choisir un identifiant de connexion d'au moins 3 caractères (lettres, chiffres, point ou tiret).");
+  }
+  if (identifiant === "honore") {
+    throw new Error("Cet identifiant est réservé. Veuillez en choisir un autre (ex: honore.mensah).");
+  }
+
+  const emailAuth = emailReel || identifiantVersEmail(identifiant);
+  return {
+    identifiant,
+    emailAuth,
+    emailReel: emailReel || "",
+    aEmailReel: Boolean(emailReel)
+  };
+}
+
+async function rechercherCompteParIdentifiant(identifiantRaw) {
+  const identifiant = normaliserIdentifiantConnexion(identifiantRaw);
+  if (!identifiant || identifiant.length < 3) return { existe: false, profil: null };
+
+  const preparerApercu = (p) => {
+    if (!p) return null;
+    const clean = _nettoyerProfilSession(p);
+    return clean;
+  };
+
+  const estConnecteServeur = typeof supabaseClient?.estConnecteASupabase === "function" && supabaseClient.estConnecteASupabase();
+
+  if (estConnecteServeur) {
+    try {
+      const { data: dbById } = await supabaseClient.from("profiles")
+        .select("id, email, identifiant, nom_complet, role, ecole_id, classe_id, titre")
+        .eq("identifiant", identifiant)
+        .maybeSingle();
+      if (dbById && String(dbById.identifiant || "").trim().toLowerCase() === identifiant) {
+        return { existe: true, profil: preparerApercu(dbById) };
+      }
+    } catch (_) {}
+
+    try {
+      if (supabaseClient && typeof supabaseClient.rpc === "function") {
+        const { data: rpcMatch } = await supabaseClient.rpc("rechercher_profil_connexion", { p_email: identifiant });
+        const rec = Array.isArray(rpcMatch) ? rpcMatch[0] : rpcMatch;
+        if (rec && rec.id && String(rec.identifiant || "").trim().toLowerCase() === identifiant) {
+          return { existe: true, profil: preparerApercu(rec) };
+        }
+      }
+    } catch (_) {}
+  } else {
+    const store = typeof getLocalStore === "function" ? getLocalStore() : null;
+    if (store && Array.isArray(store.profiles)) {
+      const localMatch = store.profiles.find(p => String(p.identifiant || "").trim().toLowerCase() === identifiant);
+      if (localMatch) return { existe: true, profil: preparerApercu(localMatch) };
+    }
+  }
+
+  return { existe: false, profil: null };
 }
 
 /**
@@ -1711,6 +2257,11 @@ if (typeof window !== "undefined") {
   window.correspondProfil = correspondProfil;
   window.seConnecter = seConnecter;
   window.seDeconnecter = seDeconnecter;
+  window.executerDeconnexionImmediate = executerDeconnexionImmediate;
+  window.demanderConfirmationDeconnexion = demanderConfirmationDeconnexion;
+  window.enregistrerAvisUtilisateur = enregistrerAvisUtilisateur;
+  window.listerAvisUtilisateursSuperAdmin = listerAvisUtilisateursSuperAdmin;
+  window.supprimerAvisUtilisateurSuperAdmin = supprimerAvisUtilisateurSuperAdmin;
   window.getMonProfil = getMonProfil;
   window.getSessionActuelle = getSessionActuelle;
   window.verifierSession = verifierSession;
@@ -1718,6 +2269,9 @@ if (typeof window !== "undefined") {
   window.resoudreEmail = resoudreEmail;
   window.normaliserTelephoneE164 = normaliserTelephoneE164;
   window.estEmailReelValide = estEmailReelValide;
+  window.normaliserIdentifiantConnexion = normaliserIdentifiantConnexion;
+  window.resoudreIdentifiantEtEmailConnexion = resoudreIdentifiantEtEmailConnexion;
+  window.rechercherCompteParIdentifiant = rechercherCompteParIdentifiant;
   window.rechercherCompteParEmail = rechercherCompteParEmail;
   window.connecterProfilDirectement = connecterProfilDirectement;
   window.genererCleRecuperationLocale = genererCleRecuperationLocale;

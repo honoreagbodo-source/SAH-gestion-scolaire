@@ -48,6 +48,18 @@ async function listerEcoles() {
       supabaseErreur = e;
       console.warn("Notice chargement ecoles Supabase:", e);
     }
+
+    // Repli sécurisé : annuaire public minimal (id, nom, lieu, type_etablissement uniquement)
+    if (!ecolesSupabase.length && typeof supabaseClient.rpc === "function") {
+      try {
+        const resAnn = await supabaseClient.rpc("lister_ecoles_annuaire_public");
+        if (!resAnn.error && Array.isArray(resAnn.data) && resAnn.data.length) {
+          ecolesSupabase = resAnn.data;
+          supabaseOk = true;
+          supabaseErreur = null;
+        }
+      } catch (_) {}
+    }
   }
 
   if (typeof window !== "undefined") {
@@ -196,51 +208,77 @@ async function listerEcoles() {
 }
 
 async function creerEcole(nom, lieu, telephone, iepp, devise, dre) {
-  const nomNettoye = nom.trim().toUpperCase();
-  const appelerRpcEcole = async () => {
-    const { data: rpcData, error: rpcErr } = await supabaseClient.rpc("creer_nouvelle_ecole", {
-      p_nom: nomNettoye,
-      p_lieu: lieu || "",
-      p_telephone: telephone || "",
-      p_iepp: iepp || "",
-      p_devise: devise || "",
-      p_dre: dre || ""
-    });
-    if (rpcErr) {
-      if (rpcErr.code === "42501" || (rpcErr.message && rpcErr.message.toLowerCase().includes("row-level security"))) {
-        rpcErr.isRlsEcoles = true;
+  const nomNettoye = String(nom || "").trim().replace(/\s+/g, " ").toUpperCase();
+  const lieuNettoye = String(lieu || "").trim();
+
+  // Prévention doublon établissement (nom + lieu)
+  if (typeof verifierDoublonEcole === "function") {
+    let existantes = [];
+    try { existantes = await listerEcoles(); } catch (_) {}
+    const verifDup = verifierDoublonEcole({ nom: nomNettoye, lieu: lieuNettoye }, existantes);
+    if (verifDup.estDoublon) {
+      throw new Error(`⛔ ${verifDup.message}`);
+    }
+  }
+
+  const execCreation = async () => {
+    const appelerRpcEcole = async () => {
+      const { data: rpcData, error: rpcErr } = await supabaseClient.rpc("creer_nouvelle_ecole", {
+        p_nom: nomNettoye,
+        p_lieu: lieuNettoye,
+        p_telephone: telephone || "",
+        p_iepp: iepp || "",
+        p_devise: devise || "",
+        p_dre: dre || ""
+      });
+      if (rpcErr) {
+        if (rpcErr.code === "23505") {
+          throw new Error(`⛔ Un établissement nommé "${nomNettoye}" (${lieuNettoye || "même localité"}) existe déjà.`);
+        }
+        if (rpcErr.code === "42501" || (rpcErr.message && rpcErr.message.toLowerCase().includes("row-level security"))) {
+          rpcErr.isRlsEcoles = true;
+        }
+        throw rpcErr;
       }
-      throw rpcErr;
+      if (rpcData) {
+        return typeof rpcData === "string" ? JSON.parse(rpcData) : rpcData;
+      }
+      throw new Error("Impossible d'enregistrer l'établissement sur le serveur.");
+    };
+
+    let estConnecteAuth = false;
+    try {
+      const sessRes = await supabaseClient.auth.getSession();
+      estConnecteAuth = Boolean(sessRes?.data?.session?.user?.id);
+    } catch (_) {}
+
+    // Pendant l'inscription (sans session auth active), passer directement par la RPC sécurisée
+    if (!estConnecteAuth && typeof supabaseClient.rpc === "function") {
+      return await appelerRpcEcole();
     }
-    if (rpcData) {
-      return typeof rpcData === "string" ? JSON.parse(rpcData) : rpcData;
+
+    // Sinon, tentative d'insertion directe avec repli RPC si RLS bloque
+    const { data, error } = await supabaseClient.from("ecoles")
+      .insert({ nom: nomNettoye, lieu: lieuNettoye, telephone, iepp, devise, dre })
+      .select().single();
+
+    if (!error && data) return data;
+
+    if (error && error.code === "23505") {
+      throw new Error(`⛔ Un établissement nommé "${nomNettoye}" (${lieuNettoye || "même localité"}) existe déjà.`);
     }
-    throw new Error("Impossible d'enregistrer l'établissement sur le serveur.");
+
+    if (error && (error.code === "42501" || (error.message && error.message.toLowerCase().includes("row-level security")))) {
+      return await appelerRpcEcole();
+    }
+
+    throw error;
   };
 
-  let estConnecteAuth = false;
-  try {
-    const sessRes = await supabaseClient.auth.getSession();
-    estConnecteAuth = Boolean(sessRes?.data?.session?.user?.id);
-  } catch (_) {}
-
-  // Pendant l'inscription (sans session auth active), passer directement par la RPC sécurisée
-  if (!estConnecteAuth && typeof supabaseClient.rpc === "function") {
-    return await appelerRpcEcole();
+  if (typeof executerAvecVerrouAntiDoubleClic === "function") {
+    return await executerAvecVerrouAntiDoubleClic(`creer_ecole_${nomNettoye}_${lieuNettoye}`.toLowerCase(), execCreation);
   }
-
-  // Sinon, tentative d'insertion directe avec repli RPC si RLS bloque
-  const { data, error } = await supabaseClient.from("ecoles")
-    .insert({ nom: nomNettoye, lieu, telephone, iepp, devise, dre })
-    .select().single();
-
-  if (!error && data) return data;
-
-  if (error && (error.code === "42501" || (error.message && error.message.toLowerCase().includes("row-level security")))) {
-    return await appelerRpcEcole();
-  }
-
-  throw error;
+  return await execCreation();
 }
 
 async function modifierEcole(ecoleId, champs) {
@@ -365,7 +403,58 @@ async function getEcoleById(ecoleId) {
 async function enregistrerRenseignementsEcole(ecoleId, champs) {
   if (!ecoleId) throw new Error("Identifiant d'école manquant");
 
-  const nouveauLogo = champs.logo_url !== undefined ? champs.logo_url : champs.logo;
+  // Protection défensive : empêcher la modification du type d'établissement
+  // par un utilisateur non super_admin ou lorsqu'un abonnement actif/en attente existe.
+  const champsFiltres = { ...(champs || {}) };
+  if (champsFiltres.type_etablissement !== undefined) {
+    let roleActif = "";
+    try {
+      if (typeof window !== "undefined" && window.MON_PROFIL?.role) {
+        roleActif = String(window.MON_PROFIL.role).toLowerCase().trim();
+      } else if (typeof localStorage !== "undefined") {
+        const profilCache = JSON.parse(localStorage.getItem("SAH_ACTIVE_USER_PROFILE") || "null");
+        if (profilCache?.role) roleActif = String(profilCache.role).toLowerCase().trim();
+      }
+    } catch (_) {}
+
+    let ecRef = null;
+    try {
+      const storeRef = typeof getLocalStore === "function" ? getLocalStore() : null;
+      if (storeRef && Array.isArray(storeRef.ecoles)) {
+        ecRef = storeRef.ecoles.find(e => e && e.id === ecoleId) || null;
+      }
+      if (!ecRef && typeof window !== "undefined" && window.ECOLE_ACTIVE_CONFIG?.id === ecoleId) {
+        ecRef = window.ECOLE_ACTIVE_CONFIG;
+      }
+      if (!ecRef && typeof localStorage !== "undefined") {
+        ecRef = JSON.parse(localStorage.getItem("SAH_ECOLE_" + ecoleId) || "null");
+      }
+    } catch (_) {}
+
+    const typeActuel = (typeof getTypeEtablissementExplicite === "function" && ecRef)
+      ? getTypeEtablissementExplicite(ecRef)
+      : String(ecRef?.type_etablissement || "").toLowerCase().trim();
+    const typeDemande = String(champsFiltres.type_etablissement || "").toLowerCase().trim();
+    const aboRef = (typeof getAbonnementEcole === "function" && ecRef) ? getAbonnementEcole(ecRef) : null;
+    const aAboBloquant = Boolean(
+      aboRef && (
+        (aboRef.plan && aboRef.plan !== "gratuit" && aboRef.statut === "actif") ||
+        aboRef.paiement_en_attente ||
+        aboRef.statut === "en_attente" ||
+        aboRef.statut === "en_cours"
+      )
+    );
+
+    if (roleActif && roleActif !== "super_admin") {
+      console.warn("SAH Sécurité : modification de type_etablissement ignorée (réservée au Super Admin).");
+      delete champsFiltres.type_etablissement;
+    } else if (aAboBloquant && typeActuel && typeDemande !== typeActuel) {
+      console.warn("SAH Sécurité : modification de type_etablissement bloquée (abonnement actif ou paiement en attente).");
+      delete champsFiltres.type_etablissement;
+    }
+  }
+
+  const nouveauLogo = champsFiltres.logo_url !== undefined ? champsFiltres.logo_url : champsFiltres.logo;
   if (nouveauLogo !== undefined) {
     if (nouveauLogo && String(nouveauLogo).trim().length > 0) {
       if (typeof enregistrerLogoEcoleLocal === "function") {
@@ -389,10 +478,10 @@ async function enregistrerRenseignementsEcole(ecoleId, champs) {
   if (store && Array.isArray(store.ecoles)) {
     const idx = store.ecoles.findIndex(e => e.id === ecoleId);
     if (idx !== -1) {
-      store.ecoles[idx] = { ...store.ecoles[idx], ...champs };
+      store.ecoles[idx] = { ...store.ecoles[idx], ...champsFiltres };
       ecoleLocale = store.ecoles[idx];
     } else {
-      ecoleLocale = { id: ecoleId, ...champs };
+      ecoleLocale = { id: ecoleId, ...champsFiltres };
       store.ecoles.push(ecoleLocale);
     }
     if (typeof saveLocalStore === "function") saveLocalStore(store);
@@ -400,11 +489,11 @@ async function enregistrerRenseignementsEcole(ecoleId, champs) {
 
   if (typeof window !== "undefined") {
     if (!window.ECOLE_ACTIVE_CONFIG || window.ECOLE_ACTIVE_CONFIG.id === ecoleId) {
-      window.ECOLE_ACTIVE_CONFIG = { ...(window.ECOLE_ACTIVE_CONFIG || {}), ...champs, id: ecoleId };
+      window.ECOLE_ACTIVE_CONFIG = { ...(window.ECOLE_ACTIVE_CONFIG || {}), ...champsFiltres, id: ecoleId };
     }
-    if (champs.bareme_config) {
+    if (champsFiltres.bareme_config) {
       try {
-        const baremeStr = typeof champs.bareme_config === "string" ? champs.bareme_config : JSON.stringify(champs.bareme_config);
+        const baremeStr = typeof champsFiltres.bareme_config === "string" ? champsFiltres.bareme_config : JSON.stringify(champsFiltres.bareme_config);
         localStorage.setItem("SAH_BAREME_CONFIG", baremeStr);
         localStorage.setItem("SAH_BAREME_CONFIG_" + ecoleId, baremeStr);
       } catch (_) {}
@@ -413,9 +502,9 @@ async function enregistrerRenseignementsEcole(ecoleId, champs) {
 
   // Préparer un payload Supabase propre (sans champs superflus)
   // Sauvegarder aussi les champs étendus, le barème et le logo dans [SAH_CONFIG] au cas où la table Supabase n'ait que les colonnes de base
-  let deviseEnrichie = champs.devise;
-  const aChampsEtendus = ["pays", "region", "adresse", "email", "telephones"].some(k => champs[k] !== undefined);
-  const aBaremeConfig = champs.bareme_config !== undefined;
+  let deviseEnrichie = champsFiltres.devise;
+  const aChampsEtendus = ["pays", "region", "adresse", "email", "telephones", "type_etablissement", "mode_organisation_pedagogique", "regles_calcul", "config_extension"].some(k => champsFiltres[k] !== undefined);
+  const aBaremeConfig = champsFiltres.bareme_config !== undefined;
   const aChangementLogo = nouveauLogo !== undefined;
   if (aChampsEtendus || aBaremeConfig || aChangementLogo) {
     let baseDev = deviseEnrichie !== undefined
@@ -436,15 +525,19 @@ async function enregistrerRenseignementsEcole(ecoleId, champs) {
     if (aChampsEtendus) {
       cfg.infos_ecole = {
         ...(cfg.infos_ecole || {}),
-        ...(champs.pays !== undefined ? { pays: champs.pays } : {}),
-        ...(champs.region !== undefined ? { region: champs.region } : {}),
-        ...(champs.adresse !== undefined ? { adresse: champs.adresse } : {}),
-        ...(champs.email !== undefined ? { email: champs.email } : {}),
-        ...(champs.telephones !== undefined ? { telephones: champs.telephones } : {})
+        ...(champsFiltres.pays !== undefined ? { pays: champsFiltres.pays } : {}),
+        ...(champsFiltres.region !== undefined ? { region: champsFiltres.region } : {}),
+        ...(champsFiltres.adresse !== undefined ? { adresse: champsFiltres.adresse } : {}),
+        ...(champsFiltres.email !== undefined ? { email: champsFiltres.email } : {}),
+        ...(champsFiltres.telephones !== undefined ? { telephones: champsFiltres.telephones } : {})
       };
+      if (champsFiltres.type_etablissement !== undefined) cfg.type_etablissement = champsFiltres.type_etablissement;
+      if (champsFiltres.mode_organisation_pedagogique !== undefined) cfg.mode_organisation_pedagogique = champsFiltres.mode_organisation_pedagogique;
+      if (champsFiltres.regles_calcul !== undefined) cfg.regles_calcul = champsFiltres.regles_calcul;
+      if (champsFiltres.config_extension !== undefined) cfg.config_extension = champsFiltres.config_extension;
     }
     if (aBaremeConfig) {
-      let baremeObj = champs.bareme_config;
+      let baremeObj = champsFiltres.bareme_config;
       if (typeof baremeObj === "string") {
         try { baremeObj = JSON.parse(baremeObj); } catch (_) {}
       }
@@ -460,7 +553,7 @@ async function enregistrerRenseignementsEcole(ecoleId, champs) {
     deviseEnrichie = `${partiePropre} [SAH_CONFIG]${JSON.stringify(cfg)}`;
   }
 
-  const champsAvecBackup = deviseEnrichie !== undefined ? { ...champs, devise: deviseEnrichie } : { ...champs };
+  const champsAvecBackup = deviseEnrichie !== undefined ? { ...champsFiltres, devise: deviseEnrichie } : { ...champsFiltres };
 
   try {
     if (typeof localStorage !== "undefined") {
@@ -470,7 +563,7 @@ async function enregistrerRenseignementsEcole(ecoleId, champs) {
   } catch (_) {}
 
   const payloadSupabase = {};
-  const colonnesValides = ["nom", "lieu", "telephone", "iepp", "devise", "dre", "pays", "region", "adresse", "email", "telephones", "bareme_config", "logo_url"];
+  const colonnesValides = ["nom", "lieu", "telephone", "iepp", "devise", "dre", "pays", "region", "adresse", "email", "telephones", "bareme_config", "logo_url", "type_etablissement", "mode_organisation_pedagogique", "regles_calcul", "config_extension"];
   colonnesValides.forEach(k => {
     if (champsAvecBackup[k] !== undefined) payloadSupabase[k] = champsAvecBackup[k];
   });
@@ -773,25 +866,26 @@ async function verifierMembrePersonnelExistant(ecoleId, { identifiant, nom_compl
     const pNom = norm(p.nom_complet);
     const pTel = (p.telephone || "").replace(/[^0-9]/g, "");
     const pEmail = (p.email || "").toLowerCase().trim();
+    const memeEcole = Boolean(ecoleId && p.ecole_id && String(p.ecole_id) === String(ecoleId));
 
-    // 1. Même identifiant
-    if (identNorm && pIdent && identNorm === pIdent) {
+    // 1. Même identifiant (uniquement dans le même établissement si ecoleId précisé, ou global lors d'une création d'école)
+    if (identNorm && pIdent && identNorm === pIdent && (!ecoleId || memeEcole)) {
       return { existe: true, raison: "identifiant", message: `L'identifiant "${identifiant}" est déjà utilisé par ${p.nom_complet}.`, profil: p };
     }
-    // 2. Même nom exact dans la même école
-    if (nomNorm && pNom && nomNorm === pNom && (!ecoleId || p.ecole_id === ecoleId)) {
+    // 2. Même nom exact STRICTEMENT dans la même école (un enseignant peut exercer dans 2 écoles indépendantes)
+    if (nomNorm && pNom && nomNorm === pNom && memeEcole) {
       return { existe: true, raison: "nom", message: `Un membre nommé "${p.nom_complet}" existe déjà dans cet établissement (Rôle : ${p.role || 'En attente'}).`, profil: p };
     }
-    // 3. Même téléphone (si fourni)
-    if (telNorm && telNorm.length >= 8 && pTel && pTel.length >= 8 && (telNorm === pTel || telNorm.slice(-8) === pTel.slice(-8))) {
+    // 3. Même téléphone STRICTEMENT dans la même école
+    if (telNorm && telNorm.length >= 8 && pTel && pTel.length >= 8 && (telNorm === pTel || telNorm.slice(-8) === pTel.slice(-8)) && (!ecoleId || memeEcole)) {
       return { existe: true, raison: "telephone", message: `Le numéro de téléphone "${telephone}" est déjà associé au compte de ${p.nom_complet}.`, profil: p };
     }
-    // 4. Même email
-    if (emailNorm && pEmail && emailNorm === pEmail) {
+    // 4. Même email (l'adresse e-mail d'authentification est unique par compte)
+    if (emailNorm && pEmail && emailNorm === pEmail && (!ecoleId || memeEcole || !pEmail.endsWith("@sah-ecole.local"))) {
       return { existe: true, raison: "email", message: `L'adresse e-mail "${email}" est déjà enregistrée pour ${p.nom_complet}.`, profil: p };
     }
     // 5. Rôle unique (ex: directeur dans un même établissement)
-    if (role === "directeur" && p.role === "directeur" && ecoleId && p.ecole_id === ecoleId) {
+    if (role === "directeur" && p.role === "directeur" && memeEcole) {
       return { existe: true, raison: "role_unique", message: `Cet établissement possède déjà un Directeur en fonction (${p.nom_complet}).`, profil: p };
     }
   }
@@ -800,49 +894,78 @@ async function verifierMembrePersonnelExistant(ecoleId, { identifiant, nom_compl
 }
 
 async function creerClasse(ecoleId, niveauBase, suffixe, anneeScolaire) {
-  const nom = suffixe ? (niveauBase + " " + suffixe) : niveauBase;
-  const appelerRpcClasse = async () => {
-    const { data: rpcData, error: rpcErr } = await supabaseClient.rpc("creer_nouvelle_classe", {
-      p_ecole_id: ecoleId,
-      p_niveau_base: niveauBase,
-      p_suffixe: suffixe || "",
-      p_annee_scolaire: anneeScolaire || "2026-2027"
-    });
-    if (rpcErr) {
-      if (rpcErr.code === "42501" || (rpcErr.message && rpcErr.message.toLowerCase().includes("row-level security"))) {
-        rpcErr.isRlsClasses = true;
+  const nom = (suffixe ? (niveauBase + " " + suffixe) : niveauBase).trim().replace(/\s+/g, " ");
+  const anneeNorm = String(anneeScolaire || "2026-2027").trim() || "2026-2027";
+
+  // Prévention doublon classe dans le MÊME établissement et la MÊME année scolaire
+  if (typeof verifierDoublonClasse === "function" && ecoleId) {
+    try {
+      const classesExistantes = await listerClasses(ecoleId);
+      const verifCls = verifierDoublonClasse(ecoleId, nom, anneeNorm, classesExistantes);
+      if (verifCls.estDoublon) {
+        throw new Error(`⛔ ${verifCls.message}`);
       }
-      throw rpcErr;
+    } catch (e) {
+      if (e && e.message && e.message.startsWith("⛔")) throw e;
     }
-    if (rpcData) {
-      return typeof rpcData === "string" ? JSON.parse(rpcData) : rpcData;
+  }
+
+  const execClasse = async () => {
+    const appelerRpcClasse = async () => {
+      const { data: rpcData, error: rpcErr } = await supabaseClient.rpc("creer_nouvelle_classe", {
+        p_ecole_id: ecoleId,
+        p_niveau_base: niveauBase,
+        p_suffixe: suffixe || "",
+        p_annee_scolaire: anneeNorm
+      });
+      if (rpcErr) {
+        if (rpcErr.code === "23505") {
+          throw new Error(`⛔ La classe "${nom}" existe déjà dans cet établissement pour l'année scolaire ${anneeNorm}.`);
+        }
+        if (rpcErr.code === "42501" || (rpcErr.message && rpcErr.message.toLowerCase().includes("row-level security"))) {
+          rpcErr.isRlsClasses = true;
+        }
+        throw rpcErr;
+      }
+      if (rpcData) {
+        return typeof rpcData === "string" ? JSON.parse(rpcData) : rpcData;
+      }
+      throw new Error("Impossible d'enregistrer la classe sur le serveur.");
+    };
+
+    let estConnecteAuth = false;
+    try {
+      const sessRes = await supabaseClient.auth.getSession();
+      estConnecteAuth = Boolean(sessRes?.data?.session?.user?.id);
+    } catch (_) {}
+
+    // Pendant l'inscription (sans session auth active), passer directement par la RPC sécurisée
+    if (!estConnecteAuth && typeof supabaseClient.rpc === "function") {
+      return await appelerRpcClasse();
     }
-    throw new Error("Impossible d'enregistrer la classe sur le serveur.");
+
+    // Sinon, tentative d'insertion directe avec repli RPC si RLS bloque
+    const { data, error } = await supabaseClient.from("classes")
+      .insert({ ecole_id: ecoleId, nom, niveau_base: niveauBase, annee_scolaire: anneeNorm })
+      .select().single();
+
+    if (!error && data) return data;
+
+    if (error && error.code === "23505") {
+      throw new Error(`⛔ La classe "${nom}" existe déjà dans cet établissement pour l'année scolaire ${anneeNorm}.`);
+    }
+
+    if (error && (error.code === "42501" || (error.message && error.message.toLowerCase().includes("row-level security")))) {
+      return await appelerRpcClasse();
+    }
+
+    throw error;
   };
 
-  let estConnecteAuth = false;
-  try {
-    const sessRes = await supabaseClient.auth.getSession();
-    estConnecteAuth = Boolean(sessRes?.data?.session?.user?.id);
-  } catch (_) {}
-
-  // Pendant l'inscription (sans session auth active), passer directement par la RPC sécurisée
-  if (!estConnecteAuth && typeof supabaseClient.rpc === "function") {
-    return await appelerRpcClasse();
+  if (typeof executerAvecVerrouAntiDoubleClic === "function") {
+    return await executerAvecVerrouAntiDoubleClic(`creer_classe_${ecoleId}_${nom}_${anneeNorm}`.toLowerCase(), execClasse);
   }
-
-  // Sinon, tentative d'insertion directe avec repli RPC si RLS bloque
-  const { data, error } = await supabaseClient.from("classes")
-    .insert({ ecole_id: ecoleId, nom, niveau_base: niveauBase, annee_scolaire: anneeScolaire })
-    .select().single();
-
-  if (!error && data) return data;
-
-  if (error && (error.code === "42501" || (error.message && error.message.toLowerCase().includes("row-level security")))) {
-    return await appelerRpcClasse();
-  }
-
-  throw error;
+  return await execClasse();
 }
 
 async function supprimerClasse(classeId) {
@@ -1066,22 +1189,45 @@ async function listerEleves(classeId) {
   const { data, error } = await supabaseClient.from("eleves")
     .select("*").eq("classe_id", classeId).order("nom");
   if (error) throw error;
-  return data;
+  return (data || []).filter(e => typeof estEleveArchive !== "function" || !estEleveArchive(e));
+}
+
+async function listerElevesEcole(ecoleId) {
+  if (!ecoleId) return [];
+  const { data, error } = await supabaseClient.from("eleves")
+    .select("*").eq("ecole_id", ecoleId).order("nom");
+  if (error) {
+    console.warn("Erreur chargement élèves école:", error);
+    return [];
+  }
+  return (data || []).filter(e => typeof estEleveArchive !== "function" || !estEleveArchive(e));
 }
 
 async function compterElevesEcole(ecoleId) {
   if (!ecoleId) return 0;
-  const { count, error } = await supabaseClient.from("eleves")
-    .select("id", { count: "exact", head: true })
+  const { data, error } = await supabaseClient.from("eleves")
+    .select("id, statut_eleve, archived_at")
     .eq("ecole_id", ecoleId);
   if (error) {
-    console.warn("Erreur décompte élèves:", error);
-    return 0;
+    // Repli si les colonnes d'archivage ne sont pas encore présentes
+    const resFallback = await supabaseClient.from("eleves")
+      .select("id", { count: "exact", head: true })
+      .eq("ecole_id", ecoleId);
+    if (resFallback.error) {
+      console.warn("Erreur décompte élèves:", resFallback.error);
+      return 0;
+    }
+    return resFallback.count || 0;
   }
-  return count || 0;
+  return (data || []).filter(e => typeof estEleveArchive !== "function" || !estEleveArchive(e)).length;
 }
 
 async function ajouterEleveDb(ecoleId, classeId, nom, sexe, anneeScolaire, informations = {}) {
+  const { _ignorerAlerteDoublon, _idempotencyKey, ...infosPropres } = informations || {};
+  const nomPropre = String(nom || "").trim().replace(/\s+/g, " ");
+  const sexeNorm = typeof normaliserSexeCle === "function" ? (normaliserSexeCle(sexe) || sexe || "M") : (sexe || "M");
+  const anneeNorm = String(anneeScolaire || "2026-2027").trim() || "2026-2027";
+
   // Contrôle strict de l'abonnement pour le démarrage de l'inscription des élèves
   if (ecoleId && typeof verifierQuotaEleves === "function") {
     try {
@@ -1101,30 +1247,135 @@ async function ajouterEleveDb(ecoleId, classeId, nom, sexe, anneeScolaire, infor
     }
   }
 
-  const { data, error } = await supabaseClient.from("eleves")
-    .insert({ ecole_id: ecoleId, classe_id: classeId, nom: nom.trim(), sexe, annee_scolaire: anneeScolaire, ...informations })
-    .select().single();
-  if (error) throw error;
-  if (typeof enregistrerActiviteUtilisateur === "function") {
-    enregistrerActiviteUtilisateur({
-      actionCode: "eleve_ajouter",
-      actionLabel: "A inscrit un élève",
-      details: `${nom.trim()}${sexe ? " (" + sexe + ")" : ""}`,
-      ecoleIdOverride: ecoleId || null
-    }).catch(() => {});
+  // Vérification anti-doublon stricte à l'INTÉRIEUR de l'établissement (SEXE OBLIGATOIRE)
+  if (ecoleId && typeof verifierDoublonEleve === "function") {
+    try {
+      const existants = await listerElevesEcole(ecoleId);
+      const verifDup = verifierDoublonEleve(ecoleId, {
+        nom: nomPropre,
+        sexe: sexeNorm,
+        annee_scolaire: anneeNorm,
+        date_naissance: infosPropres.date_naissance || null,
+        numero_eleve: infosPropres.numero_eleve || null,
+        matricule: infosPropres.matricule || null
+      }, existants);
+      if (verifDup.estDoublon) {
+        const errDup = new Error(`⛔ ${verifDup.message}`);
+        errDup.code = "DOUBLON_ELEVE_EXACT";
+        errDup.doublonInfo = verifDup;
+        throw errDup;
+      }
+      if (!_ignorerAlerteDoublon && verifDup.niveau === "alerte") {
+        const errProb = new Error(`⚠️ ${verifDup.message}`);
+        errProb.code = "DOUBLON_ELEVE_PROBABLE";
+        errProb.doublonInfo = verifDup;
+        throw errProb;
+      }
+    } catch (e) {
+      if (e && (e.code === "DOUBLON_ELEVE_EXACT" || e.code === "DOUBLON_ELEVE_PROBABLE")) throw e;
+    }
   }
-  return data;
+
+  const cleIdem = _idempotencyKey || (typeof genererCleIdempotence === "function"
+    ? genererCleIdempotence("el", ecoleId, anneeNorm, nomPropre, sexeNorm, infosPropres.date_naissance || "")
+    : null);
+
+  const execAjout = async () => {
+    const payload = {
+      ecole_id: ecoleId,
+      classe_id: classeId,
+      nom: nomPropre,
+      sexe: sexeNorm,
+      annee_scolaire: anneeNorm,
+      ...infosPropres
+    };
+    const payloadAvecIdem = cleIdem ? { ...payload, idempotency_key: cleIdem } : payload;
+
+    let res = await supabaseClient.from("eleves")
+      .insert(payloadAvecIdem)
+      .select().single();
+
+    // Si la colonne idempotency_key n'existe pas encore (sql/24 non exécuté), réessayer sans elle
+    if (res.error && cleIdem && String(res.error.message || "").toLowerCase().includes("idempotency_key")) {
+      res = await supabaseClient.from("eleves")
+        .insert(payload)
+        .select().single();
+    }
+
+    if (res.error) {
+      if (res.error.code === "23505") {
+        throw new Error(`⛔ Doublon bloqué : l'élève "${nomPropre}" (${sexeNorm === "F" ? "Fille" : "Garçon"}) ou ce matricule existe déjà dans cet établissement pour l'année ${anneeNorm}.`);
+      }
+      throw res.error;
+    }
+
+    const data = res.data;
+    if (typeof enregistrerActiviteUtilisateur === "function") {
+      enregistrerActiviteUtilisateur({
+        actionCode: "eleve_ajouter",
+        actionLabel: "A inscrit un élève",
+        details: `${nomPropre}${sexeNorm ? " (" + sexeNorm + ")" : ""}`,
+        ecoleIdOverride: ecoleId || null
+      }).catch(() => {});
+    }
+    return data;
+  };
+
+  if (typeof executerAvecVerrouAntiDoubleClic === "function") {
+    return await executerAvecVerrouAntiDoubleClic(`ajout_eleve_${ecoleId}_${anneeNorm}_${nomPropre}_${sexeNorm}`.toLowerCase(), execAjout);
+  }
+  return await execAjout();
 }
 
 async function modifierEleveDb(eleveId, nom, sexe, informations = {}) {
+  const { _ignorerAlerteDoublon, ecole_id: ecoleIdInfo, annee_scolaire: anneeInfo, ...infosPropres } = informations || {};
+  const nomPropre = String(nom || "").trim().replace(/\s+/g, " ");
+  const sexeNorm = typeof normaliserSexeCle === "function" ? (normaliserSexeCle(sexe) || sexe || "M") : (sexe || "M");
+
+  // Vérification doublon avant modification (exclure la fiche elle-même)
+  if (typeof verifierDoublonEleve === "function") {
+    try {
+      let ecId = ecoleIdInfo || null;
+      let anneeAct = anneeInfo || "2026-2027";
+      if (!ecId) {
+        const { data: elCurr } = await supabaseClient.from("eleves").select("ecole_id, annee_scolaire").eq("id", eleveId).maybeSingle();
+        if (elCurr) {
+          ecId = elCurr.ecole_id;
+          if (!anneeInfo && elCurr.annee_scolaire) anneeAct = elCurr.annee_scolaire;
+        }
+      }
+      if (ecId) {
+        const existants = await listerElevesEcole(ecId);
+        const verifDup = verifierDoublonEleve(ecId, {
+          nom: nomPropre,
+          sexe: sexeNorm,
+          annee_scolaire: anneeAct,
+          date_naissance: infosPropres.date_naissance || null,
+          numero_eleve: infosPropres.numero_eleve || null,
+          matricule: infosPropres.matricule || null
+        }, existants, { exclureId: eleveId });
+        if (verifDup.estDoublon) {
+          throw new Error(`⛔ ${verifDup.message}`);
+        }
+      }
+    } catch (e) {
+      if (e && e.message && e.message.startsWith("⛔")) throw e;
+    }
+  }
+
   const { error } = await supabaseClient.from("eleves")
-    .update({ nom: nom.trim(), sexe, ...informations }).eq("id", eleveId);
-  if (error) throw error;
+    .update({ nom: nomPropre, sexe: sexeNorm, ...infosPropres }).eq("id", eleveId);
+  if (error) {
+    if (error.code === "23505") {
+      throw new Error(`⛔ Doublon bloqué : un autre élève identique (même sexe / matricule) existe déjà dans cet établissement.`);
+    }
+    throw error;
+  }
   if (typeof enregistrerActiviteUtilisateur === "function") {
     enregistrerActiviteUtilisateur({
       actionCode: "eleve_modifier",
       actionLabel: "A modifié un élève",
-      details: nom ? nom.trim() : eleveId
+      details: nomPropre || eleveId
     }).catch(() => {});
   }
 }

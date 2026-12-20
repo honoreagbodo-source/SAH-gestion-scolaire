@@ -161,39 +161,87 @@ const FORMULES_PREDEFINIES = [
   },
   {
     id: "primaire_avec_bulletin",
-    nom: "École Primaire (Avec bulletins)",
+    nom: "Primaire + Bulletins (1 cycle)",
     classesMax: 15,
     elevesMax: 999999,
     prixBase: 10000,
     cycleAutorise: "primaire",
     bulletinsInclus: true,
     modules: ["notes_bulletins"],
-    badge: "⭐ Primaire 15 classes max · 9 mois · Bulletins",
-    description: "École primaire seule (limite 15 classes, valable 9 mois) avec saisie des notes, classements, relevés et bulletins PDF inclus."
+    badge: "⭐ 1 cycle (Primaire) · 15 classes · 9 mois",
+    description: "Un seul cycle : École primaire (Maternelle à CM2, limite 15 classes, valable 9 mois) avec saisie des notes, classements, relevés et bulletins PDF inclus."
   },
   {
     id: "college_seul",
-    nom: "Collège Seul (4 classes)",
+    nom: "Collège (1 cycle)",
     classesMax: 4,
     elevesMax: 999999,
     prixBase: 10000,
     cycleAutorise: "college",
     bulletinsInclus: true,
     modules: ["notes_bulletins"],
-    badge: "4 classes · 9 mois · Tous trimestres",
-    description: "Collège seul (jusqu'à 4 classes : 6e à 3e, valable 9 mois) avec tous les bulletins officiels de tous les trimestres."
+    badge: "📘 1 cycle (Collège) · 4 classes · 9 mois",
+    description: "Un seul cycle : Collège (6e à 3e, jusqu'à 4 classes, valable 9 mois) avec professeurs par matière, coefficients et bulletins officiels."
+  },
+  {
+    id: "lycee_general_seul",
+    nom: "Lycée Général (1 cycle)",
+    classesMax: 12,
+    elevesMax: 999999,
+    prixBase: 10000,
+    cycleAutorise: "lycee_general",
+    bulletinsInclus: true,
+    modules: ["notes_bulletins"],
+    badge: "🎓 1 cycle (Lycée général) · 9 mois",
+    description: "Un seul cycle : Lycée d'enseignement général (séries A4, C, D & personnalisées, valable 9 mois) avec bulletins PDF, rangs classe/série/niveau et PV de délibération."
+  },
+  {
+    id: "lycee_technique_seul",
+    nom: "Lycée Technique (1 cycle)",
+    classesMax: 12,
+    elevesMax: 999999,
+    prixBase: 10000,
+    cycleAutorise: "lycee_technique",
+    bulletinsInclus: true,
+    modules: ["notes_bulletins"],
+    badge: "⚙️ 1 cycle (Lycée technique) · 9 mois",
+    description: "Un seul cycle : Lycée technique (séries G1–G3, F1–F4 & spécialités, valable 9 mois) avec TP, évaluations professionnelles, bulletins et PV PDF."
+  },
+  {
+    id: "professionnel_seul",
+    nom: "Établissement Professionnel (1 cycle)",
+    classesMax: 12,
+    elevesMax: 999999,
+    prixBase: 10000,
+    cycleAutorise: "professionnel",
+    bulletinsInclus: true,
+    modules: ["notes_bulletins"],
+    badge: "🛠️ 1 cycle (Professionnel) · 9 mois",
+    description: "Un seul cycle : Établissement d'enseignement professionnel (filières, ateliers, stages, valable 9 mois) avec bulletins pro et attestations PDF."
+  },
+  {
+    id: "centre_formation_seul",
+    nom: "Centre de Formation (1 cycle)",
+    classesMax: 12,
+    elevesMax: 999999,
+    prixBase: 10000,
+    cycleAutorise: "centre_formation",
+    bulletinsInclus: true,
+    modules: ["notes_bulletins"],
+    badge: "🧰 1 cycle (Formation) · 9 mois",
+    description: "Un seul cycle : Centre de formation professionnelle et technique (modes modulaire, semestriel, trimestriel ou session, valable 9 mois) avec certificats et attestations PDF."
   },
   {
     id: "vip",
-    nom: "VIP (Classes illimitées)",
+    nom: "VIP — Tout inclus (Illimité)",
     classesMax: 999,
     elevesMax: 999999,
     prixBase: 22000,
     cycleAutorise: "tous",
     bulletinsInclus: true,
     modules: ["notes_bulletins"],
-    badge: "👑 Illimité toute l'année scolaire (9 mois)",
-    description: "Classes et élèves illimités pendant 9 mois (Primaire + Collège), bulletins de tous les trimestres et toutes options."
+    badge: "👑 Tous cycles & formations · Illimité (9 mois)",
+    description: "Accès complet illimité pendant 9 mois : Primaire, Collège, Lycée général, Lycée technique, Établissement professionnel et Centre de formation. Tous bulletins, relevés, attestations, certificats et PV PDF inclus."
   }
 ];
 
@@ -211,6 +259,19 @@ function resoudreFormuleParId(planRaw) {
     "primaire_10000": "primaire_avec_bulletin",
     "college": "college_seul",
     "college_seul": "college_seul",
+    "lycee": "lycee_general_seul",
+    "lycee_general": "lycee_general_seul",
+    "lycee_general_seul": "lycee_general_seul",
+    "lycee_technique": "lycee_technique_seul",
+    "lycee_technique_seul": "lycee_technique_seul",
+    "technique": "lycee_technique_seul",
+    "professionnel": "professionnel_seul",
+    "professionnel_seul": "professionnel_seul",
+    "pro_seul": "professionnel_seul",
+    "centre_formation": "centre_formation_seul",
+    "centre_formation_seul": "centre_formation_seul",
+    "formation": "centre_formation_seul",
+    "formation_seul": "centre_formation_seul",
     "pro": "vip",
     "sur_mesure": "vip",
     "institutionnel": "vip",
@@ -250,32 +311,72 @@ const PASS_TELECHARGEMENT_RAPIDE = [
   {
     id: "primaire_avec_bulletin",
     planCible: "primaire_avec_bulletin",
-    nom: "Primaire + Bulletins",
+    nom: "Primaire + Bulletins (1 cycle)",
     quota: 999999,
     montant: 10000,
     inclutBulletins: true,
-    badge: "⭐ Jusqu'à 15 classes · 9 mois",
-    description: "École primaire seule (limite 15 classes, 9 mois) avec tous les bulletins PDF inclus."
+    badge: "⭐ 1 cycle · Jusqu'à 15 classes · 9 mois",
+    description: "Cycle Primaire seul (limite 15 classes, 9 mois) avec tous les bulletins PDF inclus."
   },
   {
     id: "college_seul",
     planCible: "college_seul",
-    nom: "Collège (4 classes)",
+    nom: "Collège (1 cycle · 4 classes)",
     quota: 999999,
     montant: 10000,
     inclutBulletins: true,
-    badge: "🎓 Tous trimestres · 9 mois",
-    description: "Collège seul (4 classes, 9 mois) avec bulletins de tous les trimestres inclus."
+    badge: "📘 1 cycle · Tous trimestres · 9 mois",
+    description: "Cycle Collège seul (4 classes, 9 mois) avec bulletins de tous les trimestres inclus."
+  },
+  {
+    id: "lycee_general_seul",
+    planCible: "lycee_general_seul",
+    nom: "Lycée Général (1 cycle)",
+    quota: 999999,
+    montant: 10000,
+    inclutBulletins: true,
+    badge: "🎓 1 cycle · Séries A4, C, D · 9 mois",
+    description: "Lycée général seul (9 mois) : séries, bulletins PDF, classements multi-niveaux et PV."
+  },
+  {
+    id: "lycee_technique_seul",
+    planCible: "lycee_technique_seul",
+    nom: "Lycée Technique (1 cycle)",
+    quota: 999999,
+    montant: 10000,
+    inclutBulletins: true,
+    badge: "⚙️ 1 cycle · Séries G1–G3, F1–F4 · 9 mois",
+    description: "Lycée technique seul (9 mois) : filières, TP, stages, bulletins techniques et PV PDF."
+  },
+  {
+    id: "professionnel_seul",
+    planCible: "professionnel_seul",
+    nom: "Établissement Pro (1 cycle)",
+    quota: 999999,
+    montant: 10000,
+    inclutBulletins: true,
+    badge: "🛠️ 1 cycle · Ateliers & stages · 9 mois",
+    description: "Établissement professionnel seul (9 mois) : filières, bulletins pro et attestations PDF."
+  },
+  {
+    id: "centre_formation_seul",
+    planCible: "centre_formation_seul",
+    nom: "Centre de Formation (1 cycle)",
+    quota: 999999,
+    montant: 10000,
+    inclutBulletins: true,
+    badge: "🧰 1 cycle · Modulaire / Session · 9 mois",
+    description: "Centre de formation seul (9 mois) : modules, certificats, attestations et relevés PDF."
   },
   {
     id: "vip",
     planCible: "vip",
-    nom: "VIP Classes Illimitées",
+    nom: "VIP — Tout inclus (Illimité)",
     quota: 999999,
     montant: 22000,
     inclutBulletins: true,
-    badge: "👑 Année scolaire (9 mois)",
-    description: "Classes illimitées (Primaire & Collège) et tous les bulletins pendant 9 mois."
+    badge: "👑 Tous cycles & formations · 9 mois",
+    description: "Tout inclus (Primaire, Collège, Lycée général, Lycée technique, Pro & Centre de formation) — classes & documents illimités (9 mois)."
   }
 ];
 
@@ -656,6 +757,10 @@ function getAbonnementEcole(ecole) {
     "primaire_avec_bulletin": 3,
     "college": 3,
     "college_seul": 3,
+    "lycee_general_seul": 3,
+    "lycee_technique_seul": 3,
+    "professionnel_seul": 3,
+    "centre_formation_seul": 3,
     "pro": 4,
     "sur_mesure": 4,
     "institutionnel": 4,
@@ -753,7 +858,8 @@ function getAbonnementEcole(ecole) {
       : (typeof config.bulletins_inclus === "boolean" ? config.bulletins_inclus : formuleActive.bulletinsInclus));
   const paiementEnAttente = config.paiement_en_attente || null;
   const paiementRefuse = config.paiement_refuse || null;
-  const typeCompte = config.type_compte || (plan === "basique" || planCandidate === "basique" || paiementEnAttente?.plan_demande === "basique" ? "solo" : (["primaire_sans_bulletin", "primaire_avec_bulletin", "college_seul", "vip"].includes(plan) || ["primaire_sans_bulletin", "primaire_avec_bulletin", "college_seul", "vip"].includes(planCandidate) ? "ecole" : null));
+  const PLANS_ECOLE_IDS = ["primaire_sans_bulletin", "primaire_avec_bulletin", "college_seul", "lycee_general_seul", "lycee_technique_seul", "professionnel_seul", "centre_formation_seul", "vip"];
+  const typeCompte = config.type_compte || (plan === "basique" || planCandidate === "basique" || paiementEnAttente?.plan_demande === "basique" ? "solo" : (PLANS_ECOLE_IDS.includes(plan) || PLANS_ECOLE_IDS.includes(planCandidate) ? "ecole" : null));
   const estSolo = Boolean(config.est_solo === true || typeCompte === "solo" || plan === "basique" || planCandidate === "basique" || paiementEnAttente?.plan_demande === "basique");
   const cycleAutorise = (plan === "basique" || estSolo) ? "primaire" : (config.cycle_autorise || formuleActive.cycleAutorise || "tous");
 
@@ -864,7 +970,23 @@ function encoderDeviseAbonnement(deviseTexte, abonnementData) {
     dateFinFinal = abonnementData.date_fin || calculerDateFin9Mois(dateDebutFinal);
   }
 
+  const typeEtabFinal = abonnementData.type_etablissement !== undefined
+    ? abonnementData.type_etablissement
+    : (cfgExistante.type_etablissement || undefined);
+  const cyclesAutorisesFinal = Array.isArray(abonnementData.cycles_autorises) && abonnementData.cycles_autorises.length > 0
+    ? abonnementData.cycles_autorises
+    : (Array.isArray(cfgExistante.cycles_autorises) && cfgExistante.cycles_autorises.length > 0
+      ? cfgExistante.cycles_autorises
+      : undefined);
+  const nbCyclesFinal = cyclesAutorisesFinal
+    ? cyclesAutorisesFinal.length
+    : (abonnementData.nb_cycles !== undefined ? Number(abonnementData.nb_cycles) : (cfgExistante.nb_cycles || undefined));
+  const modeOrgFinal = abonnementData.mode_organisation_pedagogique !== undefined
+    ? abonnementData.mode_organisation_pedagogique
+    : (cfgExistante.mode_organisation_pedagogique || undefined);
+
   const config = {
+    ...cfgExistante,
     plan: plan,
     nom_plan: abonnementData.nom_plan || formule.nom,
     nb_classes_max: nbClasses,
@@ -875,6 +997,10 @@ function encoderDeviseAbonnement(deviseTexte, abonnementData) {
     statut: statutFinal,
     type_compte: typeCompte || (estSolo ? "solo" : undefined),
     est_solo: estSolo || undefined,
+    type_etablissement: typeEtabFinal,
+    cycles_autorises: cyclesAutorisesFinal,
+    nb_cycles: nbCyclesFinal,
+    mode_organisation_pedagogique: modeOrgFinal,
     paiement_en_attente: paiementEnAttente || undefined,
     paiement_refuse: paiementRefuse || undefined,
     date_debut: dateDebutFinal,
@@ -895,11 +1021,15 @@ function encoderDeviseAbonnement(deviseTexte, abonnementData) {
  * En cas d'abonnement en cours, on ne peut évoluer que vers une formule supérieure compatible.
  */
 const EVOLUTIONS_PLANS_SUIVANTS = {
-  gratuit: ["basique", "primaire_sans_bulletin", "primaire_avec_bulletin", "college_seul", "vip"],
-  basique: ["primaire_sans_bulletin", "primaire_avec_bulletin", "college_seul", "vip"],
+  gratuit: ["basique", "primaire_sans_bulletin", "primaire_avec_bulletin", "college_seul", "lycee_general_seul", "lycee_technique_seul", "professionnel_seul", "centre_formation_seul", "vip"],
+  basique: ["primaire_sans_bulletin", "primaire_avec_bulletin", "college_seul", "lycee_general_seul", "lycee_technique_seul", "professionnel_seul", "centre_formation_seul", "vip"],
   primaire_sans_bulletin: ["primaire_avec_bulletin", "vip"],
   primaire_avec_bulletin: ["vip"],
   college_seul: ["vip"],
+  lycee_general_seul: ["vip"],
+  lycee_technique_seul: ["vip"],
+  professionnel_seul: ["vip"],
+  centre_formation_seul: ["vip"],
   vip: []
 };
 
@@ -964,8 +1094,8 @@ function estCompteEnseignantSolo(ecole, profilExplicite = null) {
   if (abo.plan === "basique" || abo.plan_precedent === "basique" || abo.est_solo === true || abo.type_compte === "solo") {
     return true;
   }
-  if (["primaire_sans_bulletin", "primaire_avec_bulletin", "college_seul", "vip"].includes(abo.plan) ||
-      ["primaire_sans_bulletin", "primaire_avec_bulletin", "college_seul", "vip"].includes(abo.plan_precedent)) {
+  if (["primaire_sans_bulletin", "primaire_avec_bulletin", "college_seul", "lycee_general_seul", "lycee_technique_seul", "professionnel_seul", "centre_formation_seul", "vip"].includes(abo.plan) ||
+      ["primaire_sans_bulletin", "primaire_avec_bulletin", "college_seul", "lycee_general_seul", "lycee_technique_seul", "professionnel_seul", "centre_formation_seul", "vip"].includes(abo.plan_precedent)) {
     return false;
   }
   if (abo.type_compte === "ecole") {
@@ -1012,8 +1142,8 @@ function estCompteDirecteurOuEcole(ecole, profilExplicite = null) {
 
   const abo = getAbonnementEcole(ecoleObj);
   if (abo.type_compte === "ecole" ||
-      ["primaire_sans_bulletin", "primaire_avec_bulletin", "college_seul", "vip"].includes(abo.plan) ||
-      ["primaire_sans_bulletin", "primaire_avec_bulletin", "college_seul", "vip"].includes(abo.plan_precedent)) {
+      ["primaire_sans_bulletin", "primaire_avec_bulletin", "college_seul", "lycee_general_seul", "lycee_technique_seul", "professionnel_seul", "centre_formation_seul", "vip"].includes(abo.plan) ||
+      ["primaire_sans_bulletin", "primaire_avec_bulletin", "college_seul", "lycee_general_seul", "lycee_technique_seul", "professionnel_seul", "centre_formation_seul", "vip"].includes(abo.plan_precedent)) {
     return true;
   }
 
@@ -1025,8 +1155,46 @@ function estCompteDirecteurOuEcole(ecole, profilExplicite = null) {
   return false;
 }
 
+const PLAN_PAR_CYCLE = {
+  primaire: "primaire_avec_bulletin",
+  college: "college_seul",
+  lycee_general: "lycee_general_seul",
+  lycee_technique: "lycee_technique_seul",
+  professionnel: "professionnel_seul",
+  centre_formation: "centre_formation_seul"
+};
+
+function _estPlanCompatibleAvecCyclesEcole(ecole, planId) {
+  const estMulti = typeof estEcoleMultiCycles === "function" ? estEcoleMultiCycles(ecole) : false;
+  const cycles = typeof getCyclesAutorisesEcole === "function" ? getCyclesAutorisesEcole(ecole) : ["primaire"];
+  if (planId === "vip") return { ok: true, raison: null };
+  if (planId === "gratuit") return { ok: true, raison: null };
+
+  if (estMulti || cycles.length >= 2) {
+    return {
+      ok: false,
+      raison: `Cet établissement est configuré en Multi-cycles (${cycles.length || "plusieurs"} cycles). Seule la formule VIP — Tout inclus (22 000 F / 9 mois) est autorisée.`
+    };
+  }
+
+  const cycleUnique = cycles[0] || "primaire";
+  const formule = resoudreFormuleParId(planId);
+  if (!formule) return { ok: false, raison: "Formule introuvable." };
+  if (formule.cycleAutorise === "tous" || formule.cycleAutorise === cycleUnique) {
+    return { ok: true, raison: null };
+  }
+  const infoCycle = typeof getInfoTypeEtablissement === "function"
+    ? getInfoTypeEtablissement(cycleUnique)
+    : { label: cycleUnique };
+  return {
+    ok: false,
+    raison: `Impossible de souscrire "${formule.nom}" : votre établissement est configuré en "${infoCycle.label}". Choisissez l'abonnement de votre cycle (ou passez en Multi-cycles VIP).`
+  };
+}
+
 /**
- * Retourne uniquement les formules autorisées vers l'avant pour l'établissement / utilisateur
+ * Retourne uniquement les formules autorisées vers l'avant pour l'établissement / utilisateur,
+ * en respectant strictement le ou les cycle(s) déclaré(s) de l'établissement.
  */
 function getFormulesEvolutionAutorisees(ecole, {
   besoinBulletins = false,
@@ -1060,13 +1228,17 @@ function getFormulesEvolutionAutorisees(ecole, {
   return PASS_TELECHARGEMENT_RAPIDE.filter(pass => {
     if (!idsSuivants.includes(pass.id)) return false;
     if (besoinBulletins && !pass.inclutBulletins) return false;
+    if (ecole && typeof ecole === "object") {
+      const compat = _estPlanCompatibleAvecCyclesEcole(ecole, pass.id);
+      if (!compat.ok) return false;
+    }
     return true;
   });
 }
 
 /**
- * Valide qu'un changement ou réabonnement respecte l'évolution vers l'avant
- * et l'isolation stricte entre Enseignant Solo (Basique 2 500 F) et Directeur / École.
+ * Valide qu'un changement ou réabonnement respecte l'évolution vers l'avant,
+ * la correspondance stricte cycle/abonnement et l'isolation Enseignant Solo.
  */
 function peutPasserVersFormule(ecole, planCibleRaw, {
   roleUtilisateur = null,
@@ -1108,6 +1280,14 @@ function peutPasserVersFormule(ecole, planCibleRaw, {
     };
   }
 
+  // Vérification stricte de la compatibilité cycle(s) de l'école ↔ abonnement choisi
+  if (!estSolo && ecole && typeof ecole === "object") {
+    const compat = _estPlanCompatibleAvecCyclesEcole(ecole, planCible);
+    if (!compat.ok) {
+      return { autorise: false, raison: compat.raison };
+    }
+  }
+
   const autorises = getFormulesEvolutionAutorisees(ecole, {
     roleUtilisateur: profil?.role || roleUtilisateur,
     autoriserRenouvellementVip,
@@ -1140,6 +1320,88 @@ function peutPasserVersFormule(ecole, planCibleRaw, {
   }
 
   return { autorise: true, raison: null };
+}
+
+/**
+ * Évalue de façon centralisée si une transition d'abonnement est :
+ * - une rétrogradation (strictement interdite),
+ * - une évolution vers une formule supérieure (avertissement + confirmation requis),
+ * - un renouvellement de même niveau,
+ * - ou un premier abonnement.
+ */
+function estTransitionInferieureAbonnement(ecole, planCibleRaw) {
+  const abo = getAbonnementEcole(ecole);
+  const formuleActuelle = resoudreFormuleParId(abo?.plan || "gratuit");
+  const planActuel = (abo?.statut !== "actif") ? "gratuit" : (formuleActuelle ? formuleActuelle.id : String(abo?.plan || "gratuit").toLowerCase().trim());
+  const formuleCible = resoudreFormuleParId(planCibleRaw);
+  const planCible = formuleCible ? formuleCible.id : String(planCibleRaw || "").toLowerCase().trim();
+  const aAboActifPayant = Boolean(abo && abo.statut === "actif" && planActuel !== "gratuit");
+  const decompte = aAboActifPayant ? calculerDecompteAbonnement(abo) : null;
+  const nomPlanActuel = abo?.nom_plan || formuleActuelle?.nom || planActuel;
+  const nomPlanCible = formuleCible?.nom || planCible;
+
+  if (!aAboActifPayant) {
+    return {
+      estInferieur: false,
+      estEvolution: false,
+      estRenouvellement: false,
+      estPremierAbo: true,
+      aAboActifPayant: false,
+      planActuel,
+      planCible,
+      nomPlanActuel,
+      nomPlanCible,
+      dateFinFr: "",
+      decompte: null
+    };
+  }
+
+  if (planCible === planActuel) {
+    return {
+      estInferieur: false,
+      estEvolution: false,
+      estRenouvellement: true,
+      estPremierAbo: false,
+      aAboActifPayant: true,
+      planActuel,
+      planCible,
+      nomPlanActuel,
+      nomPlanCible,
+      dateFinFr: decompte?.dateFinFr || "",
+      decompte
+    };
+  }
+
+  const suivants = EVOLUTIONS_PLANS_SUIVANTS[planActuel] || [];
+  if (suivants.includes(planCible)) {
+    return {
+      estInferieur: false,
+      estEvolution: true,
+      estRenouvellement: false,
+      estPremierAbo: false,
+      aAboActifPayant: true,
+      planActuel,
+      planCible,
+      nomPlanActuel,
+      nomPlanCible,
+      dateFinFr: decompte?.dateFinFr || "",
+      decompte
+    };
+  }
+
+  return {
+    estInferieur: true,
+    estEvolution: false,
+    estRenouvellement: false,
+    estPremierAbo: false,
+    aAboActifPayant: true,
+    planActuel,
+    planCible,
+    nomPlanActuel,
+    nomPlanCible,
+    dateFinFr: decompte?.dateFinFr || "",
+    decompte
+  };
 }
 
 /**
@@ -1268,8 +1530,8 @@ function verifierDroitTelechargement(ecole, nbDocs = 1, typeDoc = "bulletin") {
       message: estSolo
         ? "Votre compte Enseignant Solo est en mode Inscription Gratuite (exploration libre). Activez votre abonnement Basique (2 500 F CFA / 9 mois) pour télécharger et imprimer vos relevés et listes scolaires."
         : (estBulletin
-          ? "Votre compte est en mode Inscription Gratuite (exploration libre). Activez un abonnement avec bulletins (Primaire 10 000 F, Collège 10 000 F ou VIP 22 000 F pour 9 mois) pour générer et imprimer vos bulletins PDF."
-          : "Votre compte est en mode Inscription Gratuite (exploration libre). Activez un abonnement École (à partir de 7 500 F CFA / 9 mois) pour télécharger et imprimer vos documents scolaires."),
+          ? "Votre compte est en mode Inscription Gratuite (exploration libre). Activez un abonnement 1 cycle (10 000 F CFA / 9 mois) ou VIP Tout inclus (22 000 F CFA / 9 mois) pour générer et imprimer vos bulletins, relevés et certificats PDF."
+          : "Votre compte est en mode Inscription Gratuite (exploration libre). Activez un abonnement École (1 cycle à 10 000 F CFA ou VIP Tout inclus à 22 000 F CFA / 9 mois) pour télécharger et imprimer vos documents officiels."),
       quotaRestant: 0
     };
   }
@@ -1374,27 +1636,64 @@ function verifierQuotaClasses(ecole, nombreClassesActuelles, niveauBase = null) 
   const estSolo = estCompteEnseignantSolo(ecole);
   const max = estSolo ? 1 : (abo.nb_classes_max || 1);
   const cycle = estSolo ? "primaire" : (abo.cycle_autorise || "tous");
+  const estExtensionEtab = typeof estLyceeOuPlus === "function" && estLyceeOuPlus(ecole);
 
-  if (niveauBase && typeof estCollege === "function") {
-    const niveauEstCollege = estCollege(niveauBase);
-    if (cycle === "primaire" && niveauEstCollege) {
-      return {
-        autorise: false,
-        actuelles: nombreClassesActuelles,
-        max: max,
-        nom_plan: abo.nom_plan,
-        message: estSolo
-          ? "Un compte Enseignant Solo est strictement réservé aux classes du Primaire (Maternelle à CM2). Pour le Collège, le directeur doit créer l'établissement et fournir l'accès aux enseignants."
-          : `Votre formule "${abo.nom_plan}" couvre uniquement l'école primaire (Maternelle à CM2). Passez à la formule supérieure VIP (22 000 F / 9 mois) pour ajouter des classes de Collège.`
-      };
+  if (cycle !== "tous") {
+    const labelsCycles = {
+      primaire: "Primaire (Maternelle à CM2)",
+      college: "Collège (6e à 3e)",
+      lycee_general: "Lycée général",
+      lycee_technique: "Lycée technique",
+      professionnel: "Établissement professionnel",
+      centre_formation: "Centre de formation"
+    };
+    if (["lycee_general", "lycee_technique", "professionnel", "centre_formation"].includes(cycle)) {
+      const typeEcole = typeof getTypeEtablissementEcole === "function" ? getTypeEtablissementEcole(ecole) : cycle;
+      const typeNiveau = (niveauBase && typeof detecterTypeClasse === "function") ? detecterTypeClasse(niveauBase) : "";
+      if (typeEcole !== cycle || (typeNiveau && typeNiveau !== cycle)) {
+        return {
+          autorise: false,
+          actuelles: nombreClassesActuelles,
+          max: max,
+          nom_plan: abo.nom_plan,
+          message: `Votre formule "${abo.nom_plan}" (10 000 F / 9 mois) couvre uniquement le cycle ${labelsCycles[cycle] || cycle}. Passez à la formule VIP Tout inclus (22 000 F / 9 mois) pour gérer plusieurs cycles et types d'établissements.`
+        };
+      }
+    } else if (niveauBase && typeof estCollege === "function") {
+      const typeNiveau = typeof detecterTypeClasse === "function" ? detecterTypeClasse(niveauBase) : (estCollege(niveauBase) ? "college" : "primaire");
+      const niveauEstCollege = estCollege(niveauBase);
+      if (cycle === "primaire" && (niveauEstCollege || (typeNiveau && typeNiveau !== "primaire"))) {
+        return {
+          autorise: false,
+          actuelles: nombreClassesActuelles,
+          max: max,
+          nom_plan: abo.nom_plan,
+          message: estSolo
+            ? "Un compte Enseignant Solo est strictement réservé aux classes du Primaire (Maternelle à CM2). Pour le Collège, le directeur doit créer l'établissement et fournir l'accès aux enseignants."
+            : `Votre formule "${abo.nom_plan}" couvre uniquement 1 cycle : l'école primaire (Maternelle à CM2). Passez à VIP Tout inclus (22 000 F / 9 mois) pour ajouter le Collège, les Lycées ou les Formations.`
+        };
+      }
+      if (cycle === "college" && (!niveauEstCollege || (typeNiveau && typeNiveau !== "college"))) {
+        return {
+          autorise: false,
+          actuelles: nombreClassesActuelles,
+          max: max,
+          nom_plan: abo.nom_plan,
+          message: `Votre formule "${abo.nom_plan}" couvre uniquement 1 cycle : le Collège (6e à 3e). Passez à VIP Tout inclus (22 000 F / 9 mois) pour ajouter le Primaire, les Lycées ou les Formations.`
+        };
+      }
     }
-    if (cycle === "college" && !niveauEstCollege) {
+  } else if (niveauBase && typeof getCyclesAutorisesEcole === "function" && typeof detecterTypeClasse === "function") {
+    const cyclesDeclares = getCyclesAutorisesEcole(ecole);
+    const typeNiveau = detecterTypeClasse(niveauBase);
+    if (cyclesDeclares.length > 0 && typeNiveau && !cyclesDeclares.includes(typeNiveau)) {
+      const resume = typeof formaterResumeCyclesEcole === "function" ? formaterResumeCyclesEcole(ecole) : cyclesDeclares.join(", ");
       return {
         autorise: false,
         actuelles: nombreClassesActuelles,
         max: max,
         nom_plan: abo.nom_plan,
-        message: `Votre formule "${abo.nom_plan}" couvre uniquement le Collège (6e à 3e). Passez à la formule supérieure VIP (22 000 F / 9 mois) pour ajouter des classes du Primaire.`
+        message: `Votre établissement est configuré sur : ${resume}. Vous ne pouvez pas créer une classe d'un autre cycle sans mettre à jour les cycles de l'établissement.`
       };
     }
   }
@@ -1413,7 +1712,7 @@ function verifierQuotaClasses(ecole, nombreClassesActuelles, niveauBase = null) 
   let messageLimite = null;
   if (atteint) {
     messageLimite = (estSolo || abo.plan === "basique")
-      ? "Un compte Enseignant Solo est limité à 1 seule classe du Primaire. Pour gérer plusieurs classes, créez un établissement avec une formule École (Primaire, Collège ou VIP)."
+      ? "Un compte Enseignant Solo est limité à 1 seule classe du Primaire. Pour gérer plusieurs classes, créez un établissement (1 cycle à 10 000 F ou VIP Tout inclus à 22 000 F)."
       : `Vous avez atteint la limite de ${max} classe(s) de votre formule (${abo.nom_plan}). Passez à une formule supérieure (jusqu'à VIP 22 000 F / 9 mois) pour créer davantage de classes.`;
   }
   return {
@@ -1471,7 +1770,8 @@ async function rechargerQuotaFlash({
   passId,
   moyenPaiement,
   telephonePayeur,
-  referenceTransaction
+  referenceTransaction,
+  cyclesAutorises = null
 }) {
   const pass = PASS_TELECHARGEMENT_RAPIDE.find(p => p.id === passId) || PASS_TELECHARGEMENT_RAPIDE[0];
 
@@ -1488,6 +1788,10 @@ async function rechargerQuotaFlash({
   const abo = getAbonnementEcole(ecole);
   const estSolo = estCompteEnseignantSolo(ecole);
   const formuleCible = resoudreFormuleParId(pass.planCible || pass.id) || FORMULES_PREDEFINIES.find(f => f.id === "primaire_avec_bulletin");
+  const evalTrans = estTransitionInferieureAbonnement(ecole, formuleCible.id);
+  if (evalTrans.estInferieur) {
+    throw new Error(`⛔ Rétrogradation impossible : cet établissement dispose déjà de l'abonnement actif « ${evalTrans.nomPlanActuel} ». On ne peut jamais passer à une formule inférieure.`);
+  }
   const verifTransition = peutPasserVersFormule(ecole, formuleCible.id, {
     autoriserSuperAdmin: estSuperAdmin,
     autoriserRenouvellementVip: true,
@@ -1496,6 +1800,51 @@ async function rechargerQuotaFlash({
   if (!verifTransition.autorise) {
     throw new Error(verifTransition.raison || "Changement d'abonnement non autorisé.");
   }
+
+  // Prévention doublon de transaction & demande identique déjà en attente
+  const refNet = String(referenceTransaction || "").trim();
+  if (typeof normaliserCodeCle === "function" && refNet) {
+    const refCle = normaliserCodeCle(refNet);
+    const attenteActuelle = abo?.paiement_en_attente;
+    if (attenteActuelle && attenteActuelle.statut === "en_attente" && normaliserCodeCle(attenteActuelle.reference_transaction || "") === refCle) {
+      throw new Error(`⛔ Cette référence de transaction ("${refNet}") est déjà en attente de validation pour cet établissement.`);
+    }
+    if (typeof verifierDoublonPaiementAbonnement === "function") {
+      try {
+        const { data: existPays } = await supabaseClient
+          .from("paiements_abonnements")
+          .select("id, ecole_id, plan, montant, moyen_paiement, reference_transaction, statut, created_at");
+        const verifDupPay = verifierDoublonPaiementAbonnement({
+          ecole_id: ecoleId,
+          plan: formuleCible.id,
+          montant: pass.montant,
+          moyen_paiement: moyenPaiement,
+          reference_transaction: refNet
+        }, existPays || []);
+        if (verifDupPay.estDoublon) {
+          throw new Error(`⛔ ${verifDupPay.message}`);
+        }
+      } catch (e) {
+        if (e && e.message && e.message.startsWith("⛔")) throw e;
+      }
+    }
+  }
+  if (!estSuperAdmin && typeof verifierAbonnementActifExistant === "function") {
+    const verifAboActif = verifierAbonnementActifExistant(ecole, formuleCible.id);
+    if (verifAboActif.estDoublon) {
+      throw new Error(`⛔ ${verifAboActif.message}`);
+    }
+  }
+
+  const cyclesExistantsEcole = (typeof getCyclesAutorisesEcole === "function")
+    ? getCyclesAutorisesEcole(ecole)
+    : [];
+  const cyclesChoisisPropres = Array.isArray(cyclesAutorises) && cyclesAutorises.length > 0
+    ? cyclesAutorises.filter(Boolean)
+    : (formuleCible.id === "vip" && cyclesExistantsEcole.length > 0 ? cyclesExistantsEcole : null);
+  const typeEtabMaj = (formuleCible.id === "vip" && cyclesChoisisPropres)
+    ? (cyclesChoisisPropres.length >= 2 ? "multi_cycles" : cyclesChoisisPropres[0])
+    : undefined;
 
   const nomEcolePropre = typeof extraireNomEcole === "function" ? extraireNomEcole(ecole, "ÉTABLISSEMENT") : (ecole.nom || "ÉTABLISSEMENT");
   const typeCompte = estSolo ? "solo" : "ecole";
@@ -1519,6 +1868,9 @@ async function rechargerQuotaFlash({
       nb_classes_max: nouvellesClassesMax,
       bulletins_inclus: bulletinsInclus,
       cycle_autorise: cycleAutorise,
+      type_etablissement: typeEtabMaj,
+      cycles_autorises: cyclesChoisisPropres || undefined,
+      nb_cycles: cyclesChoisisPropres ? cyclesChoisisPropres.length : undefined,
       type_compte: typeCompte,
       est_solo: estSolo,
       prix: pass.montant,
@@ -1534,13 +1886,23 @@ async function rechargerQuotaFlash({
       devise: nouvelleDevise,
       statut_abonnement: nouveauStatut,
       plan_actuel: nouveauPlan,
-      classes_autorisees: nouvellesClassesMax
+      classes_autorisees: nouvellesClassesMax,
+      ...(typeEtabMaj ? { type_etablissement: typeEtabMaj } : {})
     };
     const estServeurActif = typeof supabaseClient?.estConnecteASupabase === "function" && supabaseClient.estConnecteASupabase();
     const { error: errUpd } = await supabaseClient.from("ecoles").update(payloadUpdate).eq("id", ecoleId);
     if (errUpd) {
-      const { error: errDev } = await supabaseClient.from("ecoles").update({ devise: nouvelleDevise }).eq("id", ecoleId);
-      if (errDev && estServeurActif) throw errDev;
+      const payloadSansType = {
+        devise: nouvelleDevise,
+        statut_abonnement: nouveauStatut,
+        plan_actuel: nouveauPlan,
+        classes_autorisees: nouvellesClassesMax
+      };
+      const { error: errUpd2 } = await supabaseClient.from("ecoles").update(payloadSansType).eq("id", ecoleId);
+      if (errUpd2) {
+        const { error: errDev } = await supabaseClient.from("ecoles").update({ devise: nouvelleDevise }).eq("id", ecoleId);
+        if (errDev && estServeurActif) throw errDev;
+      }
     }
 
     if (typeof localStorage !== "undefined") {
@@ -1551,7 +1913,9 @@ async function rechargerQuotaFlash({
           devise: nouvelleDevise,
           plan_actuel: nouveauPlan,
           statut_abonnement: nouveauStatut,
-          classes_autorisees: nouvellesClassesMax
+          classes_autorisees: nouvellesClassesMax,
+          ...(typeEtabMaj ? { type_etablissement: typeEtabMaj } : {}),
+          ...(cyclesChoisisPropres ? { cycles_autorises: cyclesChoisisPropres, nb_cycles: cyclesChoisisPropres.length } : {})
         };
         localStorage.setItem("SAH_ECOLE_" + ecoleId, JSON.stringify(ecoleMajAdmin));
         localStorage.setItem("SAH_ABONNEMENT_" + ecoleId, JSON.stringify({
@@ -1560,6 +1924,8 @@ async function rechargerQuotaFlash({
           nb_classes_max: nouvellesClassesMax,
           bulletins_inclus: bulletinsInclus,
           cycle_autorise: cycleAutorise,
+          ...(typeEtabMaj ? { type_etablissement: typeEtabMaj } : {}),
+          ...(cyclesChoisisPropres ? { cycles_autorises: cyclesChoisisPropres, nb_cycles: cyclesChoisisPropres.length } : {}),
           type_compte: typeCompte,
           est_solo: estSolo,
           prix: pass.montant,
@@ -1572,6 +1938,9 @@ async function rechargerQuotaFlash({
           illimite: true,
           updated_at: dateDebutIso
         }));
+        if (typeof window !== "undefined" && (!window.ECOLE_ACTIVE_CONFIG || window.ECOLE_ACTIVE_CONFIG.id === ecoleId)) {
+          window.ECOLE_ACTIVE_CONFIG = { ...(window.ECOLE_ACTIVE_CONFIG || {}), ...ecoleMajAdmin };
+        }
       } catch (_) {}
     }
 
@@ -1608,6 +1977,8 @@ async function rechargerQuotaFlash({
     ecole_nom: nomEcolePropre,
     plan_demande: formuleCible.id,
     nom_plan_demande: formuleCible.nom,
+    cycles_autorises: cyclesChoisisPropres || undefined,
+    nb_cycles: cyclesChoisisPropres ? cyclesChoisisPropres.length : undefined,
     montant: pass.montant,
     moyen_paiement: moyenPaiement,
     telephone_payeur: telephonePayeur,
@@ -1743,6 +2114,14 @@ async function sauvegarderAbonnementEcole(ecoleId, abonnementData) {
 
   const formule = resoudreFormuleParId(abonnementData.plan) || FORMULES_PREDEFINIES.find(f => f.id === "gratuit");
   const plan = formule ? formule.id : (abonnementData.plan || "gratuit");
+  const statut = abonnementData.statut || "actif";
+  // Règle absolue : on ne peut JAMAIS rétrograder un abonnement actif vers une formule inférieure
+  if (statut === "actif") {
+    const evalTrans = estTransitionInferieureAbonnement(ecole, plan);
+    if (evalTrans.estInferieur) {
+      throw new Error(`⛔ Rétrogradation impossible : cet établissement dispose déjà de l'abonnement actif « ${evalTrans.nomPlanActuel} ». On ne peut jamais passer à une formule inférieure.`);
+    }
+  }
   const profilActuel = getProfilActuelPourAbo();
   if (profilActuel?.role !== "super_admin") {
     const verifTransition = peutPasserVersFormule(ecole, plan, {
@@ -1753,7 +2132,6 @@ async function sauvegarderAbonnementEcole(ecoleId, abonnementData) {
       throw new Error(verifTransition.raison || "Transition d'abonnement non autorisée.");
     }
   }
-  const statut = abonnementData.statut || "actif";
   const classesMax = Number(abonnementData.nb_classes_max) || formule.classesMax;
   const bulletinsInclus = (typeof abonnementData.bulletins_inclus === "boolean")
     ? abonnementData.bulletins_inclus
@@ -1784,7 +2162,8 @@ async function sauvegarderAbonnementEcole(ecoleId, abonnementData) {
     devise: nouvelleDevise,
     plan_actuel: plan,
     statut_abonnement: statut,
-    classes_autorisees: classesMax
+    classes_autorisees: classesMax,
+    ...(abonnementData.type_etablissement ? { type_etablissement: abonnementData.type_etablissement } : {})
   };
 
   let updateOk = false;
@@ -1795,6 +2174,22 @@ async function sauvegarderAbonnementEcole(ecoleId, abonnementData) {
       .eq("id", ecoleId);
     if (!errUpdate) updateOk = true;
   } catch (_) {}
+
+  if (!updateOk && payloadUpdate.type_etablissement) {
+    try {
+      const payloadSansType = {
+        devise: nouvelleDevise,
+        plan_actuel: plan,
+        statut_abonnement: statut,
+        classes_autorisees: classesMax
+      };
+      const { error: errUpd2 } = await supabaseClient
+        .from("ecoles")
+        .update(payloadSansType)
+        .eq("id", ecoleId);
+      if (!errUpd2) updateOk = true;
+    } catch (_) {}
+  }
 
   if (!updateOk) {
     // Repli sur le champ devise seul si certaines colonnes n'existent pas
@@ -1815,7 +2210,11 @@ async function sauvegarderAbonnementEcole(ecoleId, abonnementData) {
         devise: nouvelleDevise,
         plan_actuel: plan,
         statut_abonnement: statut,
-        classes_autorisees: classesMax
+        classes_autorisees: classesMax,
+        ...(abonnementData.type_etablissement ? { type_etablissement: abonnementData.type_etablissement } : {}),
+        ...(Array.isArray(abonnementData.cycles_autorises) && abonnementData.cycles_autorises.length > 0
+          ? { cycles_autorises: abonnementData.cycles_autorises, nb_cycles: abonnementData.cycles_autorises.length }
+          : {})
       };
 
       localStorage.setItem("SAH_ECOLE_" + ecoleId, JSON.stringify(ecoleMiseAJour));
@@ -1826,6 +2225,10 @@ async function sauvegarderAbonnementEcole(ecoleId, abonnementData) {
         nb_classes_max: classesMax,
         bulletins_inclus: bulletinsInclus,
         cycle_autorise: cycleAutorise,
+        ...(abonnementData.type_etablissement ? { type_etablissement: abonnementData.type_etablissement } : {}),
+        ...(Array.isArray(abonnementData.cycles_autorises) && abonnementData.cycles_autorises.length > 0
+          ? { cycles_autorises: abonnementData.cycles_autorises, nb_cycles: abonnementData.cycles_autorises.length }
+          : {}),
         prix: prixPlan,
         modules: abonnementData.modules || ["notes_bulletins"],
         statut: statut,
@@ -1837,6 +2240,9 @@ async function sauvegarderAbonnementEcole(ecoleId, abonnementData) {
         illimite: (plan !== "gratuit" && statut === "actif"),
         updated_at: new Date().toISOString()
       }));
+      if (typeof window !== "undefined" && (!window.ECOLE_ACTIVE_CONFIG || window.ECOLE_ACTIVE_CONFIG.id === ecoleId)) {
+        window.ECOLE_ACTIVE_CONFIG = { ...(window.ECOLE_ACTIVE_CONFIG || {}), ...ecoleMiseAJour };
+      }
 
       // Mettre à jour SAH_ECOLES_CACHE
       try {
@@ -1901,28 +2307,80 @@ async function enregistrerPaiementAbonnement({
   moyenPaiement,
   telephonePayeur,
   referenceTransaction,
-  statut = "valide"
+  statut = "valide",
+  idempotencyKey = null
 }) {
-  try {
-    const { data, error } = await supabaseClient
-      .from("paiements_abonnements")
-      .insert({
+  const refNet = String(referenceTransaction || "").trim();
+  const cleIdem = idempotencyKey || (typeof genererCleIdempotence === "function"
+    ? genererCleIdempotence("pay", ecoleId || "", plan || "", montant || 0, refNet || moyenPaiement || "")
+    : null);
+
+  // Vérification préventive anti-double paiement
+  if (typeof verifierDoublonPaiementAbonnement === "function") {
+    try {
+      let existants = [];
+      if (refNet) {
+        const { data: dRef } = await supabaseClient
+          .from("paiements_abonnements")
+          .select("id, ecole_id, plan, montant, moyen_paiement, reference_transaction, statut, created_at");
+        if (Array.isArray(dRef)) existants = dRef;
+      } else if (ecoleId) {
+        existants = await listerPaiementsEcole(ecoleId);
+      }
+      const verifPay = verifierDoublonPaiementAbonnement({
         ecole_id: ecoleId,
-        user_id: userId || null,
-        plan: plan,
-        nom_plan: nomPlan,
-        montant: montant || 0,
+        plan,
+        montant,
         moyen_paiement: moyenPaiement,
-        telephone_payeur: telephonePayeur || "",
-        reference_transaction: referenceTransaction || "",
-        statut: statut,
-        annee_scolaire: "2026-2027"
-      })
+        reference_transaction: refNet
+      }, existants);
+      if (verifPay.estDoublon) {
+        const errDup = new Error(`⛔ ${verifPay.message}`);
+        errDup.code = "DOUBLON_PAIEMENT";
+        throw errDup;
+      }
+    } catch (e) {
+      if (e && e.code === "DOUBLON_PAIEMENT") throw e;
+    }
+  }
+
+  try {
+    const payloadBase = {
+      ecole_id: ecoleId,
+      user_id: userId || null,
+      plan: plan,
+      nom_plan: nomPlan,
+      montant: montant || 0,
+      moyen_paiement: moyenPaiement,
+      telephone_payeur: telephonePayeur || "",
+      reference_transaction: refNet,
+      statut: statut,
+      annee_scolaire: "2026-2027"
+    };
+    const payloadIdem = cleIdem ? { ...payloadBase, idempotency_key: cleIdem } : payloadBase;
+    let res = await supabaseClient
+      .from("paiements_abonnements")
+      .insert(payloadIdem)
       .select()
       .single();
-    if (error) console.warn("Notice enregistrement paiement:", error);
-    return data;
+    if (res.error && cleIdem && String(res.error.message || "").toLowerCase().includes("idempotency_key")) {
+      res = await supabaseClient
+        .from("paiements_abonnements")
+        .insert(payloadBase)
+        .select()
+        .single();
+    }
+    if (res.error) {
+      if (res.error.code === "23505") {
+        const errDup = new Error(`⛔ Transaction en double détectée : la référence "${refNet}" a déjà été enregistrée.`);
+        errDup.code = "DOUBLON_PAIEMENT";
+        throw errDup;
+      }
+      console.warn("Notice enregistrement paiement:", res.error);
+    }
+    return res.data;
   } catch (err) {
+    if (err && err.code === "DOUBLON_PAIEMENT") throw err;
     console.warn("Table paiements_abonnements non active:", err);
     return null;
   }
@@ -2061,10 +2519,22 @@ async function validerPaiementSuperAdmin({ paiementId = null, ecoleId, planId, r
   const att = abo?.paiement_en_attente || {};
   const planFinalId = planId || att.plan_demande || "primaire_avec_bulletin";
   const formule = resoudreFormuleParId(planFinalId) || FORMULES_PREDEFINIES.find(f => f.id === "primaire_avec_bulletin");
+  const evalTransVal = estTransitionInferieureAbonnement(ecole, formule.id);
+  if (evalTransVal.estInferieur) {
+    throw new Error(`⛔ Validation bloquée : cet établissement dispose déjà de l'abonnement actif « ${evalTransVal.nomPlanActuel} ». Impossible de passer à une formule inférieure (« ${formule.nom} »).`);
+  }
   const estSolo = Boolean(abo.est_solo || att.est_solo || formule.id === "basique");
   const maintenant = new Date();
   const dateDebutIso = maintenant.toISOString();
   const dateFinIso = calculerDateFin9Mois(maintenant);
+
+  const cyclesExistants = (typeof getCyclesAutorisesEcole === "function") ? getCyclesAutorisesEcole(ecole) : [];
+  const cyclesDemandes = Array.isArray(att.cycles_autorises) && att.cycles_autorises.length > 0
+    ? att.cycles_autorises
+    : (formule.id === "vip" && cyclesExistants.length > 0 ? cyclesExistants : undefined);
+  const typeEtabDemande = (formule.id === "vip" && cyclesDemandes)
+    ? (cyclesDemandes.length >= 2 ? "multi_cycles" : cyclesDemandes[0])
+    : undefined;
 
   await sauvegarderAbonnementEcole(ecoleId, {
     plan: formule.id,
@@ -2072,6 +2542,9 @@ async function validerPaiementSuperAdmin({ paiementId = null, ecoleId, planId, r
     nb_classes_max: formule.classesMax,
     bulletins_inclus: formule.bulletinsInclus,
     cycle_autorise: formule.cycleAutorise || "tous",
+    type_etablissement: typeEtabDemande,
+    cycles_autorises: cyclesDemandes,
+    nb_cycles: cyclesDemandes ? cyclesDemandes.length : undefined,
     type_compte: estSolo ? "solo" : "ecole",
     est_solo: estSolo,
     prix: formule.prixBase,
@@ -2206,6 +2679,8 @@ let CALLBACK_SUCCES_PAIEMENT_EXPRESS = null;
 let PASS_EXPRESS_CHOISI = "primaire_avec_bulletin";
 let MOYEN_EXPRESS_CHOISI = "moov_money";
 let ECOLE_EXPRESS_ID = null;
+let ECOLE_EXPRESS_OBJ = null;
+let CONFIRMATION_UPGRADE_EXPRESS_OK = false;
 
 function ouvrirModalPaiementExpress({ motif, message, ecole, nbDemandes = 1, besoinBulletins = false, onSucces }) {
   if (typeof fermerSidebarMobile === "function") fermerSidebarMobile();
@@ -2215,9 +2690,11 @@ function ouvrirModalPaiementExpress({ motif, message, ecole, nbDemandes = 1, bes
 
   CALLBACK_SUCCES_PAIEMENT_EXPRESS = onSucces;
   ECOLE_EXPRESS_ID = ecole?.id || (typeof MON_PROFIL !== "undefined" ? MON_PROFIL?.ecole_id : null) || getProfilActuelPourAbo()?.ecole_id || null;
+  CONFIRMATION_UPGRADE_EXPRESS_OK = false;
 
   let ecoleContext = ecole && typeof ecole === "object" ? { ...ecole } : {};
   if (!ecoleContext.id && ECOLE_EXPRESS_ID) ecoleContext.id = ECOLE_EXPRESS_ID;
+  ECOLE_EXPRESS_OBJ = ecoleContext;
 
   let modalEl = document.getElementById("modalPaiementExpress");
   if (!modalEl) {
@@ -2321,7 +2798,18 @@ function ouvrirModalPaiementExpress({ motif, message, ecole, nbDemandes = 1, bes
         </div>
       ` : ""}
 
-      ${planEnCoursLabel ? `<div style="background:#EFF6FF;border:1px solid #BFDBFE;border-radius:8px;padding:8px 12px;font-size:12px;color:#1E3A8A;margin-bottom:10px;">ℹ️ ${planEnCoursLabel}</div>` : ""}
+      ${(() => {
+        if (!planEnCoursLabel) return "";
+        const estEvolutionPossible = (!estSolo && !estDejaVipActif && formulesAffichees.length > 0);
+        if (estEvolutionPossible) {
+          return `<div style="background:#FFFBEB;border:1.5px solid #F59E0B;border-radius:10px;padding:10px 12px;font-size:12px;color:#92400E;margin-bottom:12px;line-height:1.5;">
+            <div style="font-weight:800;margin-bottom:3px;">⚠️ Un abonnement est déjà en cours</div>
+            <div>${planEnCoursLabel}</div>
+            <div style="margin-top:4px;font-weight:600;color:#78350F;">Passer à une formule inférieure est impossible. ${estSuperAdminModal ? "En choisissant une formule supérieure (ex. <b>VIP — Tout inclus</b>), les avantages supérieurs sont activés sans perdre les données." : "En demandant une formule supérieure (ex. <b>VIP — Tout inclus</b>), votre demande est transmise au créateur (administrateur SAH) pour validation : dès sa validation, tous les avantages supérieurs seront activés en conservant toutes vos données."}</div>
+          </div>`;
+        }
+        return `<div style="background:#EFF6FF;border:1px solid #BFDBFE;border-radius:8px;padding:8px 12px;font-size:12px;color:#1E3A8A;margin-bottom:10px;">ℹ️ ${planEnCoursLabel}</div>`;
+      })()}
 
       <p style="font-size:13px;color:var(--muted);margin-bottom:14px;line-height:1.5;">
         ${_escAbo(descMotif)}
@@ -2350,6 +2838,40 @@ function ouvrirModalPaiementExpress({ motif, message, ecole, nbDemandes = 1, bes
           `;
         }).join('')}
       </div>
+
+      <!-- SÉLECTION DES CYCLES POUR VIP MULTI-CYCLES -->
+      ${(() => {
+        const typesList = (typeof TYPES_ETABLISSEMENT !== "undefined" && Array.isArray(TYPES_ETABLISSEMENT))
+          ? TYPES_ETABLISSEMENT
+          : [
+              { id: "primaire", icone: "🎒", label: "École primaire" },
+              { id: "college", icone: "📘", label: "Collège" },
+              { id: "lycee_general", icone: "🎓", label: "Lycée général" },
+              { id: "lycee_technique", icone: "⚙️", label: "Lycée technique" },
+              { id: "professionnel", icone: "🛠️", label: "Établissement professionnel" },
+              { id: "centre_formation", icone: "🧰", label: "Centre de formation" }
+            ];
+        const cyclesActuels = typeof getCyclesAutorisesEcole === "function" ? getCyclesAutorisesEcole(ecoleContext) : ["primaire"];
+        return `
+      <div id="zoneCyclesVipModal" style="display:${PASS_EXPRESS_CHOISI === 'vip' ? 'block' : 'none'};background:#FFFBEB;border:1.5px solid #F59E0B;border-radius:10px;padding:12px;margin-bottom:14px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+          <strong style="font-size:12.5px;color:#92400E;">👑 Cycles de l'établissement (VIP) *</strong>
+          <span id="compteurCyclesVipModal" style="font-size:11px;font-weight:800;background:#FDE68A;color:#78350F;padding:2px 8px;border-radius:999px;">${cyclesActuels.length} cycle(s)</span>
+        </div>
+        <div style="background:#FEF3C7;border:1px solid #FCD34D;border-radius:7px;padding:7px 9px;font-size:11.5px;color:#78350F;margin-bottom:8px;line-height:1.45;">
+          <b>Avantages VIP${estSuperAdminModal ? "" : " (activés après validation par le créateur SAH)"} :</b> classes illimitées · tous cycles &amp; formations (Primaire, Collège, Lycées, Pro, Centre de formation) · tous bulletins, relevés, attestations, certificats &amp; PV PDF inclus · conservation intégrale de vos données existantes.
+        </div>
+        <div style="font-size:11.5px;color:#78350F;margin-bottom:8px;">Cochez les cycles que couvre votre établissement pour séparer correctement vos classes, matières et rapports par cycle :</div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(175px, 1fr));gap:6px;">
+          ${typesList.map(t => `
+            <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#0A192F;font-weight:600;background:#fff;border:1px solid #FDE68A;border-radius:7px;padding:6px 8px;margin:0;cursor:pointer;">
+              <input type="checkbox" name="cyclesVipModal" value="${_escAbo(t.id)}" ${cyclesActuels.includes(t.id) ? "checked" : ""} onchange="majCompteurCyclesVipModal()" style="width:auto;margin:0;">
+              <span>${_escAbo(t.icone)} ${_escAbo(t.label)}</span>
+            </label>
+          `).join("")}
+        </div>
+      </div>`;
+      })()}
 
       <!-- CHOIX DU MOYEN DE PAIEMENT -->
       <label style="font-size:12.5px;font-weight:700;color:var(--navy);margin-bottom:8px;display:block;">2. Moyen de règlement sécurisé :</label>
@@ -2384,6 +2906,8 @@ function ouvrirModalPaiementExpress({ motif, message, ecole, nbDemandes = 1, bes
         </div>
       </div>
 
+      <div id="zoneConfirmUpgradeExpress" style="display:none;background:#FFFBEB;border:2px solid #D97706;border-radius:10px;padding:12px 14px;margin-bottom:12px;font-size:12.5px;color:#78350F;line-height:1.5;"></div>
+
       <div id="msgExpress" class="msg"></div>
 
       <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:10px;flex-wrap:wrap;">
@@ -2405,6 +2929,12 @@ function ouvrirModalPaiementExpress({ motif, message, ecole, nbDemandes = 1, bes
   }
 }
 
+function majCompteurCyclesVipModal() {
+  const checked = document.querySelectorAll('input[name="cyclesVipModal"]:checked');
+  const badge = document.getElementById("compteurCyclesVipModal");
+  if (badge) badge.textContent = `${checked.length} cycle(s)`;
+}
+
 function fermerModalPaiementExpress() {
   const modalEl = document.getElementById("modalPaiementExpress");
   if (modalEl) modalEl.style.display = "none";
@@ -2412,11 +2942,29 @@ function fermerModalPaiementExpress() {
 
 function selectionnerPassExpress(passId) {
   PASS_EXPRESS_CHOISI = passId;
+  CONFIRMATION_UPGRADE_EXPRESS_OK = false;
+  const zoneConf = document.getElementById("zoneConfirmUpgradeExpress");
+  if (zoneConf) zoneConf.style.display = "none";
   PASS_TELECHARGEMENT_RAPIDE.forEach(p => {
     const el = document.getElementById(`pass_btn_${p.id}`);
     if (el) el.classList.toggle("actif", p.id === passId);
   });
+  const zoneVip = document.getElementById("zoneCyclesVipModal");
+  if (zoneVip) zoneVip.style.display = passId === "vip" ? "block" : "none";
   rendreInstructionsExpress();
+}
+
+function confirmerEvolutionExpress() {
+  CONFIRMATION_UPGRADE_EXPRESS_OK = true;
+  const zoneConf = document.getElementById("zoneConfirmUpgradeExpress");
+  if (zoneConf) zoneConf.style.display = "none";
+  validerPaiementExpress(true);
+}
+
+function annulerConfirmationEvolutionExpress() {
+  CONFIRMATION_UPGRADE_EXPRESS_OK = false;
+  const zoneConf = document.getElementById("zoneConfirmUpgradeExpress");
+  if (zoneConf) zoneConf.style.display = "none";
 }
 
 function selectionnerMoyenExpress(moyenId) {
@@ -2500,7 +3048,7 @@ function rendreInstructionsExpress() {
   }
 }
 
-async function validerPaiementExpress() {
+async function validerPaiementExpress(estDejaConfirme = false) {
   const tel = document.getElementById("expressTelPayeur")?.value.trim();
   const ref = document.getElementById("expressRefPayeur")?.value.trim();
   const msg = document.getElementById("msgExpress");
@@ -2513,6 +3061,53 @@ async function validerPaiementExpress() {
       msg.innerText = "Veuillez saisir votre numéro/e-mail payeur et la référence ou l'ID de transaction reçu par SMS.";
     }
     return;
+  }
+
+  let cyclesVipChoisis = null;
+  if (PASS_EXPRESS_CHOISI === "vip") {
+    cyclesVipChoisis = Array.from(document.querySelectorAll('input[name="cyclesVipModal"]:checked')).map(el => el.value);
+    if (cyclesVipChoisis.length === 0) {
+      if (msg) {
+        msg.className = "msg msg-error";
+        msg.style.display = "block";
+        msg.innerText = "Veuillez cocher au moins un cycle couvert par votre établissement avant d'activer ou demander l'abonnement VIP.";
+      }
+      return;
+    }
+  }
+
+  const evalTrans = estTransitionInferieureAbonnement(ECOLE_EXPRESS_OBJ || { id: ECOLE_EXPRESS_ID }, PASS_EXPRESS_CHOISI);
+  if (evalTrans.estInferieur) {
+    if (msg) {
+      msg.className = "msg msg-error";
+      msg.style.display = "block";
+      msg.innerText = `⛔ Impossible de passer à une formule inférieure : votre abonnement « ${evalTrans.nomPlanActuel} » est déjà en cours.`;
+    }
+    return;
+  }
+
+  if (evalTrans.estEvolution && !estDejaConfirme && !CONFIRMATION_UPGRADE_EXPRESS_OK) {
+    const _escC = (v) => typeof escapeHtml === "function" ? escapeHtml(v) : String(v ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+    const zoneConf = document.getElementById("zoneConfirmUpgradeExpress");
+    const estVersVip = evalTrans.planCible === "vip";
+    const estSaConf = getProfilActuelPourAbo()?.role === "super_admin";
+    if (zoneConf) {
+      zoneConf.innerHTML = `
+        <div style="font-weight:800;font-size:13.5px;color:#92400E;margin-bottom:6px;">⚠️ Un abonnement est déjà en cours</div>
+        <div>Abonnement actuel : <b>${_escC(evalTrans.nomPlanActuel)}</b>${evalTrans.dateFinFr ? ` (valable jusqu'au <b>${_escC(evalTrans.dateFinFr)}</b>)` : ""}</div>
+        <div style="margin-top:4px;">Nouvelle formule supérieure : <b>${_escC(evalTrans.nomPlanCible)}</b>${estVersVip && cyclesVipChoisis ? ` (${cyclesVipChoisis.length} cycle(s) sélectionné(s))` : ""}</div>
+        ${estVersVip ? `<div style="margin-top:6px;background:#FEF3C7;border-radius:6px;padding:6px 8px;font-size:11.5px;color:#78350F;">👑 ${estSaConf ? "En validant ce passage en <b>VIP</b>" : "Une fois votre demande <b>VIP</b> validée par le créateur (administrateur SAH)"}, vous bénéficiez de <b>tous les avantages VIP</b> : classes illimitées, tous cycles &amp; formations, tous bulletins/attestations/PV PDF inclus, en conservant toutes vos données existantes.</div>` : ""}
+        <div style="margin-top:8px;font-weight:700;color:#0A192F;">${estSaConf ? "Souhaitez-vous vraiment activer cette formule supérieure ?" : "Souhaitez-vous envoyer cette demande de passage à la formule supérieure pour validation par le créateur ?"} (Le retour à une formule inférieure est impossible.)</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
+          <button type="button" class="btn btn-or btn-sm" onclick="confirmerEvolutionExpress()" style="font-weight:800;">${estSaConf ? "✅ Oui, activer la formule supérieure" : "✅ Oui, envoyer pour validation"}</button>
+          <button type="button" class="btn btn-fantome btn-sm" onclick="annulerConfirmationEvolutionExpress()">Annuler</button>
+        </div>
+      `;
+      zoneConf.style.display = "block";
+      zoneConf.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      if (msg) msg.style.display = "none";
+      return;
+    }
   }
 
   if (btn) btn.disabled = true;
@@ -2528,7 +3123,8 @@ async function validerPaiementExpress() {
       passId: PASS_EXPRESS_CHOISI,
       moyenPaiement: MOYEN_EXPRESS_CHOISI,
       telephonePayeur: tel,
-      referenceTransaction: ref
+      referenceTransaction: ref,
+      cyclesAutorises: cyclesVipChoisis
     });
 
     if (res && res.enAttenteValidation) {
@@ -2581,6 +3177,7 @@ if (typeof window !== "undefined") {
   window.estCompteDirecteurOuEcole = estCompteDirecteurOuEcole;
   window.getFormulesEvolutionAutorisees = getFormulesEvolutionAutorisees;
   window.peutPasserVersFormule = peutPasserVersFormule;
+  window.estTransitionInferieureAbonnement = estTransitionInferieureAbonnement;
   window.verifierQuotaPersonnel = verifierQuotaPersonnel;
   window.verifierDroitActivite = verifierDroitActivite;
   window.verifierDroitTelechargement = verifierDroitTelechargement;
@@ -2600,6 +3197,10 @@ if (typeof window !== "undefined") {
   window.ouvrirModalPaiementExpress = ouvrirModalPaiementExpress;
   window.fermerModalPaiementExpress = fermerModalPaiementExpress;
   window.selectionnerPassExpress = selectionnerPassExpress;
+  window.confirmerEvolutionExpress = confirmerEvolutionExpress;
+  window.annulerConfirmationEvolutionExpress = annulerConfirmationEvolutionExpress;
+  window.majCompteurCyclesVipModal = majCompteurCyclesVipModal;
+  window.PLAN_PAR_CYCLE = PLAN_PAR_CYCLE;
   window.selectionnerMoyenExpress = selectionnerMoyenExpress;
   window.validerPaiementExpress = validerPaiementExpress;
   window.resoudreFormuleParId = resoudreFormuleParId;
