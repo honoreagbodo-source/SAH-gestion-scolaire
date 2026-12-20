@@ -865,6 +865,9 @@ async function afficherAccueil(profilExplicite = null){
         const estSoloBanner = typeof estCompteEnseignantSolo === 'function' && estCompteEnseignantSolo(ecoleActive || profil.ecoles, profil);
         const estExpireBanner = abo.statut === 'expire';
         const estSuspenduBanner = abo.statut === 'suspendu';
+        const estEnAttenteBanner = abo.statut === 'en_attente' || abo.statut === 'en_cours';
+        const estRefuseBanner = abo.statut === 'refuse';
+        const peutSoumettrePaiement = isDirecteur || estSoloBanner;
         const decompteBanner = typeof calculerDecompteAbonnement === 'function' ? calculerDecompteAbonnement(abo) : null;
         if (estSuspenduBanner) {
           return `
@@ -875,6 +878,28 @@ async function afficherAccueil(profilExplicite = null){
             </div>
           </div>`;
         }
+        if (estEnAttenteBanner) {
+          const attBanner = abo.paiement_en_attente || {};
+          return `
+          <div style="margin:-8px 0 18px 0;background:#FFFBEB;border:1.5px solid #F59E0B;border-radius:12px;padding:14px 18px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
+            <div>
+              <div style="font-weight:800;color:#92400E;font-size:14px;">⏳ Paiement en attente de validation par le créateur</div>
+              <div style="font-size:12.5px;color:#78350F;margin-top:2px;">
+                Votre demande${attBanner.nom_plan_demande ? ' (<b>' + esc(attBanner.nom_plan_demande) + '</b>)' : ''} est bien enregistrée${attBanner.reference_transaction ? ' — Réf. <b>' + esc(attBanner.reference_transaction) + '</b>' : ''}. Toutes les actions (classes, personnel, élèves, notes et PDF) seront débloquées dès validation par le créateur.
+              </div>
+            </div>
+          </div>`;
+        }
+        if (estRefuseBanner) {
+          return `
+          <div style="margin:-8px 0 18px 0;background:linear-gradient(135deg,#FEF2F2,#FFF1F2);border:1.5px solid #EF4444;border-radius:12px;padding:14px 18px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
+            <div>
+              <div style="font-weight:800;color:#991B1B;font-size:14px;">❌ Paiement non confirmé par le créateur</div>
+              <div style="font-size:12.5px;color:#7F1D1D;margin-top:2px;">${esc(abo.paiement_refuse?.motif || 'La référence de paiement n’a pas pu être confirmée.')} Veuillez soumettre un paiement valide pour démarrer vos activités.</div>
+            </div>
+            ${peutSoumettrePaiement ? `<button type="button" class="btn btn-red btn-sm" style="white-space:nowrap;" onclick="ouvrirModalPaiementExpress({motif:'abonnement_requis_activite', ecole: window.ECOLE_ACTIVE_CONFIG || {id: '${escJs(ecoleActive?.id || profil.ecole_id || '')}'}, onSucces: () => location.reload()})">🔄 Soumettre un paiement</button>` : ''}
+          </div>`;
+        }
         if (estExpireBanner) {
           return `
           <div style="margin:-8px 0 18px 0;background:linear-gradient(135deg,#FEF2F2,#FFF1F2);border:1.5px solid #EF4444;border-radius:12px;padding:14px 18px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
@@ -882,22 +907,22 @@ async function afficherAccueil(profilExplicite = null){
               <div style="font-weight:800;color:#991B1B;font-size:14px;">⛔ Abonnement expiré${decompteBanner?.dateFinFr ? ' (le ' + esc(decompteBanner.dateFinFr) + ')' : ''} — Accès bloqué</div>
               <div style="font-size:12.5px;color:#7F1D1D;margin-top:2px;">La période de 9 mois de votre abonnement est terminée. Souscrivez un nouvel abonnement pour retrouver l'accès complet aux fonctionnalités.</div>
             </div>
-            <button type="button" class="btn btn-red btn-sm" style="white-space:nowrap;" onclick="ouvrirModalPaiementExpress({motif:'abonnement_expire', ecole: window.ECOLE_ACTIVE_CONFIG || {id: '${escJs(ecoleActive?.id || profil.ecole_id || '')}'}, onSucces: () => location.reload()})">
-              ${estSoloBanner ? "🔄 Réabonner (2 500 F)" : '🔄 Refaire un abonnement'}
-            </button>
+            ${peutSoumettrePaiement ? `<button type="button" class="btn btn-red btn-sm" style="white-space:nowrap;" onclick="ouvrirModalPaiementExpress({motif:'abonnement_expire', ecole: window.ECOLE_ACTIVE_CONFIG || {id: '${escJs(ecoleActive?.id || profil.ecole_id || '')}'}, onSucces: () => location.reload()})">${estSoloBanner ? '🔄 Réabonner (2 500 F)' : '🔄 Refaire un abonnement'}</button>` : ''}
           </div>`;
         }
         return `
-        <div style="margin:-8px 0 18px 0;background:linear-gradient(135deg,#ECFDF5,#FFFBEB);border:1.5px solid #10B981;border-radius:12px;padding:14px 18px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
+        <div style="margin:-8px 0 18px 0;background:linear-gradient(135deg,#FFFBEB,#FEF3C7);border:1.5px solid #F59E0B;border-radius:12px;padding:14px 18px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
           <div>
-            <div style="font-weight:800;color:#065F46;font-size:14px;">${estSoloBanner ? '🎁 Mode Exploration — Compte Enseignant Solo' : '🎁 Mode Inscription Gratuite — Exploration libre'}</div>
-            <div style="font-size:12.5px;color:#334155;margin-top:2px;">${estSoloBanner
-              ? 'Vous pouvez parcourir les rubriques librement. Activez votre abonnement Enseignant Solo (<b>2 500 F CFA / 9 mois</b>) pour inscrire vos élèves, saisir vos notes et imprimer vos relevés.'
-              : 'Vous pouvez parcourir toutes les rubriques et configurer vos classes librement. Activez un abonnement (valable 9 mois) pour démarrer les activités (élèves, notes, documents PDF).'}</div>
+            <div style="font-weight:800;color:#92400E;font-size:14px;">${estSoloBanner ? '🔒 Abonnement requis — Compte Enseignant Solo' : '🔒 Abonnement requis avant de démarrer'}</div>
+            <div style="font-size:12.5px;color:#78350F;margin-top:2px;">${estSoloBanner
+              ? 'Souscrivez votre abonnement Enseignant Solo (<b>2 500 F CFA / 9 mois</b>) et attendez la validation du créateur avant d’inscrire vos élèves, saisir vos notes ou imprimer vos relevés.'
+              : (peutSoumettrePaiement
+                ? 'Vous devez soumettre un abonnement (valable 9 mois) et attendre la validation du créateur avant de créer vos classes, ajouter votre personnel, inscrire des élèves, saisir des notes ou générer des PDF.'
+                : 'Cet établissement n’a pas encore d’abonnement validé par le créateur. Le directeur doit souscrire et faire valider l’abonnement pour débloquer l’accès.')}</div>
           </div>
-          <button type="button" class="btn btn-or btn-sm" style="white-space:nowrap;" onclick="ouvrirModalPaiementExpress({motif:'abonnement_requis_activite', ecole: window.ECOLE_ACTIVE_CONFIG || {id: '${escJs(ecoleActive?.id || profil.ecole_id || '')}'}, onSucces: () => location.reload()})">
+          ${peutSoumettrePaiement ? `<button type="button" class="btn btn-or btn-sm" style="white-space:nowrap;" onclick="ouvrirModalPaiementExpress({motif:'abonnement_requis_activite', ecole: window.ECOLE_ACTIVE_CONFIG || {id: '${escJs(ecoleActive?.id || profil.ecole_id || '')}'}, onSucces: () => location.reload()})">
             ${estSoloBanner ? "⚡ S'abonner (2 500 F)" : '⚡ Activer mon abonnement'}
-          </button>
+          </button>` : ''}
         </div>
       `;
       })() : ''}

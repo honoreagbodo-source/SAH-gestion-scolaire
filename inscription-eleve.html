@@ -99,14 +99,33 @@ function afficherFormulaire(){
             ${estSolo ? "🔄 Réabonner (2 500 F)" : "🔄 Refaire un abonnement"}
           </button>
         </div>`;
+    } else if (verifQuota.enAttente) {
+      blocQuotaHtml = `
+        <div class="banniere-quota-gratuit" style="margin-bottom:18px;background:#FFFBEB;border-color:#F59E0B;">
+          <div>
+            <h4 style="color:#92400E;">⏳ Abonnement en attente de validation par le créateur</h4>
+            <p style="color:#78350F;">Votre demande d'abonnement est déjà enregistrée. L'inscription des élèves sera débloquée dès confirmation par le créateur.</p>
+          </div>
+        </div>`;
+    } else if (verifQuota.refuse) {
+      blocQuotaHtml = `
+        <div class="banniere-quota-gratuit" style="margin-bottom:18px;background:linear-gradient(135deg,#FEF2F2,#FFF1F2);border-color:#EF4444;">
+          <div>
+            <h4 style="color:#991B1B;">❌ Paiement non confirmé par le créateur</h4>
+            <p style="color:#7F1D1D;">${echapperHtml(verifQuota.message || "Votre dernier paiement n'a pas pu être confirmé.")}</p>
+          </div>
+          <button type="button" class="btn btn-red btn-sm" onclick="ouvrirModalActivationInscription()">
+            🔄 Soumettre un paiement
+          </button>
+        </div>`;
     } else {
       blocQuotaHtml = `
-        <div class="banniere-quota-gratuit" style="margin-bottom:18px;background:linear-gradient(135deg,#ECFDF5,#FFFBEB);border-color:#10B981;">
+        <div class="banniere-quota-gratuit" style="margin-bottom:18px;background:linear-gradient(135deg,#FFFBEB,#FEF3C7);border-color:#F59E0B;">
           <div>
-            <h4>🎁 Mode Inscription Gratuite — Exploration libre</h4>
-            <p>${estSolo
-              ? "Vous pouvez explorer ce formulaire librement. Activez votre abonnement Enseignant Solo (<b>2 500 F CFA / 9 mois</b>) pour inscrire vos élèves."
-              : "Vous pouvez explorer ce formulaire librement. L'activation d'un abonnement (valable 9 mois) est demandée au moment d'inscrire votre premier élève."}</p>
+            <h4 style="color:#92400E;">🔒 Abonnement requis avant de démarrer</h4>
+            <p style="color:#78350F;">${estSolo
+              ? "Activez votre abonnement Enseignant Solo (<b>2 500 F CFA / 9 mois</b>) et attendez la validation du créateur pour inscrire vos élèves."
+              : "Activez un abonnement établissement (valable 9 mois) et attendez la validation du créateur avant d'inscrire vos élèves."}</p>
           </div>
           <button type="button" class="btn btn-or btn-sm" onclick="ouvrirModalActivationInscription()">
             ${estSolo ? "⚡ S'abonner (2 500 F)" : "⚡ Activer un abonnement"}

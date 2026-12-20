@@ -348,9 +348,36 @@ let PERIODE = "";
 let MODE_SAISIE_PRIMAIRE = "eleve"; // "eleve" | "matiere"
 let MATIERE_PRIMAIRE_ACTIVE = "";
 let MATIERES_ENSEIGNANT_COLLEGE = [];
+let MES_AFFECTATIONS_ENS = [];
 let SAISIE_MODIFIEE = false;
 let LOCKS_COMPOSITION_ECOLE = { map: {}, liste: [] };
 const ANNEE_SCOLAIRE_ACTUELLE = "2026-2027";
+
+function _estModeAffectationsFlexiblesActif() {
+  const estSolo = typeof estCompteEnseignantSolo === "function" && estCompteEnseignantSolo(ECOLE_ACTUELLE || MON_PROFIL?.ecoles, MON_PROFIL);
+  return Boolean(MON_PROFIL && MON_PROFIL.role === "enseignant" && !estSolo && Array.isArray(MES_AFFECTATIONS_ENS) && MES_AFFECTATIONS_ENS.length > 0);
+}
+
+function _getMatieresAutoriseesClassePourProf(classe, matieresBase = []) {
+  if (!_estModeAffectationsFlexiblesActif() || !classe) return matieresBase;
+  const affCl = MES_AFFECTATIONS_ENS.filter(a => a && a.actif !== false && String(a.classe_id) === String(classe.id) && a.peut_saisir !== false);
+  if (affCl.length === 0) return [];
+  // Affectation classe entière (matiere_nom vide) -> toutes les matières de cette classe
+  if (affCl.some(a => !String(a.matiere_nom || "").trim())) return matieresBase;
+  const autoriseesMap = new Map();
+  affCl.forEach(a => {
+    const m = String(a.matiere_nom || "").trim();
+    if (m) autoriseesMap.set(m.toLowerCase(), m);
+  });
+  const filtrees = (matieresBase || []).filter(m => autoriseesMap.has(String(m || "").trim().toLowerCase()));
+  // Inclure aussi d'éventuels modules personnalisés affectés explicitement
+  autoriseesMap.forEach((orig, low) => {
+    if (!filtrees.some(f => String(f || "").trim().toLowerCase() === low)) {
+      filtrees.push(orig);
+    }
+  });
+  return filtrees;
+}
 
 async function actualiserLocksCompositionEcole(forcer = false) {
   if (!ECOLE_ID || typeof chargerCompositionsBouclees !== "function") {
@@ -447,19 +474,43 @@ function getBanniereExplorationNotesHtml() {
       </div>
     `;
   }
+  const peutSoumettre = MON_PROFIL?.role === "directeur" || estSolo;
+  if (droit.enAttente) {
+    return `
+      <div class="banniere-quota-gratuit" style="margin-bottom:14px;background:#FFFBEB;border-color:#F59E0B;">
+        <div>
+          <h4 style="color:#92400E;">⏳ Abonnement en attente de validation par le créateur</h4>
+          <p style="color:#78350F;">Votre demande d'abonnement est déjà enregistrée. L'enregistrement des notes sera débloqué dès confirmation par le créateur.</p>
+        </div>
+      </div>
+    `;
+  }
+  if (droit.refuse) {
+    return `
+      <div class="banniere-quota-gratuit" style="margin-bottom:14px;background:linear-gradient(135deg,#FEF2F2,#FFF1F2);border-color:#EF4444;">
+        <div>
+          <h4 style="color:#991B1B;">❌ Paiement non confirmé par le créateur</h4>
+          <p style="color:#7F1D1D;">${escapeHtml(droit.message || "Votre dernier paiement n'a pas pu être confirmé.")}</p>
+        </div>
+        ${peutSoumettre ? `<button type="button" class="btn btn-red btn-sm" onclick="ouvrirModalPaiementExpress({motif:'abonnement_requis_activite', ecole: ECOLE_ACTUELLE, besoinBulletins: false, onSucces: () => location.reload()})">🔄 Soumettre un paiement</button>` : ""}
+      </div>
+    `;
+  }
   const textePrix = estSolo
     ? "Activez votre abonnement Enseignant Solo (<b>2 500 F CFA / 9 mois</b>) pour enregistrer vos notes."
-    : "Activez un abonnement établissement (à partir de <b>7 500 F CFA / 9 mois</b>) pour enregistrer vos notes.";
+    : (peutSoumettre
+      ? "Activez un abonnement établissement (à partir de <b>7 500 F CFA / 9 mois</b>) pour enregistrer vos notes."
+      : "Cet établissement n'a pas encore d'abonnement validé. Demandez au directeur de soumettre l'abonnement.");
   const labelBtn = estSolo ? "⚡ S'abonner (2 500 F)" : "⚡ Activer un abonnement";
   return `
-    <div class="banniere-quota-gratuit" style="margin-bottom:14px;background:linear-gradient(135deg,#ECFDF5,#FFFBEB);border-color:#10B981;">
+    <div class="banniere-quota-gratuit" style="margin-bottom:14px;background:linear-gradient(135deg,#FFFBEB,#FEF3C7);border-color:#F59E0B;">
       <div>
-        <h4>🎁 Mode Inscription Gratuite — Exploration libre</h4>
-        <p>Vous pouvez parcourir les classes et découvrir la saisie. ${textePrix}</p>
+        <h4 style="color:#92400E;">🔒 Abonnement requis avant de démarrer</h4>
+        <p style="color:#78350F;">${textePrix}</p>
       </div>
-      <button type="button" class="btn btn-or btn-sm" onclick="ouvrirModalPaiementExpress({motif:'abonnement_requis_activite', message: '${estSolo ? 'Activez votre abonnement Enseignant Solo (2 500 F CFA / 9 mois) pour enregistrer vos notes.' : 'Activez un abonnement (9 mois) pour enregistrer vos notes.'}', ecole: ECOLE_ACTUELLE, besoinBulletins: false, onSucces: () => location.reload()})">
+      ${peutSoumettre ? `<button type="button" class="btn btn-or btn-sm" onclick="ouvrirModalPaiementExpress({motif:'abonnement_requis_activite', message: '${estSolo ? 'Activez votre abonnement Enseignant Solo (2 500 F CFA / 9 mois) pour enregistrer vos notes.' : 'Activez un abonnement (9 mois) pour enregistrer vos notes.'}', ecole: ECOLE_ACTUELLE, besoinBulletins: false, onSucces: () => location.reload()})">
         ${labelBtn}
-      </button>
+      </button>` : ""}
     </div>
   `;
 }
@@ -526,9 +577,29 @@ async function init() {
     : (MON_PROFIL.ecole_id || "");
   if (ECOLE_ID) sessionStorage.setItem("sah_eval_ecole", ECOLE_ID);
 
-  // Mode Direction / Secrétariat / Super Admin (ou enseignant sans classe fixe)
-  if (["secretaire", "directeur", "super_admin"].includes(MON_PROFIL.role) || !MON_PROFIL.classe_id) {
-    definirEnTete("Saisie des notes", "Choisissez la classe et la période d'évaluation");
+  // Charger les affectations flexibles de l'enseignant (multi-classes / multi-matières)
+  MES_AFFECTATIONS_ENS = [];
+  if (MON_PROFIL.role === "enseignant" && ECOLE_ID && typeof listerMesAffectationsEnseignant === "function") {
+    try {
+      ECOLE_ACTUELLE = await getEcoleById(ECOLE_ID);
+      if (ECOLE_ACTUELLE && typeof window !== "undefined") window.ECOLE_ACTIVE_CONFIG = ECOLE_ACTUELLE;
+    } catch (_) {}
+    const estSoloInit = typeof estCompteEnseignantSolo === "function" && estCompteEnseignantSolo(ECOLE_ACTUELLE || MON_PROFIL.ecoles, MON_PROFIL);
+    if (!estSoloInit) {
+      try {
+        MES_AFFECTATIONS_ENS = await listerMesAffectationsEnseignant(MON_PROFIL, ECOLE_ID);
+      } catch (_) {
+        MES_AFFECTATIONS_ENS = [];
+      }
+    }
+  }
+
+  // Mode Direction / Secrétariat / Super Admin OU enseignant avec affectations flexibles (ou sans classe fixe)
+  if (["secretaire", "directeur", "super_admin"].includes(MON_PROFIL.role) || !MON_PROFIL.classe_id || _estModeAffectationsFlexiblesActif()) {
+    const sousTitreSel = _estModeAffectationsFlexiblesActif()
+      ? "Choisissez parmi vos classes et matières attribuées"
+      : "Choisissez la classe et la période d'évaluation";
+    definirEnTete("Saisie des notes", sousTitreSel);
     await afficherSelecteurDirection();
     return;
   }
@@ -692,29 +763,56 @@ async function onChangeEcoleDirection(estInitialisation = false) {
   await actualiserLocksCompositionEcole(true);
 
   const brutes = await listerClasses(ECOLE_ID);
-  CLASSES_ECOLE = trierClassesOrdreScolaire(brutes);
+  let classesFiltrees = trierClassesOrdreScolaire(brutes);
+
+  // Restriction stricte : l'enseignant en mode affectations flexibles voit UNIQUEMENT ses classes attribuées
+  if (_estModeAffectationsFlexiblesActif()) {
+    const idsAutorises = new Set(
+      MES_AFFECTATIONS_ENS
+        .filter(a => a && a.actif !== false && a.peut_saisir !== false)
+        .map(a => String(a.classe_id))
+    );
+    classesFiltrees = classesFiltrees.filter(c => idsAutorises.has(String(c.id)));
+  }
+  CLASSES_ECOLE = classesFiltrees;
 
   const select = document.getElementById("selClasse");
   if (!select) return;
 
   if (CLASSES_ECOLE.length === 0) {
-    select.innerHTML = '<option value="">-- Aucune classe créée --</option>';
+    select.innerHTML = _estModeAffectationsFlexiblesActif()
+      ? '<option value="">-- Aucune classe attribuée --</option>'
+      : '<option value="">-- Aucune classe créée --</option>';
     CLASSE = null;
     document.getElementById("barreProgressionClasse").innerHTML = "";
-    document.getElementById("zoneSaisie").innerHTML = `
-      <div class="carte empty">
-        <p style="margin-bottom:12px;">Aucune classe n'est encore créée pour cet établissement.</p>
-        <a href="admin.html" class="btn btn-or btn-sm">⚙️ Créer des classes</a>
-      </div>`;
+    document.getElementById("zoneSaisie").innerHTML = _estModeAffectationsFlexiblesActif()
+      ? `<div class="carte empty">⚠️ Aucune classe active avec droit de saisie n'est actuellement attribuée à votre compte. Contactez votre directeur.</div>`
+      : `<div class="carte empty">
+          <p style="margin-bottom:12px;">Aucune classe n'est encore créée pour cet établissement.</p>
+          <a href="admin.html" class="btn btn-or btn-sm">⚙️ Créer des classes</a>
+        </div>`;
     return;
   }
 
   const cMem = estInitialisation ? (sessionStorage.getItem("sah_eval_classe") || "") : "";
   select.innerHTML = '<option value="">-- Choisir la classe --</option>' +
-    CLASSES_ECOLE.map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.nom)}</option>`).join("");
+    CLASSES_ECOLE.map(c => {
+      if (_estModeAffectationsFlexiblesActif()) {
+        const nbMats = new Set(
+          MES_AFFECTATIONS_ENS
+            .filter(a => String(a.classe_id) === String(c.id) && a.peut_saisir !== false && String(a.matiere_nom || "").trim())
+            .map(a => String(a.matiere_nom).trim().toLowerCase())
+        ).size;
+        const suffixe = nbMats > 0 ? ` (${nbMats} matière${nbMats > 1 ? "s" : ""})` : "";
+        return `<option value="${escapeHtml(c.id)}">${escapeHtml(c.nom)}${escapeHtml(suffixe)}</option>`;
+      }
+      return `<option value="${escapeHtml(c.id)}">${escapeHtml(c.nom)}</option>`;
+    }).join("");
 
   if (cMem && CLASSES_ECOLE.some(c => c.id === cMem)) {
     select.value = cMem;
+  } else if (_estModeAffectationsFlexiblesActif() && CLASSES_ECOLE.length === 1) {
+    select.value = CLASSES_ECOLE[0].id;
   }
 
   await onChangeClasseDirection();
@@ -725,6 +823,7 @@ async function onChangeClasseDirection() {
   const classeId = selClasse ? selClasse.value : "";
   CLASSE = CLASSES_ECOLE.find(c => c.id === classeId) || null;
   SAISIE_MODIFIEE = false;
+  MATIERE_COLLEGE = null;
   rafraichirOptionsPeriodeBouclage();
 
   const blocMatiere = document.getElementById("blocMatiereCollege");
@@ -737,11 +836,23 @@ async function onChangeClasseDirection() {
     const selMat = document.getElementById("selMatiere");
     if (selMat && estCol) {
       const optsExt = estExt ? { annee: CLASSE.annee_scolaire || ANNEE_SCOLAIRE_ACTUELLE } : null;
-      const matsCol = getMatieresNiveau(CLASSE.niveau_base, ECOLE_ACTUELLE, optsExt);
+      const matsBase = getMatieresNiveau(CLASSE.niveau_base, ECOLE_ACTUELLE, optsExt);
+      const matsCol = _getMatieresAutoriseesClassePourProf(CLASSE, matsBase);
+      if (_estModeAffectationsFlexiblesActif()) {
+        MATIERES_ENSEIGNANT_COLLEGE = matsCol;
+      }
       const valPrec = selMat.value;
       selMat.innerHTML = '<option value="">-- Choisir la matière --</option>' +
         matsCol.map(m => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`).join("");
-      if (valPrec && matsCol.includes(valPrec)) selMat.value = valPrec;
+      if (valPrec && matsCol.includes(valPrec)) {
+        selMat.value = valPrec;
+        MATIERE_COLLEGE = valPrec;
+      } else if (_estModeAffectationsFlexiblesActif() && matsCol.length === 1) {
+        selMat.value = matsCol[0];
+        MATIERE_COLLEGE = matsCol[0];
+      }
+    } else if (_estModeAffectationsFlexiblesActif()) {
+      MATIERES_ENSEIGNANT_COLLEGE = [];
     }
   }
 
@@ -833,6 +944,13 @@ async function chargerSaisieDirection() {
   if (CLASSE.ecole_id && ECOLE_ID && String(CLASSE.ecole_id) !== String(ECOLE_ID)) {
     document.getElementById("zoneSaisie").innerHTML = '<div class="carte empty">⛔ Classe non autorisée pour cet établissement.</div>';
     return;
+  }
+  if (_estModeAffectationsFlexiblesActif() && typeof verifierDroitAffectationSaisie === "function") {
+    const chk = verifierDroitAffectationSaisie(MON_PROFIL, MES_AFFECTATIONS_ENS, CLASSE.id, null);
+    if (!chk.autorise) {
+      document.getElementById("zoneSaisie").innerHTML = `<div class="carte empty">⛔ ${escapeHtml(chk.raison || "Classe non autorisée.")}</div>`;
+      return;
+    }
   }
 
   sessionStorage.setItem("sah_eval_periode", PERIODE);
@@ -1654,10 +1772,12 @@ async function afficherSaisieCollege() {
   const optsExtNotes = estExtNotes ? { annee: CLASSE.annee_scolaire || ANNEE_SCOLAIRE_ACTUELLE } : null;
   if (!MATIERE_COLLEGE) {
     const estSolo = typeof estCompteEnseignantSolo === "function" && estCompteEnseignantSolo(ECOLE_ACTUELLE || MON_PROFIL?.ecoles, MON_PROFIL);
-    const estProfClasseRestreint = MON_PROFIL && MON_PROFIL.role === "enseignant" && MON_PROFIL.classe_id && !estSolo && !estExtNotes;
-    const matieresDisponibles = estProfClasseRestreint
-      ? MATIERES_ENSEIGNANT_COLLEGE
-      : getMatieresNiveau(CLASSE.niveau_base, ECOLE_ACTUELLE, optsExtNotes);
+    const estModeFlex = _estModeAffectationsFlexiblesActif();
+    const estProfClasseRestreint = MON_PROFIL && MON_PROFIL.role === "enseignant" && !estSolo && (estModeFlex || (MON_PROFIL.classe_id && !estExtNotes));
+    const matieresBaseDispo = getMatieresNiveau(CLASSE.niveau_base, ECOLE_ACTUELLE, optsExtNotes);
+    const matieresDisponibles = estModeFlex
+      ? _getMatieresAutoriseesClassePourProf(CLASSE, matieresBaseDispo)
+      : (estProfClasseRestreint ? MATIERES_ENSEIGNANT_COLLEGE : matieresBaseDispo);
     if (estProfClasseRestreint && matieresDisponibles.length === 0) {
       zone.innerHTML = '<div class="carte empty">⚠️ Aucune matière associée à votre compte pour cette classe. Contactez votre directeur.</div>';
       return;

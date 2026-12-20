@@ -555,12 +555,33 @@ async function rendrePage(cibleId) {
           </button>
         </div>
       `;
+    } else if (verifQuota.enAttente) {
+      banniereQuota = `
+        <div class="banniere-quota-gratuit" style="background:#FFFBEB;border-color:#F59E0B;">
+          <div>
+            <h4 style="color:#92400E;">⏳ Abonnement en attente de validation par le créateur</h4>
+            <p style="color:#78350F;">Votre demande d'abonnement est déjà enregistrée. L'inscription d'élèves et les exports PDF seront débloqués dès validation par le créateur.</p>
+          </div>
+        </div>
+      `;
+    } else if (verifQuota.refuse) {
+      banniereQuota = `
+        <div class="banniere-quota-gratuit" style="background:linear-gradient(135deg,#FEF2F2,#FFF1F2);border-color:#EF4444;">
+          <div>
+            <h4 style="color:#991B1B;">❌ Paiement non confirmé par le créateur</h4>
+            <p style="color:#7F1D1D;">${escapeHtml(verifQuota.message || "Votre dernier paiement n'a pas pu être confirmé.")}</p>
+          </div>
+          <button type="button" class="btn btn-red btn-sm" onclick="ouvrirModalPaiementExpress({motif:'abonnement_requis_activite', ecole: ECOLE_ACTUELLE_DATA, besoinBulletins: false, onSucces: () => location.reload()})">
+            🔄 Soumettre un paiement
+          </button>
+        </div>
+      `;
     } else {
       banniereQuota = `
-        <div class="banniere-quota-gratuit" style="background:linear-gradient(135deg,#ECFDF5,#FFFBEB);border-color:#10B981;">
+        <div class="banniere-quota-gratuit" style="background:linear-gradient(135deg,#FFFBEB,#FEF3C7);border-color:#F59E0B;">
           <div>
-            <h4>🎁 Mode Inscription Gratuite — Exploration libre</h4>
-            <p>Vous pouvez consulter les classes librement. Activez un abonnement (valable 9 mois) pour inscrire des élèves et exporter les listes PDF.</p>
+            <h4 style="color:#92400E;">🔒 Abonnement requis avant de démarrer</h4>
+            <p style="color:#78350F;">Activez un abonnement (valable 9 mois) et attendez la validation du créateur pour inscrire des élèves et exporter les listes PDF.</p>
           </div>
           <button type="button" class="btn btn-or btn-sm" onclick="ouvrirModalPaiementExpress({motif:'abonnement_requis_activite', ecole: ECOLE_ACTUELLE_DATA, besoinBulletins: false, onSucces: () => location.reload()})">
             ⚡ Activer un abonnement

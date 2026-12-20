@@ -2019,6 +2019,8 @@ async function soumettreDirecteur() {
           moyenPaiement: MOYEN_DIR_CHOISI,
           telephonePayeur: telPayeur,
           referenceTransaction: refPayeur,
+          demandeurNom: nomDir,
+          demandeurEmail: email,
           statut: "en_attente"
         });
       } catch (errPaiement) {
@@ -2266,6 +2268,8 @@ async function soumettreSolo() {
           moyenPaiement: MOYEN_SOLO_CHOISI,
           telephonePayeur: telPayeur,
           referenceTransaction: refPayeur,
+          demandeurNom: nom,
+          demandeurEmail: email,
           statut: "en_attente"
         });
       } catch (errPaiement) {
