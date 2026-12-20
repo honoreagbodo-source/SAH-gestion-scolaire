@@ -306,7 +306,7 @@ if (typeof window !== "undefined") {
   if (!window.normaliserEcole) window.normaliserEcole = normaliserEcoleLocal;
 }
 
-// ─── INITIALISATION DU DATASTORE LOCAL (ZÉRO COMPTE DÉMO - MODE PRODUCTION) ───
+// ─── STOCKAGE DURABLE : MÉMOIRE + INDEXEDDB (ZÉRO SAH_LOCAL_DB EN LOCALSTORAGE) ───
 const DONNEES_INITIALES = {
   ecoles: [],
   classes: [],
@@ -314,89 +314,566 @@ const DONNEES_INITIALES = {
   eleves: [],
   notes: []
 };
+const _SAH_TABLE_NAMES = Object.keys(DONNEES_INITIALES);
+const _SAH_IDB_NAME = "SAH_OFFLINE_DB";
+const _SAH_IDB_VERSION = 1;
+const _SAH_LOCAL_LOGO_MAX_BYTES = 120 * 1024; // Au-delà, le logo reste en IndexedDB / Supabase
 
-// Récupération sécurisée du store local
-function getLocalStore() {
-  if (typeof localStorage === "undefined") return JSON.parse(JSON.stringify(DONNEES_INITIALES));
-  const raw = localStorage.getItem("SAH_LOCAL_DB");
-  if (!raw) {
-    localStorage.setItem("SAH_LOCAL_DB", JSON.stringify(DONNEES_INITIALES));
-    return JSON.parse(JSON.stringify(DONNEES_INITIALES));
+function _clonerInitialStore() {
+  return {
+    ecoles: [],
+    classes: [],
+    profiles: [],
+    eleves: [],
+    notes: []
+  };
+}
+
+let _sahMemoryStore = _clonerInitialStore();
+let _sahIdbPromise = null;
+let _sahIdbAvailable = typeof indexedDB !== "undefined";
+let _sahIdbHydrated = false;
+let _sahPersistTimer = null;
+let _sahTableFingerprints = new Map();
+let _sahBlobMemoryCache = new Map();
+let _sahSyncEnCours = false;
+let _sahLastSyncTs = 0;
+let _sahLegacyMigrationDone = false;
+
+// Empreinte légère O(n) pour éviter les écritures répétitives quand rien n'a changé
+function _calculerEmpreinteTable(arr) {
+  if (!Array.isArray(arr) || arr.length === 0) return "0:0";
+  let h = arr.length;
+  const step = arr.length > 80 ? Math.ceil(arr.length / 40) : 1;
+  for (let i = 0; i < arr.length; i += step) {
+    const it = arr[i];
+    if (!it) continue;
+    const s = String(it.id || "") + "|" + String(it.updated_at || it.created_at || it.valeur || it.nom || it.role || "");
+    for (let j = 0; j < s.length; j++) {
+      h = ((h << 5) - h + s.charCodeAt(j)) | 0;
+    }
   }
+  const last = arr[arr.length - 1];
+  const lastKey = last ? String(last.id || "") + "|" + String(last.updated_at || last.valeur || "") : "";
+  return arr.length + ":" + (h >>> 0) + ":" + lastKey.length;
+}
+
+function _estErreurQuota(err) {
+  if (!err) return false;
+  const name = String(err.name || "");
+  const code = Number(err.code || 0);
+  const msg = String(err.message || "").toLowerCase();
+  return (
+    name === "QuotaExceededError" ||
+    name === "NS_ERROR_DOM_QUOTA_REACHED" ||
+    code === 22 ||
+    code === 1014 ||
+    msg.includes("quota") ||
+    msg.includes("exceeded")
+  );
+}
+
+// Écriture localStorage sécurisée : ne plante JAMAIS et ne supprime JAMAIS les sessions ou données métier
+function sahSafeSetLocalStorage(key, value) {
+  if (typeof localStorage === "undefined" || !key) return false;
+  const strVal = typeof value === "string" ? value : JSON.stringify(value);
   try {
-    const parsed = JSON.parse(raw);
-    Object.keys(DONNEES_INITIALES).forEach(k => {
-      if (!Array.isArray(parsed[k])) parsed[k] = DONNEES_INITIALES[k];
+    localStorage.setItem(key, strVal);
+    return true;
+  } catch (err) {
+    if (!_estErreurQuota(err)) return false;
+    // Libérer UNIQUEMENT les caches reconstructibles (jamais sb-*, jamais session, jamais sync_queue)
+    try {
+      const cachesJetables = [
+        "SAH_AUDIT_LOGS_LOCAL",
+        "SAH_SUGGESTIONS_LOCAL"
+      ];
+      cachesJetables.forEach(k => {
+        if (k !== key) {
+          try { localStorage.removeItem(k); } catch (_) {}
+        }
+      });
+      // Retirer les copies base64 dupliquées dans SAH_LOGO_ECOLE_* seulement si déjà en mémoire/IndexedDB
+      const clesLogos = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (!k || k === key) continue;
+        if (k.startsWith("SAH_LOGO_ECOLE_") && k !== "SAH_LOGO_ECOLE_ACTIVE") {
+          const val = localStorage.getItem(k) || "";
+          if (val.length > 40000) {
+            clesLogos.push({ k, val });
+          }
+        }
+      }
+      clesLogos.forEach(({ k, val }) => {
+        const eid = k.slice("SAH_LOGO_ECOLE_".length);
+        if (eid) {
+          _sahBlobMemoryCache.set("logo:" + eid, val);
+          _idbPutBlob("logo:" + eid, val).catch(() => {});
+        }
+        try { localStorage.removeItem(k); } catch (_) {}
+      });
+      // Retenter l'écriture si la valeur n'est pas elle-même gigantesque
+      if (strVal.length < 300000 || key.startsWith("sb-") || key === "SAH_ACTIVE_USER_PROFILE" || key === "SAH_PROFIL_SESSION") {
+        localStorage.setItem(key, strVal);
+        return true;
+      }
+    } catch (err2) {
+      // Dernier recours : alléger SAH_ECOLES_CACHE (reconstructible depuis Supabase)
+      try {
+        if (key !== "SAH_ECOLES_CACHE") {
+          localStorage.removeItem("SAH_ECOLES_CACHE");
+        }
+        if (strVal.length < 200000 || key.startsWith("sb-") || key === "SAH_ACTIVE_USER_PROFILE" || key === "SAH_PROFIL_SESSION") {
+          localStorage.setItem(key, strVal);
+          return true;
+        }
+      } catch (_) {}
+    }
+    try {
+      if (typeof console !== "undefined") {
+        console.warn("[SAH Storage] Quota localStorage atteint pour la clé", key, "— bascule transparente vers mémoire / IndexedDB.");
+      }
+    } catch (_) {}
+    return false;
+  }
+}
+
+function _ouvrirIndexedDB() {
+  if (!_sahIdbAvailable) return Promise.resolve(null);
+  if (_sahIdbPromise) return _sahIdbPromise;
+  _sahIdbPromise = new Promise((resolve) => {
+    try {
+      const req = indexedDB.open(_SAH_IDB_NAME, _SAH_IDB_VERSION);
+      req.onupgradeneeded = function(event) {
+        const db = event.target.result;
+        if (!db.objectStoreNames.contains("tables")) {
+          db.createObjectStore("tables", { keyPath: "name" });
+        }
+        if (!db.objectStoreNames.contains("sync_queue")) {
+          db.createObjectStore("sync_queue", { keyPath: "id" });
+        }
+        if (!db.objectStoreNames.contains("blobs")) {
+          db.createObjectStore("blobs", { keyPath: "key" });
+        }
+      };
+      req.onsuccess = function(event) {
+        const db = event.target.result;
+        db.onversionchange = function() { try { db.close(); } catch (_) {} };
+        resolve(db);
+      };
+      req.onerror = function() {
+        _sahIdbAvailable = false;
+        resolve(null);
+      };
+      req.onblocked = function() {
+        resolve(null);
+      };
+    } catch (_) {
+      _sahIdbAvailable = false;
+      resolve(null);
+    }
+  });
+  return _sahIdbPromise;
+}
+
+async function _idbPutTable(name, rows) {
+  const db = await _ouvrirIndexedDB();
+  if (!db) return false;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction("tables", "readwrite");
+      tx.objectStore("tables").put({ name, rows: Array.isArray(rows) ? rows : rows, updatedAt: Date.now() });
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+      tx.onabort = () => resolve(false);
+    } catch (_) {
+      resolve(false);
+    }
+  });
+}
+
+async function _idbGetTable(name) {
+  const db = await _ouvrirIndexedDB();
+  if (!db) return null;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction("tables", "readonly");
+      const req = tx.objectStore("tables").get(name);
+      req.onsuccess = () => resolve(req.result ? req.result.rows : null);
+      req.onerror = () => resolve(null);
+    } catch (_) {
+      resolve(null);
+    }
+  });
+}
+
+async function _idbPutBlob(key, value) {
+  if (!key) return false;
+  _sahBlobMemoryCache.set(key, value);
+  const db = await _ouvrirIndexedDB();
+  if (!db) return false;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction("blobs", "readwrite");
+      tx.objectStore("blobs").put({ key, value, updatedAt: Date.now() });
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+    } catch (_) {
+      resolve(false);
+    }
+  });
+}
+
+async function _idbDeleteBlob(key) {
+  if (!key) return false;
+  _sahBlobMemoryCache.delete(key);
+  const db = await _ouvrirIndexedDB();
+  if (!db) return false;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction("blobs", "readwrite");
+      tx.objectStore("blobs").delete(key);
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+    } catch (_) {
+      resolve(false);
+    }
+  });
+}
+
+async function _idbGetBlob(key) {
+  if (!key) return null;
+  if (_sahBlobMemoryCache.has(key)) return _sahBlobMemoryCache.get(key);
+  const db = await _ouvrirIndexedDB();
+  if (!db) return null;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction("blobs", "readonly");
+      const req = tx.objectStore("blobs").get(key);
+      req.onsuccess = () => {
+        const val = req.result ? req.result.value : null;
+        if (val !== null && val !== undefined) _sahBlobMemoryCache.set(key, val);
+        resolve(val);
+      };
+      req.onerror = () => resolve(null);
+    } catch (_) {
+      resolve(null);
+    }
+  });
+}
+
+async function _idbQueueAdd(item) {
+  const db = await _ouvrirIndexedDB();
+  if (!db) return false;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction("sync_queue", "readwrite");
+      tx.objectStore("sync_queue").put(item);
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+    } catch (_) {
+      resolve(false);
+    }
+  });
+}
+
+async function _idbQueueDelete(id) {
+  const db = await _ouvrirIndexedDB();
+  if (!db) return false;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction("sync_queue", "readwrite");
+      tx.objectStore("sync_queue").delete(id);
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+    } catch (_) {
+      resolve(false);
+    }
+  });
+}
+
+async function _idbQueueList() {
+  const db = await _ouvrirIndexedDB();
+  if (!db) return [];
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction("sync_queue", "readonly");
+      const req = tx.objectStore("sync_queue").getAll();
+      req.onsuccess = () => {
+        const rows = Array.isArray(req.result) ? req.result : [];
+        rows.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+        resolve(rows);
+      };
+      req.onerror = () => resolve([]);
+    } catch (_) {
+      resolve([]);
+    }
+  });
+}
+
+function _nettoyerStoreDemo(parsed) {
+  if (!parsed || typeof parsed !== "object") return _clonerInitialStore();
+  _SAH_TABLE_NAMES.forEach(k => {
+    if (!Array.isArray(parsed[k])) parsed[k] = [];
+  });
+
+  if (Array.isArray(parsed.ecoles)) {
+    parsed.ecoles = parsed.ecoles.filter(ec => {
+      if (!ec) return false;
+      const n = (ec.nom || "").toUpperCase().trim();
+      if (n.includes("RÉFÉRENCE") || n.includes("REFERENCE") || n.includes("SUPPRIMER") || n.startsWith("DEMO") || n.includes("TEST")) return false;
+      if (ec.id === "00000000-0000-0000-0000-000000000001" || ec.id === "ecole-la-reference-lome") return false;
+      return true;
     });
+    parsed.ecoles.forEach(ec => {
+      const nomPropre = extraireNomEcoleLocal(ec, "");
+      if (nomPropre && nomPropre !== "undefined" && !nomPropre.toLowerCase().startsWith("undefined")) {
+        ec.nom = nomPropre;
+      }
+    });
+  }
 
-    // Nettoyage strict : SEULE l'école de l'utilisateur (La Mission de Dieu) est conservée, ZÉRO école démo
-    if (Array.isArray(parsed.ecoles)) {
-      parsed.ecoles = parsed.ecoles.filter(ec => {
-        if (!ec) return false;
-        const n = (ec.nom || "").toUpperCase().trim();
-        if (n.includes("RÉFÉRENCE") || n.includes("REFERENCE") || n.includes("SUPPRIMER") || n.startsWith("DEMO") || n.includes("TEST")) return false;
-        if (ec.id === "00000000-0000-0000-0000-000000000001" || ec.id === "ecole-la-reference-lome") return false;
-        return true;
-      });
-      parsed.ecoles.forEach(ec => {
-        const nomPropre = extraireNomEcoleLocal(ec, "");
-        if (nomPropre && nomPropre !== "undefined" && !nomPropre.toLowerCase().startsWith("undefined")) {
-          ec.nom = nomPropre;
-        }
-      });
-    }
+  const ecoleIdsValides = new Set((parsed.ecoles || []).map(e => String(e.id)));
 
-    const ecoleIdsValides = new Set((parsed.ecoles || []).map(e => String(e.id)));
+  if (Array.isArray(parsed.classes)) {
+    parsed.classes = parsed.classes.filter(c => c && ecoleIdsValides.has(String(c.ecole_id)));
+  }
+  if (Array.isArray(parsed.eleves)) {
+    parsed.eleves = parsed.eleves.filter(el => el && ecoleIdsValides.has(String(el.ecole_id)));
+  }
+  if (Array.isArray(parsed.notes)) {
+    parsed.notes = parsed.notes.filter(nt => nt && ecoleIdsValides.has(String(nt.ecole_id)));
+  }
+  if (Array.isArray(parsed.profiles)) {
+    parsed.profiles = parsed.profiles.filter(p => {
+      if (!p) return false;
+      const em = (p.email || "").toLowerCase().trim();
+      const iden = (p.identifiant || "").toLowerCase().trim();
+      if (em === "honoreagbodo@gmail.com" || iden === "honore") return true;
+      if (em.includes("demo") || iden.includes("demo") || em.includes("reference") || iden.includes("reference") || em.includes("test")) {
+        return false;
+      }
+      if (!p.ecole_id || !ecoleIdsValides.has(String(p.ecole_id))) {
+        return false;
+      }
+      return true;
+    });
+  }
 
-    // Nettoyage strict des classes et profils rattachés à des démos
-    if (Array.isArray(parsed.classes)) {
-      parsed.classes = parsed.classes.filter(c => c && ecoleIdsValides.has(String(c.ecole_id)));
-    }
-    if (Array.isArray(parsed.eleves)) {
-      parsed.eleves = parsed.eleves.filter(el => el && ecoleIdsValides.has(String(el.ecole_id)));
-    }
-    if (Array.isArray(parsed.notes)) {
-      parsed.notes = parsed.notes.filter(nt => nt && ecoleIdsValides.has(String(nt.ecole_id)));
-    }
-
-    // PURGE TOTALE DES COMPTES DÉMO :
-    // On conserve UNIQUEMENT le fondateur (honoreagbodo@gmail.com / honore)
-    // et les membres réels rattachés à l'école de l'utilisateur.
-    if (Array.isArray(parsed.profiles)) {
-      parsed.profiles = parsed.profiles.filter(p => {
-        if (!p) return false;
-        const em = (p.email || "").toLowerCase().trim();
-        const iden = (p.identifiant || "").toLowerCase().trim();
-        if (em === "honoreagbodo@gmail.com" || iden === "honore") return true;
-        // Supprimer impérativement tout compte démo ou test
-        if (em.includes("demo") || iden.includes("demo") || em.includes("reference") || iden.includes("reference") || em.includes("test")) {
-          return false;
-        }
-        // Supprimer tout profil sans école ou rattaché à une école supprimée
-        if (!p.ecole_id || !ecoleIdsValides.has(String(p.ecole_id))) {
-          return false;
-        }
-        return true;
-      });
-    }
-
-    if (typeof localStorage !== "undefined") {
+  if (typeof localStorage !== "undefined") {
+    try {
       const activeNom = localStorage.getItem("SAH_ECOLE_ACTIVE_NOM");
       if (activeNom && (activeNom.toUpperCase().includes("RÉFÉRENCE") || activeNom.toUpperCase().includes("REFERENCE") || activeNom.toUpperCase().includes("DEMO"))) {
         localStorage.removeItem("SAH_ECOLE_ACTIVE_NOM");
       }
-    }
-    return parsed;
-  } catch (_) {
-    localStorage.setItem("SAH_LOCAL_DB", JSON.stringify(DONNEES_INITIALES));
-    return JSON.parse(JSON.stringify(DONNEES_INITIALES));
+    } catch (_) {}
   }
+  return parsed;
 }
 
-function saveLocalStore(store) {
+function _fusionnerParId(cibleArr, sourceArr) {
+  const map = new Map();
+  (Array.isArray(cibleArr) ? cibleArr : []).forEach(it => {
+    if (it && it.id !== undefined) map.set(String(it.id), it);
+  });
+  (Array.isArray(sourceArr) ? sourceArr : []).forEach(it => {
+    if (!it) return;
+    if (it.id !== undefined && !map.has(String(it.id))) {
+      map.set(String(it.id), it);
+    } else if (it.id !== undefined) {
+      map.set(String(it.id), { ...map.get(String(it.id)), ...it });
+    }
+  });
+  return Array.from(map.values());
+}
+
+function _planifierPersistanceIndexedDB(store, forceTables = null) {
+  if (!_sahIdbAvailable) return;
+  if (_sahPersistTimer) clearTimeout(_sahPersistTimer);
+  _sahPersistTimer = setTimeout(async () => {
+    _sahPersistTimer = null;
+    try {
+      const src = store || _sahMemoryStore;
+      for (const tbl of _SAH_TABLE_NAMES) {
+        if (forceTables && !forceTables.includes(tbl)) continue;
+        const rows = Array.isArray(src[tbl]) ? src[tbl] : [];
+        const fp = _calculerEmpreinteTable(rows);
+        if (_sahTableFingerprints.get(tbl) === fp) continue; // Zéro écriture inutile
+        const ok = await _idbPutTable(tbl, rows);
+        if (ok) _sahTableFingerprints.set(tbl, fp);
+      }
+    } catch (_) {}
+  }, 150);
+}
+
+// Migration unique et SANS PERTE : localStorage["SAH_LOCAL_DB"] -> IndexedDB (SAH_OFFLINE_DB)
+async function _hydraterEtMigrerVersIndexedDB() {
+  if (_sahIdbHydrated) return _sahMemoryStore;
+  _sahIdbHydrated = true;
+
+  let legacyRaw = null;
+  let legacyPropreCache = null;
   if (typeof localStorage !== "undefined") {
-    localStorage.setItem("SAH_LOCAL_DB", JSON.stringify(store));
+    try { legacyRaw = localStorage.getItem("SAH_LOCAL_DB"); } catch (_) {}
   }
+
+  // Fusion synchrone immédiate AVANT tout await pour éviter toute course avec getLocalStore()
+  if (legacyRaw) {
+    try {
+      const legacyParsedSync = JSON.parse(legacyRaw);
+      if (legacyParsedSync && typeof legacyParsedSync === "object") {
+        legacyPropreCache = _nettoyerStoreDemo(legacyParsedSync);
+        for (const tbl of _SAH_TABLE_NAMES) {
+          if (Array.isArray(legacyPropreCache[tbl]) && legacyPropreCache[tbl].length > 0) {
+            _sahMemoryStore[tbl] = _fusionnerParId(_sahMemoryStore[tbl], legacyPropreCache[tbl]);
+          }
+        }
+      }
+    } catch (_) {}
+  }
+
+  // 1. Charger ce qui existe déjà en IndexedDB
+  if (_sahIdbAvailable) {
+    try {
+      for (const tbl of _SAH_TABLE_NAMES) {
+        const rows = await _idbGetTable(tbl);
+        if (Array.isArray(rows) && rows.length > 0) {
+          _sahMemoryStore[tbl] = _fusionnerParId(_sahMemoryStore[tbl], rows);
+          _sahTableFingerprints.set(tbl, _calculerEmpreinteTable(_sahMemoryStore[tbl]));
+        }
+      }
+      // Hydrater le cache mémoire des logos stockés en IndexedDB
+      const db = await _ouvrirIndexedDB();
+      if (db) {
+        await new Promise((resolve) => {
+          try {
+            const tx = db.transaction("blobs", "readonly");
+            const req = tx.objectStore("blobs").getAll();
+            req.onsuccess = () => {
+              (req.result || []).forEach(it => {
+                if (it && it.key) _sahBlobMemoryCache.set(it.key, it.value);
+              });
+              resolve();
+            };
+            req.onerror = () => resolve();
+          } catch (_) { resolve(); }
+        });
+      }
+    } catch (_) {}
+  }
+
+  // 2. Migrer l'ancien SAH_LOCAL_DB sans JAMAIS supprimer tant que IndexedDB n'a pas confirmé
+  if (legacyRaw && !_sahLegacyMigrationDone) {
+    _sahLegacyMigrationDone = true;
+    try {
+      const legacyPropre = legacyPropreCache || _nettoyerStoreDemo(JSON.parse(legacyRaw));
+      if (legacyPropre && typeof legacyPropre === "object") {
+        let nbMigres = 0;
+        for (const tbl of _SAH_TABLE_NAMES) {
+          if (Array.isArray(legacyPropre[tbl]) && legacyPropre[tbl].length > 0) {
+            _sahMemoryStore[tbl] = _fusionnerParId(_sahMemoryStore[tbl], legacyPropre[tbl]);
+            nbMigres += legacyPropre[tbl].length;
+          }
+        }
+        // Sauvegarder en IndexedDB puis vérifier avant de libérer localStorage
+        let allSaved = false;
+        if (_sahIdbAvailable) {
+          allSaved = true;
+          for (const tbl of _SAH_TABLE_NAMES) {
+            const ok = await _idbPutTable(tbl, _sahMemoryStore[tbl]);
+            if (ok) {
+              _sahTableFingerprints.set(tbl, _calculerEmpreinteTable(_sahMemoryStore[tbl]));
+            } else {
+              allSaved = false;
+            }
+          }
+          if (nbMigres > 0) {
+            await _idbPutTable("meta", {
+              key: "legacy_migration",
+              migratedAt: new Date().toISOString(),
+              legacyCount: nbMigres,
+              syncPending: true
+            });
+          }
+        }
+        // Supprimer SAH_LOCAL_DB de localStorage UNIQUEMENT une fois la copie IndexedDB confirmée (ou s'il était vide)
+        if (typeof localStorage !== "undefined" && (allSaved || nbMigres === 0)) {
+          try { localStorage.removeItem("SAH_LOCAL_DB"); } catch (_) {}
+          try {
+            if (typeof console !== "undefined") {
+              console.info("[SAH Storage] Migration sécurisée de SAH_LOCAL_DB vers IndexedDB terminée (" + nbMigres + " enregistrements préservés).");
+            }
+          } catch (_) {}
+        }
+      }
+    } catch (err) {
+      // Ne jamais effacer brutalement un JSON illisible tant que l'utilisateur peut en avoir besoin
+      try {
+        if (typeof console !== "undefined") {
+          console.warn("[SAH Storage] Ancien SAH_LOCAL_DB non parsable — conservé intact par sécurité.", err);
+        }
+      } catch (_) {}
+    }
+  }
+
+  // 3. Déplacer les gros logos base64 présents en localStorage vers IndexedDB pour libérer le quota
+  if (typeof localStorage !== "undefined" && _sahIdbAvailable) {
+    try {
+      const aDeplacer = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith("SAH_LOGO_ECOLE_") && k !== "SAH_LOGO_ECOLE_ACTIVE") {
+          const val = localStorage.getItem(k) || "";
+          if (val.length > _SAH_LOCAL_LOGO_MAX_BYTES) {
+            aDeplacer.push({ k, eid: k.slice("SAH_LOGO_ECOLE_".length), val });
+          }
+        }
+      }
+      for (const item of aDeplacer) {
+        const ok = await _idbPutBlob("logo:" + item.eid, item.val);
+        if (ok) {
+          try { localStorage.removeItem(item.k); } catch (_) {}
+        }
+      }
+    } catch (_) {}
+  }
+
+  return _sahMemoryStore;
+}
+
+// Lecture synchrone du store (compatible avec tous les appels existants, SANS jamais écrire dans localStorage)
+function getLocalStore() {
+  if (!_sahIdbHydrated && typeof localStorage !== "undefined") {
+    try {
+      const raw = localStorage.getItem("SAH_LOCAL_DB");
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") {
+          const propre = _nettoyerStoreDemo(parsed);
+          _SAH_TABLE_NAMES.forEach(tbl => {
+            if (Array.isArray(propre[tbl]) && propre[tbl].length > 0) {
+              _sahMemoryStore[tbl] = _fusionnerParId(_sahMemoryStore[tbl], propre[tbl]);
+            }
+          });
+        }
+      }
+    } catch (_) {}
+    // Lance l'hydratation + migration complète vers IndexedDB en tâche de fond
+    _hydraterEtMigrerVersIndexedDB().catch(() => {});
+  }
+  return _sahMemoryStore;
+}
+
+// Sauvegarde synchrone en mémoire + persistance différée dédupliquée dans IndexedDB (JAMAIS dans localStorage)
+function saveLocalStore(store) {
+  if (!store || typeof store !== "object") return;
+  _SAH_TABLE_NAMES.forEach(tbl => {
+    if (Array.isArray(store[tbl])) {
+      _sahMemoryStore[tbl] = store[tbl];
+    }
+  });
+  _planifierPersistanceIndexedDB(_sahMemoryStore);
 }
 
 // Session utilisateur locale
@@ -410,7 +887,7 @@ function setLocalSession(user) {
   if (typeof localStorage !== "undefined") {
     if (user) {
       const safeUser = nettoyerObjetProfilPublic(user);
-      localStorage.setItem("SAH_LOCAL_SESSION", JSON.stringify({ user: safeUser, access_token: "sah_token_" + Date.now() }));
+      sahSafeSetLocalStorage("SAH_LOCAL_SESSION", JSON.stringify({ user: safeUser, access_token: "sah_token_" + Date.now() }));
     } else {
       localStorage.removeItem("SAH_LOCAL_SESSION");
     }
@@ -986,18 +1463,27 @@ function creerClientHybride() {
             detectSessionInUrl: true
           }
         });
-        // Synchronisation différée uniquement si une session authentifiée réelle et valide existe
+        // Synchronisation intelligente : uniquement si des opérations hors-ligne ou une migration héritée restent à envoyer
         setTimeout(async () => {
           try {
-            const store = typeof getLocalStore === "function" ? getLocalStore() : null;
-            const nbLocaux = (store?.classes?.length || 0) + (store?.eleves?.length || 0) + (store?.notes?.length || 0);
-            if (!nbLocaux) return;
+            await _hydraterEtMigrerVersIndexedDB();
+            const enAttente = await _idbQueueList();
+            const metaMig = await _idbGetTable("meta");
+            const doitMigrer = Boolean(metaMig && metaMig.syncPending);
+            if (!enAttente.length && !doitMigrer) return;
             const sess = await verifierOuRafraichirSession();
-            if (sess?.user?.id) {
-              await synchroniserDonneesLocalesVersSupabase().catch(() => {});
+            if (!sess?.user?.id) return;
+            if (enAttente.length > 0) {
+              await flushSyncQueueVersSupabase().catch(() => {});
+            }
+            if (doitMigrer) {
+              const rep = await synchroniserDonneesLocalesVersSupabase().catch(() => null);
+              if (rep && !rep.skipped && Array.isArray(rep.erreurs) && rep.erreurs.length === 0) {
+                await _idbPutTable("meta", { ...metaMig, syncPending: false, syncedAt: new Date().toISOString() });
+              }
             }
           } catch (_) {}
-        }, 1800);
+        }, 2200);
       } catch (err) {
         realClient = null;
       }
@@ -1263,35 +1749,60 @@ function creerClientHybride() {
           };
         }
 
-        const store = getLocalStore();
-        const meta = options?.data || {};
-        const existantIdx = (store.profiles || []).findIndex(p => p.id === authUser.id || (p.email && p.email.toLowerCase() === email.toLowerCase()));
-        const mdpHache = password ? await hacherMotDePasse(password) : "";
-        const emailBas = String(email || "").toLowerCase().trim();
-        const roleDemande = meta.role || meta.demande_role || "en_attente";
-        const roleAttribue = (roleDemande === "super_admin" && emailBas !== "honoreagbodo@gmail.com")
-          ? "en_attente"
-          : roleDemande;
+        if (!realClient) {
+          // Hors-ligne uniquement : sauvegarder dans le store mémoire/IndexedDB (jamais localStorage)
+          const store = getLocalStore();
+          const meta = options?.data || {};
+          const existantIdx = (store.profiles || []).findIndex(p => p.id === authUser.id || (p.email && p.email.toLowerCase() === email.toLowerCase()));
+          const mdpHache = password ? await hacherMotDePasse(password) : "";
+          const emailBas = String(email || "").toLowerCase().trim();
+          const roleDemande = meta.role || meta.demande_role || "en_attente";
+          const roleAttribue = (roleDemande === "super_admin" && emailBas !== "honoreagbodo@gmail.com")
+            ? "en_attente"
+            : roleDemande;
 
-        const profRecord = {
-          id: authUser.id,
-          email: email,
-          identifiant: meta.identifiant || email.split("@")[0],
-          nom_complet: meta.nom_complet || "",
-          titre: meta.titre || "M.",
-          telephone: meta.telephone || "",
-          role: roleAttribue,
-          demande_role: meta.demande_role || roleAttribue,
-          ecole_id: meta.ecole_id || null,
-          classe_id: meta.classe_id || null,
-          matiere: meta.matiere || null,
-          mot_de_passe: mdpHache
-        };
+          const profRecord = {
+            id: authUser.id,
+            email: email,
+            identifiant: meta.identifiant || email.split("@")[0],
+            nom_complet: meta.nom_complet || "",
+            titre: meta.titre || "M.",
+            telephone: meta.telephone || "",
+            role: roleAttribue,
+            demande_role: meta.demande_role || roleAttribue,
+            ecole_id: meta.ecole_id || null,
+            classe_id: meta.classe_id || null,
+            matiere: meta.matiere || null,
+            mot_de_passe: mdpHache
+          };
 
-        if (existantIdx >= 0) store.profiles[existantIdx] = Object.assign(store.profiles[existantIdx], profRecord);
-        else store.profiles.push(profRecord);
+          if (existantIdx >= 0) store.profiles[existantIdx] = Object.assign(store.profiles[existantIdx], profRecord);
+          else store.profiles.push(profRecord);
 
-        saveLocalStore(store);
+          saveLocalStore(store);
+        } else {
+          // En ligne avec Supabase : garder uniquement une entrée publique légère en mémoire (zéro mot de passe stocké)
+          const store = getLocalStore();
+          const meta = options?.data || {};
+          const existantIdx = (store.profiles || []).findIndex(p => p.id === authUser.id);
+          const profPublic = {
+            id: authUser.id,
+            email: email,
+            identifiant: meta.identifiant || email.split("@")[0],
+            nom_complet: meta.nom_complet || "",
+            titre: meta.titre || "M.",
+            telephone: meta.telephone || "",
+            role: (meta.role === "super_admin" && String(email || "").toLowerCase().trim() !== "honoreagbodo@gmail.com")
+              ? "en_attente"
+              : (meta.role || meta.demande_role || "en_attente"),
+            demande_role: meta.demande_role || meta.role || "en_attente",
+            ecole_id: meta.ecole_id || null,
+            classe_id: meta.classe_id || null,
+            matiere: meta.matiere || null
+          };
+          if (existantIdx >= 0) store.profiles[existantIdx] = Object.assign(store.profiles[existantIdx], profPublic);
+          else store.profiles.push(profPublic);
+        }
         if (!preserveCurrentSession && (!realClient || authSession)) {
           setLocalSession(authUser);
         }
@@ -1458,13 +1969,107 @@ function creerClientHybride() {
   };
 }
 
-// ─── SYNCHRONISATION LOCALSTORE -> SUPABASE RÉEL ───
+// ─── FILE DE SYNCHRONISATION HORS-LIGNE (INDEXEDDB -> SUPABASE) ───
+async function queueSyncOp(table, op, record, options = {}) {
+  if (!table || !op) return null;
+  const dedupeKey = options.key || (
+    table === "notes" && record
+      ? `notes:${record.eleve_id}:${record.periode}:${record.matiere}:${record.type_note}`
+      : `${table}:${op}:${record?.id || genererUUID()}`
+  );
+  const item = {
+    id: dedupeKey,
+    table,
+    op, // 'upsert' | 'insert' | 'update' | 'delete'
+    record: record || null,
+    match: options.match || null,
+    onConflict: options.onConflict || null,
+    createdAt: Date.now(),
+    attempts: 0,
+    lastError: ""
+  };
+  await _idbQueueAdd(item);
+  return item;
+}
+
+async function flushSyncQueueVersSupabase() {
+  if (_sahSyncEnCours) return { flushed: 0, remaining: 0, skipped: true };
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    const restant = await _idbQueueList();
+    return { flushed: 0, remaining: restant.length, offline: true };
+  }
+  if (!supabaseClient?.estConnecteASupabase?.() || !supabaseClient.realClient) {
+    const restant = await _idbQueueList();
+    return { flushed: 0, remaining: restant.length, offline: true };
+  }
+  const sess = await supabaseClient.verifierOuRafraichirSession?.();
+  if (!sess?.user?.id) {
+    const restant = await _idbQueueList();
+    return { flushed: 0, remaining: restant.length, skipped: true };
+  }
+
+  _sahSyncEnCours = true;
+  let flushed = 0;
+  let failed = 0;
+  try {
+    const queue = await _idbQueueList();
+    const client = supabaseClient.realClient;
+    for (const item of queue) {
+      try {
+        let error = null;
+        if (item.op === "upsert" && item.record) {
+          const opts = item.onConflict ? { onConflict: item.onConflict } : undefined;
+          const res = await client.from(item.table).upsert(item.record, opts);
+          error = res?.error || null;
+        } else if (item.op === "insert" && item.record) {
+          const res = await client.from(item.table).insert(item.record);
+          error = res?.error || null;
+        } else if (item.op === "update" && item.record && item.match) {
+          let q = client.from(item.table).update(item.record);
+          Object.entries(item.match).forEach(([k, v]) => { q = q.eq(k, v); });
+          const res = await q;
+          error = res?.error || null;
+        } else if (item.op === "delete" && item.match) {
+          let q = client.from(item.table).delete();
+          Object.entries(item.match).forEach(([k, v]) => { q = q.eq(k, v); });
+          const res = await q;
+          error = res?.error || null;
+        }
+        if (error) {
+          // Ne jamais supprimer un élément non synchronisé !
+          item.attempts = (item.attempts || 0) + 1;
+          item.lastError = String(error.message || "Erreur Supabase");
+          await _idbQueueAdd(item);
+          failed++;
+        } else {
+          await _idbQueueDelete(item.id);
+          flushed++;
+        }
+      } catch (err) {
+        item.attempts = (item.attempts || 0) + 1;
+        item.lastError = String(err?.message || "Erreur réseau");
+        await _idbQueueAdd(item);
+        failed++;
+      }
+    }
+    return { flushed, remaining: failed, erreurs: failed };
+  } finally {
+    _sahSyncEnCours = false;
+  }
+}
+
+// ─── SYNCHRONISATION INDEXEDDB / STORE -> SUPABASE RÉEL (AVEC VERROU ANTI-RÉPÉTITION) ───
 async function synchroniserDonneesLocalesVersSupabase(options = {}) {
   if (!supabaseClient.estConnecteASupabase() || !supabaseClient.realClient) {
     throw new Error("Impossible de synchroniser : la connexion réelle à Supabase n'est pas active.");
   }
-  const client = supabaseClient.realClient;
   const rapport = { ecoles: 0, classes: 0, eleves: 0, notes: 0, profiles: 0, erreurs: [] };
+  if (_sahSyncEnCours) return { ...rapport, skipped: true };
+  if (!options.forcer && Date.now() - _sahLastSyncTs < 30000) {
+    return { ...rapport, skipped: true };
+  }
+
+  const client = supabaseClient.realClient;
 
   // Ne jamais synchroniser automatiquement sans session authentifiée réelle
   if (!options.forcer) {
@@ -1478,7 +2083,11 @@ async function synchroniserDonneesLocalesVersSupabase(options = {}) {
     }
   }
 
-  const store = getLocalStore();
+  _sahSyncEnCours = true;
+  _sahLastSyncTs = Date.now();
+  try {
+    await _hydraterEtMigrerVersIndexedDB();
+    const store = getLocalStore();
 
   // Dictionnaire de migration des anciens IDs non-UUID vers des UUID valides Postgres
   const idMap = new Map();
@@ -1678,10 +2287,13 @@ async function synchroniserDonneesLocalesVersSupabase(options = {}) {
     }
   }
 
-  // Sauvegarder les UUIDs mis à jour dans le store local pour cohérence parfaite
-  saveLocalStore(store);
+    // Sauvegarder les UUIDs mis à jour dans IndexedDB (jamais dans localStorage)
+    saveLocalStore(store);
 
-  return rapport;
+    return rapport;
+  } finally {
+    _sahSyncEnCours = false;
+  }
 }
 
 // État synthétique de la connexion Supabase
@@ -1751,59 +2363,23 @@ const supabaseClient = creerClientHybride();
       return rxDemo.test(em) || rxDemo.test(iden) || iden === "test" || iden === "demo";
     };
 
-    // 3. Nettoyer SAH_ECOLES_CACHE
+    // 3. Nettoyer SAH_ECOLES_CACHE (écriture sécurisée anti-quota)
     const cacheRaw = localStorage.getItem("SAH_ECOLES_CACHE");
     if (cacheRaw) {
       try {
         const cache = JSON.parse(cacheRaw);
         if (Array.isArray(cache)) {
           const filtre = cache.filter(e => !estEcoleDemo(e));
-          localStorage.setItem("SAH_ECOLES_CACHE", JSON.stringify(filtre));
+          if (filtre.length !== cache.length) {
+            sahSafeSetLocalStorage("SAH_ECOLES_CACHE", JSON.stringify(filtre));
+          }
           if (typeof window !== "undefined") window.SAH_ECOLES_CACHE = filtre;
         }
       } catch (_) {}
     }
 
-    // 4. Nettoyer SAH_LOCAL_DB
-    const dbRaw = localStorage.getItem("SAH_LOCAL_DB");
-    if (dbRaw) {
-      try {
-        const db = JSON.parse(dbRaw);
-        if (db && typeof db === "object") {
-          let modifie = false;
-          if (Array.isArray(db.ecoles)) {
-            const av = db.ecoles.length;
-            db.ecoles = db.ecoles.filter(e => !estEcoleDemo(e));
-            if (db.ecoles.length !== av) modifie = true;
-          }
-          const ecoleIds = new Set((db.ecoles || []).map(e => String(e.id)));
-          if (Array.isArray(db.profiles)) {
-            const avP = db.profiles.length;
-            db.profiles = db.profiles.filter(p => {
-              if (!p) return false;
-              const em = (p.email || "").toLowerCase();
-              const iden = (p.identifiant || "").toLowerCase();
-              if (em === "honoreagbodo@gmail.com" || iden === "honore") return true;
-              if (estCompteDemo(em, iden)) return false;
-              if (!p.ecole_id || !ecoleIds.has(String(p.ecole_id))) return false;
-              return true;
-            });
-            db.profiles.forEach(p => {
-              const em = (p.email || "").toLowerCase();
-              const iden = (p.identifiant || "").toLowerCase();
-              if ((em === "honoreagbodo@gmail.com" || iden === "honore") && p.mot_de_passe && !isHashMotDePasse(p.mot_de_passe)) {
-                p.mot_de_passe = "";
-                modifie = true;
-              }
-            });
-            if (db.profiles.length !== avP) modifie = true;
-          }
-          if (modifie) {
-            localStorage.setItem("SAH_LOCAL_DB", JSON.stringify(db));
-          }
-        }
-      } catch (_) {}
-    }
+    // 4. La migration et le nettoyage de l'ancien SAH_LOCAL_DB sont gérés de façon sûre vers IndexedDB (SAH_OFFLINE_DB)
+    _hydraterEtMigrerVersIndexedDB().catch(() => {});
 
     // 5. Nettoyer la session si elle appartenait à un faux compte démo
     ["SAH_ACTIVE_USER_PROFILE", "SAH_PROFIL_SESSION", "SAH_PROFIL_SESSION_KEY"].forEach(cle => {
@@ -1821,10 +2397,63 @@ const supabaseClient = creerClientHybride();
   } catch (_) {}
 })();
 
+// API unifiée de stockage durable & synchronisation
+const SAH_STORAGE = {
+  safeSetLocal: sahSafeSetLocalStorage,
+  saveBlob: _idbPutBlob,
+  getBlob: _idbGetBlob,
+  getBlobSync(key) { return _sahBlobMemoryCache.has(key) ? _sahBlobMemoryCache.get(key) : null; },
+  deleteBlob: _idbDeleteBlob,
+  queueSyncOp,
+  flushSyncQueue: flushSyncQueueVersSupabase,
+  hydrater: _hydraterEtMigrerVersIndexedDB,
+  async getPendingSyncCount() {
+    const q = await _idbQueueList();
+    return q.length;
+  },
+  async getStatus() {
+    const pendingSync = await this.getPendingSyncCount();
+    let estimate = null;
+    try {
+      if (typeof navigator !== "undefined" && navigator.storage && typeof navigator.storage.estimate === "function") {
+        estimate = await navigator.storage.estimate();
+      }
+    } catch (_) {}
+    return {
+      indexedDbActive: _sahIdbAvailable,
+      legacyLocalDbPresent: typeof localStorage !== "undefined" && Boolean(localStorage.getItem("SAH_LOCAL_DB")),
+      pendingSync,
+      online: typeof navigator === "undefined" ? true : navigator.onLine !== false,
+      quotaBytes: estimate?.quota || null,
+      usageBytes: estimate?.usage || null
+    };
+  },
+  exportRecoveryJson() {
+    return JSON.stringify({
+      format: "SAH_RECOVERY_CACHE_V1",
+      exportedAt: new Date().toISOString(),
+      tables: _sahMemoryStore
+    });
+  }
+};
+
+// Relancer automatiquement la synchronisation quand la connexion internet revient
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+  window.addEventListener("online", () => {
+    setTimeout(() => {
+      flushSyncQueueVersSupabase().catch(() => {});
+    }, 1000);
+  });
+}
+
 if (typeof window !== "undefined") {
   window.SUPABASE_URL = SUPABASE_URL;
   window.SUPABASE_ANON_KEY = SUPABASE_ANON_KEY;
   window.supabaseClient = supabaseClient;
+  window.SAH_STORAGE = SAH_STORAGE;
+  window.sahSafeSetLocalStorage = sahSafeSetLocalStorage;
+  window.getLocalStore = getLocalStore;
+  window.saveLocalStore = saveLocalStore;
   window.estCleSupabaseValide = estCleSupabaseValide;
   window.genererUUID = genererUUID;
   window.estUUIDValide = estUUIDValide;

@@ -733,6 +733,7 @@ function getAbonnementEcole(ecole) {
   const index = texte.indexOf(marqueur);
 
   let config = {};
+  let configTronquee = false;
   let devisePropre = typeof extraireDevisePropre === "function" 
     ? extraireDevisePropre(texte, "") 
     : ((texte.split(marqueur)[0] || "").trim().replace(/^non d[eé]fini$/i, ""));
@@ -742,6 +743,7 @@ function getAbonnementEcole(ecole) {
     try {
       config = JSON.parse(texte.slice(index + marqueur.length)) || {};
     } catch (e) {
+      configTronquee = true;
       console.warn("Erreur lecture configuration école:", e);
     }
   }
@@ -771,7 +773,7 @@ function getAbonnementEcole(ecole) {
     "vip": 4
   };
   const aDonneesServeurExplicites = Boolean(
-    index !== -1 ||
+    (index !== -1 && !configTronquee) ||
     ecole.plan_actuel ||
     ecole.statut_abonnement ||
     ecole.date_fin_abonnement
@@ -798,17 +800,19 @@ function getAbonnementEcole(ecole) {
     } catch (_) {}
   }
 
-  // 3. Détection exhaustive du plan
-  const planBrut = String(
-    config.plan || 
-    ecole.plan_actuel || 
-    ecole.plan || 
-    ecole.formule || 
-    ecole.type_abonnement || 
-    ecole.abonnement || 
-    ecole.formule_abonnement || 
-    ""
-  ).toLowerCase().trim();
+  // 3. Détection exhaustive du plan (si [SAH_CONFIG] a été tronqué sans date de fin explicite, forcer gratuit par sécurité)
+  const planBrut = (configTronquee && !ecole.date_fin_abonnement)
+    ? "gratuit"
+    : String(
+      config.plan || 
+      ecole.plan_actuel || 
+      ecole.plan || 
+      ecole.formule || 
+      ecole.type_abonnement || 
+      ecole.abonnement || 
+      ecole.formule_abonnement || 
+      ""
+    ).toLowerCase().trim();
 
   const statutBrut = String(
     config.statut || 
@@ -1424,10 +1428,18 @@ function verifierQuotaPersonnel(ecole, profilsEcoleActuels = [], nouveauRole = "
     };
   }
   if (abo.plan === "gratuit" || abo.statut !== "actif") {
+    let msgPerso = "Votre établissement doit disposer d'un abonnement validé par le créateur avant de pouvoir créer ou valider des comptes du personnel.";
+    if (abo.statut === "en_attente") {
+      msgPerso = "Votre paiement d'abonnement est en attente de validation par le créateur. Vous pourrez créer ou valider votre personnel dès la validation confirmée.";
+    } else if (abo.statut === "refuse") {
+      msgPerso = "Votre dernier paiement n'a pas été confirmé par le créateur. Soumettez une nouvelle référence valide pour gérer votre personnel.";
+    }
     return {
       autorise: false,
+      enAttente: abo.statut === "en_attente" || abo.statut === "en_cours",
+      refuse: abo.statut === "refuse",
       motif: "abonnement_requis_activite",
-      message: "Votre compte est en mode Inscription Gratuite (exploration libre). Activez un abonnement École pour créer ou valider des comptes du personnel."
+      message: msgPerso
     };
   }
 
@@ -1483,13 +1495,21 @@ function verifierDroitActivite(ecole, nomActivite = "cette activité") {
       message: `Votre établissement est actuellement mis en pause par l'administrateur. L'accès à ${nomActivite} est temporairement bloqué.`
     };
   }
+  let msgAct = estSolo
+    ? `Votre compte Enseignant Solo n'a pas encore d'abonnement validé. Souscrivez votre abonnement Basique (2 500 F CFA / 9 mois) et attendez la validation du créateur pour ${nomActivite}.`
+    : `Aucun abonnement validé n'est actif pour cet établissement. Soumettez un abonnement École (à partir de 7 500 F CFA / 9 mois) et attendez la validation du créateur avant de pouvoir effectuer ${nomActivite}.`;
+  if (abo.statut === "en_attente") {
+    msgAct = `Votre paiement d'abonnement est actuellement en attente de validation par le créateur. L'accès à ${nomActivite} sera débloqué dès validation.`;
+  } else if (abo.statut === "refuse") {
+    msgAct = `Votre dernier paiement n'a pas été confirmé par le créateur. Soumettez un nouveau paiement valide pour débloquer ${nomActivite}.`;
+  }
   return {
     autorise: false,
-    gratuit: true,
+    gratuit: abo.statut === "actif",
+    enAttente: abo.statut === "en_attente",
+    refuse: abo.statut === "refuse",
     motif: "abonnement_requis_activite",
-    message: estSolo
-      ? `Votre compte Enseignant Solo est en mode Inscription Gratuite (exploration libre). Activez votre abonnement Basique (2 500 F CFA / 9 mois) pour commencer ${nomActivite}.`
-      : `Votre compte est en mode Inscription Gratuite (exploration libre). Activez un abonnement École (à partir de 7 500 F CFA / 9 mois) pour commencer ${nomActivite}.`
+    message: msgAct
   };
 }
 
@@ -1523,15 +1543,23 @@ function verifierDroitTelechargement(ecole, nbDocs = 1, typeDoc = "bulletin") {
     };
   }
   if (abo.plan === "gratuit" || abo.statut !== "actif") {
+    let msgDl = estSolo
+      ? "Votre compte Enseignant Solo nécessite un abonnement Basique (2 500 F CFA / 9 mois) validé par le créateur pour télécharger et imprimer vos relevés et listes scolaires."
+      : (estBulletin
+        ? "Votre établissement nécessite un abonnement validé (1 cycle à 10 000 F CFA ou VIP Tout inclus à 22 000 F CFA / 9 mois) pour générer et imprimer vos bulletins, relevés et certificats PDF."
+        : "Votre établissement nécessite un abonnement École validé par le créateur pour télécharger et imprimer vos documents officiels.");
+    if (abo.statut === "en_attente") {
+      msgDl = "Votre paiement est en attente de validation par le créateur. Les téléchargements et impressions seront débloqués dès confirmation.";
+    } else if (abo.statut === "refuse") {
+      msgDl = "Votre dernier paiement n'a pas été confirmé par le créateur. Soumettez une nouvelle référence valide pour débloquer les impressions et PDF.";
+    }
     return {
       autorise: false,
+      enAttente: abo.statut === "en_attente" || abo.statut === "en_cours",
+      refuse: abo.statut === "refuse",
       motif: "abonnement_requis_activite",
       besoinBulletins: estBulletin,
-      message: estSolo
-        ? "Votre compte Enseignant Solo est en mode Inscription Gratuite (exploration libre). Activez votre abonnement Basique (2 500 F CFA / 9 mois) pour télécharger et imprimer vos relevés et listes scolaires."
-        : (estBulletin
-          ? "Votre compte est en mode Inscription Gratuite (exploration libre). Activez un abonnement 1 cycle (10 000 F CFA / 9 mois) ou VIP Tout inclus (22 000 F CFA / 9 mois) pour générer et imprimer vos bulletins, relevés et certificats PDF."
-          : "Votre compte est en mode Inscription Gratuite (exploration libre). Activez un abonnement École (1 cycle à 10 000 F CFA ou VIP Tout inclus à 22 000 F CFA / 9 mois) pour télécharger et imprimer vos documents officiels."),
+      message: msgDl,
       quotaRestant: 0
     };
   }
@@ -1594,16 +1622,24 @@ function verifierQuotaEleves(ecole, nombreElevesActuels) {
     };
   }
 
-  // En mode Inscription Gratuite : l'exploration est libre, mais l'inscription des élèves demande un abonnement
+  // Sans abonnement validé par le créateur : impossible d'inscrire des élèves
+  let msgEleves = "Votre établissement doit disposer d'un abonnement validé par le créateur avant de pouvoir inscrire des élèves.";
+  if (abo.statut === "en_attente") {
+    msgEleves = "Votre paiement d'abonnement est en attente de validation par le créateur. L'inscription des élèves sera ouverte dès validation.";
+  } else if (abo.statut === "refuse") {
+    msgEleves = "Votre dernier paiement n'a pas été confirmé par le créateur. Soumettez une nouvelle référence valide pour inscrire vos élèves.";
+  }
   return {
     autorise: false,
+    enAttente: abo.statut === "en_attente" || abo.statut === "en_cours",
+    refuse: abo.statut === "refuse",
     actuels: nombreElevesActuels,
     max: 0,
     restant: 0,
     illimite: false,
     nom_plan: abo.nom_plan,
     motif: "abonnement_requis_activite",
-    message: "Votre compte est en mode Inscription Gratuite (exploration). Activez un abonnement pour inscrire vos élèves et démarrer vos activités."
+    message: msgEleves
   };
 }
 
@@ -1634,6 +1670,26 @@ function verifierQuotaClasses(ecole, nombreClassesActuelles, niveauBase = null) 
   }
 
   const estSolo = estCompteEnseignantSolo(ecole);
+  if (abo.plan === "gratuit" || abo.statut !== "actif") {
+    let msgClasses = estSolo
+      ? "Votre compte Enseignant Solo doit disposer d'un abonnement Basique (2 500 F CFA / 9 mois) validé par le créateur avant de gérer ou ajouter des classes."
+      : "Aucun abonnement validé n'est actif pour cet établissement. Soumettez votre abonnement (à partir de 7 500 F CFA / 9 mois) et attendez la validation du créateur avant de créer des classes.";
+    if (abo.statut === "en_attente") {
+      msgClasses = "Votre paiement d'abonnement est en attente de validation par le créateur. Vous pourrez créer vos classes dès que le créateur l'aura validé.";
+    } else if (abo.statut === "refuse") {
+      msgClasses = "Votre dernier paiement n'a pas été confirmé par le créateur. Soumettez un paiement valide avant de créer vos classes.";
+    }
+    return {
+      autorise: false,
+      enAttente: abo.statut === "en_attente" || abo.statut === "en_cours",
+      refuse: abo.statut === "refuse",
+      actuelles: nombreClassesActuelles,
+      max: 0,
+      nom_plan: abo.nom_plan,
+      motif: "abonnement_requis_activite",
+      message: msgClasses
+    };
+  }
   const max = estSolo ? 1 : (abo.nb_classes_max || 1);
   const cycle = estSolo ? "primaire" : (abo.cycle_autorise || "tous");
   const estExtensionEtab = typeof estLyceeOuPlus === "function" && estLyceeOuPlus(ecole);
@@ -1970,7 +2026,12 @@ async function rechargerQuotaFlash({
     return { succes: true, enAttenteValidation: false, pass: pass, quotaTotal: nouveauQuota };
   }
 
-  // Pour tout client (Directeur, Enseignant Solo...) : mise EN ATTENTE de vérification par le Super Admin
+  // Pour tout client (Directeur, Enseignant Solo...) : empêcher un double envoi si une demande est déjà en attente
+  if (abo.statut === "en_attente" || abo.statut === "en_cours" || abo.paiement_en_attente?.statut === "en_attente") {
+    throw new Error("Votre demande d'abonnement est déjà enregistrée et en attente de validation par le créateur. Aucun nouvel envoi n'est nécessaire.");
+  }
+
+  // Mise EN ATTENTE de vérification par le Super Admin
   const demandePaiement = {
     id: "pay_" + Date.now(),
     ecole_id: ecoleId,
@@ -2023,33 +2084,74 @@ async function rechargerQuotaFlash({
   };
 
   const estServeurActifClient = typeof supabaseClient?.estConnecteASupabase === "function" && supabaseClient.estConnecteASupabase();
-  const { error: errUpdClient } = await supabaseClient.from("ecoles").update(payloadUpdate).eq("id", ecoleId);
-  if (errUpdClient) {
-    const { error: errDevClient } = await supabaseClient.from("ecoles").update({ devise: nouvelleDevise }).eq("id", ecoleId);
-    if (errDevClient && estServeurActifClient) throw errDevClient;
+  let soumisParRpc = false;
+  let ecoleMajServeur = null;
+
+  if (estServeurActifClient && typeof supabaseClient.rpc === "function") {
+    try {
+      const { data: rpcRes, error: rpcErr } = await supabaseClient.rpc("soumettre_demande_abonnement_ecole", {
+        p_ecole_id: ecoleId,
+        p_plan_demande: formuleCible.id,
+        p_nom_plan_demande: formuleCible.nom,
+        p_montant: pass.montant,
+        p_moyen_paiement: moyenPaiement,
+        p_telephone_payeur: telephonePayeur,
+        p_reference_transaction: referenceTransaction,
+        p_cycles_autorises: cyclesChoisisPropres || null,
+        p_est_solo: estSolo,
+        p_demandeur_nom: profilActuel?.nom_complet || "",
+        p_demandeur_email: profilActuel?.email || ""
+      });
+      if (!rpcErr && rpcRes) {
+        const parsedRpc = typeof rpcRes === "string" ? JSON.parse(rpcRes) : rpcRes;
+        if (parsedRpc && parsedRpc.ecole) ecoleMajServeur = parsedRpc.ecole;
+        if (parsedRpc && parsedRpc.demande) Object.assign(demandePaiement, parsedRpc.demande);
+        soumisParRpc = true;
+      } else if (rpcErr) {
+        const msgRpc = String(rpcErr.message || "").toLowerCase();
+        const codeRpc = String(rpcErr.code || "");
+        const rpcAbsente = codeRpc === "42883" || codeRpc === "PGRST202" || msgRpc.includes("could not find") || msgRpc.includes("does not exist");
+        if (!rpcAbsente) {
+          throw new Error(rpcErr.message || "Soumission du paiement refusée.");
+        }
+      }
+    } catch (eRpc) {
+      const m = String(eRpc?.message || "").toLowerCase();
+      if (!m.includes("could not find") && !m.includes("does not exist")) throw eRpc;
+    }
+  }
+
+  if (!soumisParRpc) {
+    const { error: errUpdClient } = await supabaseClient.from("ecoles").update(payloadUpdate).eq("id", ecoleId);
+    if (errUpdClient) {
+      const { error: errDevClient } = await supabaseClient.from("ecoles").update({ devise: nouvelleDevise }).eq("id", ecoleId);
+      if (errDevClient && estServeurActifClient) throw errDevClient;
+    }
   }
 
   // Synchroniser le cache local
+  const deviseFinaleCache = ecoleMajServeur?.devise || nouvelleDevise;
   if (typeof localStorage !== "undefined") {
     try {
       const ecoleMaj = {
         ...ecole,
+        ...(ecoleMajServeur || {}),
         id: ecoleId,
-        devise: nouvelleDevise,
-        plan_actuel: planConserve,
-        statut_abonnement: statutConserve,
-        classes_autorisees: classesConservees
+        devise: deviseFinaleCache,
+        plan_actuel: ecoleMajServeur?.plan_actuel || planConserve,
+        statut_abonnement: ecoleMajServeur?.statut_abonnement || statutConserve,
+        classes_autorisees: ecoleMajServeur?.classes_autorisees || classesConservees
       };
       localStorage.setItem("SAH_ECOLE_" + ecoleId, JSON.stringify(ecoleMaj));
       localStorage.setItem("SAH_ABONNEMENT_" + ecoleId, JSON.stringify({
         ...abo,
-        plan: planConserve,
+        plan: ecoleMaj.plan_actuel,
         nom_plan: nomPlanConserve,
         nb_classes_max: classesConservees,
         bulletins_inclus: aDejaPlanPayantActif ? abo.bulletins_inclus : false,
         type_compte: typeCompte,
         est_solo: estSolo,
-        statut: statutConserve,
+        statut: ecoleMaj.statut_abonnement,
         date_debut: aDejaPlanPayantActif ? abo.date_debut : demandePaiement.date_demande,
         date_fin: aDejaPlanPayantActif ? abo.date_fin : null,
         paiement_en_attente: demandePaiement,
@@ -2062,17 +2164,21 @@ async function rechargerQuotaFlash({
     } catch (_) {}
   }
 
-  await enregistrerPaiementAbonnement({
-    ecoleId: ecoleId,
-    userId: profilActuel?.id || null,
-    plan: formuleCible.id,
-    nomPlan: formuleCible.nom,
-    montant: pass.montant,
-    moyenPaiement: moyenPaiement,
-    telephonePayeur: telephonePayeur,
-    referenceTransaction: referenceTransaction,
-    statut: "en_attente"
-  });
+  if (!soumisParRpc) {
+    await enregistrerPaiementAbonnement({
+      ecoleId: ecoleId,
+      userId: profilActuel?.id || null,
+      plan: formuleCible.id,
+      nomPlan: formuleCible.nom,
+      montant: pass.montant,
+      moyenPaiement: moyenPaiement,
+      telephonePayeur: telephonePayeur,
+      referenceTransaction: referenceTransaction,
+      demandeurNom: profilActuel?.nom_complet || "",
+      demandeurEmail: profilActuel?.email || "",
+      statut: "en_attente"
+    });
+  }
   if (typeof enregistrerActiviteUtilisateur === "function") {
     enregistrerActiviteUtilisateur({
       actionCode: "abonnement_demande",
@@ -2192,6 +2298,20 @@ async function sauvegarderAbonnementEcole(ecoleId, abonnementData) {
   }
 
   if (!updateOk) {
+    try {
+      const { error: errUpd3 } = await supabaseClient
+        .from("ecoles")
+        .update({
+          devise: nouvelleDevise,
+          plan_actuel: plan,
+          statut_abonnement: statut
+        })
+        .eq("id", ecoleId);
+      if (!errUpd3) updateOk = true;
+    } catch (_) {}
+  }
+
+  if (!updateOk) {
     // Repli sur le champ devise seul si certaines colonnes n'existent pas
     const { error: errDevise } = await supabaseClient
       .from("ecoles")
@@ -2307,6 +2427,8 @@ async function enregistrerPaiementAbonnement({
   moyenPaiement,
   telephonePayeur,
   referenceTransaction,
+  demandeurNom = "",
+  demandeurEmail = "",
   statut = "valide",
   idempotencyKey = null
 }) {
@@ -2357,18 +2479,26 @@ async function enregistrerPaiementAbonnement({
       statut: statut,
       annee_scolaire: "2026-2027"
     };
-    const payloadIdem = cleIdem ? { ...payloadBase, idempotency_key: cleIdem } : payloadBase;
+    const payloadComplet = {
+      ...payloadBase,
+      ...(demandeurNom ? { demandeur_nom: demandeurNom } : {}),
+      ...(demandeurEmail ? { demandeur_email: demandeurEmail } : {}),
+      ...(cleIdem ? { idempotency_key: cleIdem } : {})
+    };
     let res = await supabaseClient
       .from("paiements_abonnements")
-      .insert(payloadIdem)
+      .insert(payloadComplet)
       .select()
       .single();
-    if (res.error && cleIdem && String(res.error.message || "").toLowerCase().includes("idempotency_key")) {
-      res = await supabaseClient
-        .from("paiements_abonnements")
-        .insert(payloadBase)
-        .select()
-        .single();
+    if (res.error) {
+      const msgErr = String(res.error.message || "").toLowerCase();
+      if (msgErr.includes("idempotency_key") || msgErr.includes("demandeur_nom") || msgErr.includes("demandeur_email")) {
+        res = await supabaseClient
+          .from("paiements_abonnements")
+          .insert(payloadBase)
+          .select()
+          .single();
+      }
     }
     if (res.error) {
       if (res.error.code === "23505") {
@@ -2452,8 +2582,8 @@ async function listerPaiementsSuperAdmin() {
       telephone_payeur: p.telephone_payeur || "",
       reference_transaction: p.reference_transaction || "",
       statut: p.statut || "valide",
-      demandeur_nom: (att && att.reference_transaction === p.reference_transaction ? att.demandeur_nom : "") || "",
-      demandeur_email: (att && att.reference_transaction === p.reference_transaction ? att.demandeur_email : "") || "",
+      demandeur_nom: p.demandeur_nom || (att && att.reference_transaction === p.reference_transaction ? att.demandeur_nom : "") || "",
+      demandeur_email: p.demandeur_email || (att && att.reference_transaction === p.reference_transaction ? att.demandeur_email : "") || "",
       created_at: p.created_at
     };
   });
@@ -2694,6 +2824,9 @@ function ouvrirModalPaiementExpress({ motif, message, ecole, nbDemandes = 1, bes
 
   let ecoleContext = ecole && typeof ecole === "object" ? { ...ecole } : {};
   if (!ecoleContext.id && ECOLE_EXPRESS_ID) ecoleContext.id = ECOLE_EXPRESS_ID;
+  if (!ecoleContext.devise && typeof window !== "undefined" && window.ECOLE_ACTIVE_CONFIG && String(window.ECOLE_ACTIVE_CONFIG.id) === String(ecoleContext.id)) {
+    ecoleContext = { ...window.ECOLE_ACTIVE_CONFIG, ...ecoleContext };
+  }
   ECOLE_EXPRESS_OBJ = ecoleContext;
 
   let modalEl = document.getElementById("modalPaiementExpress");
@@ -2763,6 +2896,51 @@ function ouvrirModalPaiementExpress({ motif, message, ecole, nbDemandes = 1, bes
   const attenteInfo = aboActuel.paiement_en_attente;
   const refuseInfo = aboActuel.paiement_refuse;
   const estSuperAdminModal = getProfilActuelPourAbo()?.role === "super_admin";
+  const estEnAttenteValidationModal = !estSuperAdminModal && (
+    aboActuel.statut === "en_attente" ||
+    aboActuel.statut === "en_cours" ||
+    attenteInfo?.statut === "en_attente"
+  );
+
+  if (estEnAttenteValidationModal) {
+    const planAtt = attenteInfo?.nom_plan_demande || aboActuel.nom_plan || "Abonnement choisi";
+    const montantAtt = Number(attenteInfo?.montant) > 0 ? `${Number(attenteInfo.montant).toLocaleString("fr-FR")} F CFA` : "";
+    const refAtt = attenteInfo?.reference_transaction || "";
+    const dateAtt = attenteInfo?.date_demande ? new Date(attenteInfo.date_demande).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" }) : "";
+    const waTextAtt = encodeURIComponent(`Bonjour, mon abonnement SAH Gestion Scolaire (${planAtt}${refAtt ? " - Réf: " + refAtt : ""}) est en attente de validation. Merci de vérifier et valider mon compte.`);
+    modalEl.innerHTML = `
+      <div class="modal" style="max-width:540px;width:100%;max-height:90vh;max-height:90dvh;overflow-y:auto;padding:22px;border-radius:14px;box-shadow:0 25px 50px rgba(0,0,0,0.25);display:block;">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:14px;">
+          <div>
+            <span style="font-size:11px;font-weight:700;color:#B45309;text-transform:uppercase;letter-spacing:0.05em;">SAH Gestion Scolaire · Suivi d'abonnement</span>
+            <h2 style="font-size:18.5px;color:var(--navy);font-weight:800;margin-top:2px;">⏳ Abonnement en attente de validation</h2>
+          </div>
+          <button type="button" onclick="fermerModalPaiementExpress()" style="background:none;border:none;font-size:24px;color:var(--muted);cursor:pointer;line-height:1;">&times;</button>
+        </div>
+
+        <div style="background:#FFFBEB;border:1.5px solid #F59E0B;border-radius:12px;padding:15px;color:#92400E;font-size:13px;line-height:1.55;margin-bottom:14px;">
+          <div style="font-weight:800;font-size:14px;margin-bottom:6px;">Votre abonnement a déjà été choisi et envoyé au créateur</div>
+          <div>
+            Vous n'avez pas besoin de vous réabonner ni d'envoyer un nouveau paiement. Votre demande est en cours de vérification par le créateur : toutes vos fonctionnalités (classes, personnel, élèves, notes et PDF) seront débloquées dès sa validation.
+          </div>
+          <div style="margin-top:10px;background:#FFFFFF;border:1px solid #FDE68A;border-radius:8px;padding:10px 12px;font-size:12.5px;color:#1E293B;">
+            <div><b>Formule demandée :</b> ${_escAbo(planAtt)}${montantAtt ? ` (${_escAbo(montantAtt)})` : ""}</div>
+            ${refAtt ? `<div style="margin-top:3px;"><b>Référence soumise :</b> <code>${_escAbo(refAtt)}</code></div>` : ""}
+            ${dateAtt ? `<div style="margin-top:3px;"><b>Date d'envoi :</b> ${_escAbo(dateAtt)}</div>` : ""}
+            <div style="margin-top:3px;"><b>Statut :</b> <span style="color:#B45309;font-weight:800;">⏳ En attente de validation par le créateur</span></div>
+          </div>
+        </div>
+
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+          <a href="https://wa.me/22897293961?text=${waTextAtt}" target="_blank" rel="noopener noreferrer" class="btn btn-sm" style="background:#059669;color:#fff;text-decoration:none;font-size:12px;padding:8px 12px;border-radius:8px;">📲 Prévenir sur WhatsApp</a>
+          <button type="button" class="btn btn-or btn-sm" onclick="fermerModalPaiementExpress()">Compris, patienter</button>
+        </div>
+      </div>
+    `;
+    modalEl.style.display = "flex";
+    modalEl.scrollTop = 0;
+    return;
+  }
 
   modalEl.innerHTML = `
     <div class="modal" style="max-width:620px;width:100%;max-height:90vh;max-height:90dvh;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;display:block;padding:20px;border-radius:14px;box-shadow:0 25px 50px rgba(0,0,0,0.25);">

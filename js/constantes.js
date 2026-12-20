@@ -341,6 +341,130 @@ function getTypeEtablissementEcole(ecole, classes = null) {
   return "primaire";
 }
 
+function _extraireCyclesDeclaresStricts(ecole, aboEff = null) {
+  const fromAbo = aboEff ? _normaliserListeCycles(aboEff.cycles_autorises) : [];
+  if (ecole && typeof ecole === "object") {
+    const direct = _normaliserListeCycles(ecole.cycles_autorises);
+    if (direct.length > 0) return direct;
+
+    if (ecole.devise && typeof ecole.devise === "string" && ecole.devise.includes("[SAH_CONFIG]")) {
+      try {
+        const cfg = JSON.parse(ecole.devise.split("[SAH_CONFIG]")[1] || "{}");
+        const fromCfg = _normaliserListeCycles(cfg?.cycles_autorises || cfg?.infos_ecole?.cycles_autorises);
+        if (fromCfg.length > 0) return fromCfg;
+      } catch (_) {}
+    }
+
+    if (ecole.config_extension && typeof ecole.config_extension === "object") {
+      const fromExt = _normaliserListeCycles(ecole.config_extension.cycles_autorises);
+      if (fromExt.length > 0) return fromExt;
+    }
+
+    if (ecole.id && typeof localStorage !== "undefined") {
+      try {
+        const ecCache = JSON.parse(localStorage.getItem("SAH_ECOLE_" + ecole.id) || "null");
+        const fromCache = _normaliserListeCycles(ecCache?.cycles_autorises);
+        if (fromCache.length > 0) return fromCache;
+      } catch (_) {}
+    }
+  }
+  return fromAbo;
+}
+
+function resoudreContexteCyclesEcoleSah(ecole, classes = null, abo = null) {
+  const aboEff = abo || (typeof getAbonnementEcole === "function" && ecole ? getAbonnementEcole(ecole) : null);
+  const estVip = Boolean(
+    aboEff &&
+    aboEff.statut === "actif" &&
+    aboEff.plan !== "gratuit" &&
+    (aboEff.plan === "vip" || aboEff.cycle_autorise === "tous")
+  );
+  const explicite = getTypeEtablissementExplicite(ecole);
+  const declares = _extraireCyclesDeclaresStricts(ecole, aboEff);
+
+  const formaterRes = (cycles, source, aConfigurerVip = false) => {
+    const propres = Array.from(new Set((cycles || []).filter(Boolean)));
+    const nbCycles = propres.length;
+    const cycleUnique = nbCycles === 1 ? propres[0] : "";
+    const labels = propres.map(id => {
+      if (id === "superieur") return "🎓 Supérieur";
+      const info = getInfoTypeEtablissement(id);
+      return `${info.icone || "🏫"} ${info.label || id}`;
+    });
+    const prefixVip = estVip ? "👑 VIP · " : "";
+    let resumeLibelle = "";
+    if (aConfigurerVip || nbCycles === 0) {
+      resumeLibelle = `${prefixVip}Aucun cycle configuré (précisez les cycles d'abord)`;
+    } else if (nbCycles === 1) {
+      resumeLibelle = `${prefixVip}1 cycle : ${labels[0]}`;
+    } else {
+      resumeLibelle = `${prefixVip}${nbCycles} cycles : ${labels.join(", ")}`;
+    }
+    return {
+      estVip,
+      nbCycles,
+      cycles: propres,
+      cycleUnique,
+      estMultiCycles: nbCycles >= 2,
+      aConfigurerVip: Boolean(aConfigurerVip),
+      resumeLibelle,
+      source
+    };
+  };
+
+  // 1. Abonnement mono-cycle payant actif -> strictement 1 cycle
+  if (
+    aboEff &&
+    aboEff.statut === "actif" &&
+    aboEff.plan !== "gratuit" &&
+    aboEff.plan !== "vip" &&
+    aboEff.cycle_autorise &&
+    aboEff.cycle_autorise !== "tous" &&
+    IDS_TYPES_ETABLISSEMENT.includes(aboEff.cycle_autorise)
+  ) {
+    return formaterRes([aboEff.cycle_autorise], "abonnement_mono", false);
+  }
+
+  // 2. Cycles explicitement déclarés sur l'établissement ou l'abonnement (prioritaire même pour VIP !)
+  if (declares.length > 0) {
+    return formaterRes(declares, "cycles_declares", false);
+  }
+
+  // 3. Type d'établissement mono-cycle explicite (même si VIP)
+  if (explicite && explicite !== "multi_cycles" && IDS_TYPES_ETABLISSEMENT.includes(explicite)) {
+    return formaterRes([explicite], "type_explicite", false);
+  }
+
+  // 4. Classes déjà créées -> déduire uniquement les cycles réellement présents
+  if (Array.isArray(classes) && classes.length > 0) {
+    const trouves = [];
+    classes.forEach(c => {
+      let t = String(c?.cycle_code || "").toLowerCase().trim();
+      if (!t && typeof detecterCycleClasseSah === "function") {
+        t = detecterCycleClasseSah(c, ecole);
+      }
+      if (!t || t === "autre") {
+        t = detecterTypeClasse(c?.niveau_base);
+      }
+      if (t && (IDS_TYPES_ETABLISSEMENT.includes(t) || t === "superieur") && !trouves.includes(t)) {
+        trouves.push(t);
+      }
+    });
+    if (trouves.length > 0) {
+      const ordonnes = [...IDS_TYPES_ETABLISSEMENT, "superieur"].filter(id => trouves.includes(id));
+      return formaterRes(ordonnes, "classes_existantes", false);
+    }
+  }
+
+  // 5. VIP ou multi-cycles sans aucun cycle encore configuré : ne JAMAIS tout déverser aveuglément
+  if (estVip || explicite === "multi_cycles") {
+    return formaterRes([], "vip_non_configure", true);
+  }
+
+  // 6. Repli historique mono-cycle primaire
+  return formaterRes(["primaire"], "defaut_primaire", false);
+}
+
 function detecterTypeClasse(niveauBase) {
   const n = String(niveauBase || "").toUpperCase().trim();
   if (!n) return "";
@@ -468,8 +592,19 @@ function getNiveauxGroupesPourEcole(ecole, abo = null, classesExistantes = null,
     return _enrichirGroupesAvecExtensionLocal(ecole, clonerGroupes(aboEff.cycle_autorise));
   }
 
-  // 2. École multi-cycles avec liste explicite de cycles sélectionnés (2+) :
-  //    seules les classes des cycles cochés pour cet établissement apparaissent.
+  // 2. Cycles explicitement déclarés sur l'établissement / abonnement (1, 2 ou plusieurs — prioritaire même pour VIP !)
+  const cyclesDeclaresStricts = _extraireCyclesDeclaresStricts(ecole, aboEff);
+  if (cyclesDeclaresStricts.length >= 1) {
+    const groupesDecl = [];
+    cyclesDeclaresStricts.forEach(cid => {
+      if (CATALOGUE_NIVEAUX_PAR_TYPE[cid]) groupesDecl.push(...clonerGroupes(cid));
+    });
+    if (groupesDecl.length > 0) {
+      return _enrichirGroupesAvecExtensionLocal(ecole, groupesDecl);
+    }
+  }
+
+  // 2b. École multi-cycles avec liste déduite (2+) :
   if (cyclesDeclares.length >= 2) {
     const groupesMulti = [];
     cyclesDeclares.forEach(cid => {
@@ -1193,6 +1328,12 @@ function recupererLogoEcole(ecoleOuId) {
     return null;
   }
 
+  // 0. Cache mémoire / IndexedDB dédié STRICTEMENT à cet ecoleId
+  if (typeof window !== "undefined" && window.SAH_STORAGE?.getBlobSync) {
+    const idbLogo = window.SAH_STORAGE.getBlobSync("logo:" + ecoleId);
+    if (estLogoValide(idbLogo)) return idbLogo;
+  }
+
   // 1. Clé dédiée STRICTEMENT à cet ecoleId en localStorage
   if (typeof localStorage !== "undefined") {
     try {
@@ -1252,19 +1393,40 @@ function enrichirEcoleAvecLogo(ecole, ecoleIdAlternative) {
 function enregistrerLogoEcoleLocal(ecoleId, dataUrl) {
   if (!ecoleId || !estLogoValide(dataUrl)) return;
   const eid = String(ecoleId).trim();
+  if (typeof window !== "undefined" && window.SAH_STORAGE?.saveBlob) {
+    window.SAH_STORAGE.saveBlob("logo:" + eid, dataUrl).catch(() => {});
+  }
   if (typeof localStorage !== "undefined") {
     try {
-      localStorage.setItem("SAH_LOGO_ECOLE_" + eid, dataUrl);
       localStorage.removeItem("SAH_LOGO_ECOLE_ACTIVE");
-      localStorage.setItem("SAH_LOGO_TIMESTAMP_" + eid, String(Date.now()));
+      const okTs = typeof sahSafeSetLocalStorage === "function"
+        ? sahSafeSetLocalStorage("SAH_LOGO_TIMESTAMP_" + eid, String(Date.now()))
+        : true;
+      if (String(dataUrl).length <= 120000) {
+        if (typeof sahSafeSetLocalStorage === "function") {
+          sahSafeSetLocalStorage("SAH_LOGO_ECOLE_" + eid, dataUrl);
+        } else {
+          localStorage.setItem("SAH_LOGO_ECOLE_" + eid, dataUrl);
+        }
+      } else {
+        // Éviter de saturer localStorage : IndexedDB conserve le logo complet
+        try { localStorage.removeItem("SAH_LOGO_ECOLE_" + eid); } catch (_) {}
+      }
+      if (!okTs) {
+        try { localStorage.setItem("SAH_LOGO_TIMESTAMP_" + eid, String(Date.now())); } catch (_) {}
+      }
     } catch (e) {
       console.warn("Notice stockage local logo:", e);
     }
   }
   if (typeof sessionStorage !== "undefined") {
     try {
-      sessionStorage.setItem("SAH_LOGO_ECOLE_" + eid, dataUrl);
       sessionStorage.removeItem("SAH_LOGO_ECOLE_ACTIVE");
+      if (String(dataUrl).length <= 120000) {
+        sessionStorage.setItem("SAH_LOGO_ECOLE_" + eid, dataUrl);
+      } else {
+        sessionStorage.removeItem("SAH_LOGO_ECOLE_" + eid);
+      }
     } catch (_) {}
   }
 
@@ -1299,19 +1461,30 @@ function enregistrerLogoEcoleLocal(ecoleId, dataUrl) {
  */
 function supprimerLogoEcoleLocal(ecoleId) {
   const eid = ecoleId ? String(ecoleId).trim() : "";
+  if (typeof window !== "undefined" && eid && window.SAH_STORAGE?.deleteBlob) {
+    window.SAH_STORAGE.deleteBlob("logo:" + eid).catch(() => {});
+  }
   if (typeof localStorage !== "undefined") {
     try {
       if (eid) localStorage.removeItem("SAH_LOGO_ECOLE_" + eid);
       localStorage.removeItem("SAH_LOGO_ECOLE_ACTIVE");
       if (eid) {
-        localStorage.setItem("SAH_LOGO_TIMESTAMP_" + eid, String(Date.now()));
+        if (typeof sahSafeSetLocalStorage === "function") {
+          sahSafeSetLocalStorage("SAH_LOGO_TIMESTAMP_" + eid, String(Date.now()));
+        } else {
+          localStorage.setItem("SAH_LOGO_TIMESTAMP_" + eid, String(Date.now()));
+        }
         const rawEc = localStorage.getItem("SAH_ECOLE_" + eid);
         if (rawEc) {
           const obj = JSON.parse(rawEc);
           if (obj && typeof obj === "object") {
             obj.logo_url = "";
             obj.logo = "";
-            localStorage.setItem("SAH_ECOLE_" + eid, JSON.stringify(obj));
+            if (typeof sahSafeSetLocalStorage === "function") {
+              sahSafeSetLocalStorage("SAH_ECOLE_" + eid, JSON.stringify(obj));
+            } else {
+              localStorage.setItem("SAH_ECOLE_" + eid, JSON.stringify(obj));
+            }
           }
         }
       }
@@ -1521,6 +1694,7 @@ if (typeof window !== "undefined") {
   window.CATALOGUE_NIVEAUX_PAR_TYPE = CATALOGUE_NIVEAUX_PAR_TYPE;
   window.getTypeEtablissementExplicite = getTypeEtablissementExplicite;
   window.getCyclesAutorisesEcole = getCyclesAutorisesEcole;
+  window.resoudreContexteCyclesEcoleSah = resoudreContexteCyclesEcoleSah;
   window.estEcoleMultiCycles = estEcoleMultiCycles;
   window.getNbCyclesEcole = getNbCyclesEcole;
   window.formaterResumeCyclesEcole = formaterResumeCyclesEcole;

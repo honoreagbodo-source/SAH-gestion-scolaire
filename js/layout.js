@@ -49,6 +49,7 @@ const SOUS_RUBRIQUES_ADMIN = [
   { onglet: "etablissements", icone: "🏢", titre: "Établissements & Paiements", desc: "Réseau, paiements & licences", roles: ["super_admin"], badgeId: "badgeSousMenuPaiementsAttente" },
   { onglet: "notifications",  icone: "🔔", titre: "Nouveaux comptes", desc: "Alertes d'ajouts de comptes", roles: ["super_admin"], badgeId: "badgeSousMenuNotifComptes" },
   { onglet: "classes",        icone: "📚", titre: "Classes",          desc: "Niveaux, création & titulaires", roles: ["super_admin", "directeur", "secretaire"] },
+  { onglet: "affectations",   icone: "🧑‍🏫", titre: "Affectations Enseignants", desc: "Multi-classes & multi-matières", roles: ["super_admin", "directeur", "secretaire"] },
   { onglet: "bouclage",       icone: "🔒", titre: "Boucler une composition", desc: "Verrouiller la saisie des notes", roles: ["super_admin", "directeur", "secretaire"] },
   { onglet: "creer_compte",   icone: "⚡", titre: "Créer un compte",  desc: "Accès enseignant / secrétaire", roles: ["super_admin", "directeur"] },
   { onglet: "comptes",        icone: "👥", titre: "Comptes & Rôles",  desc: "Validation, rôles & accès", roles: ["super_admin", "directeur"] },
@@ -101,6 +102,9 @@ function normaliserOngletAdmin(rawVal, role) {
     notes_utilisateurs: "avis",
     etoiles: "avis",
     sectionAvis: "avis",
+    affectations: "affectations",
+    affectations_enseignants: "affectations",
+    sectionAffectations: "affectations",
     security: "security",
     securite: "security",
     security_center: "security",
@@ -108,7 +112,7 @@ function normaliserOngletAdmin(rawVal, role) {
   };
   let cible = map[rawVal] || "classes";
   if (role === "secretaire") {
-    return (cible === "bouclage") ? "bouclage" : "classes";
+    return (cible === "bouclage" || cible === "affectations") ? cible : "classes";
   }
   if ((cible === "etablissements" || cible === "activites" || cible === "recus" || cible === "notifications" || cible === "assistance" || cible === "avis" || cible === "security") && role !== "super_admin") {
     cible = "classes";

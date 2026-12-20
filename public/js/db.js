@@ -142,21 +142,57 @@ async function listerEcoles() {
     }
   }
 
+  const _safeSet = (k, v) => (typeof sahSafeSetLocalStorage === "function" ? sahSafeSetLocalStorage(k, v) : (() => { try { localStorage.setItem(k, v); return true; } catch (_) { return false; } })());
+  const _alegerEcoleCache = (ec) => {
+    if (!ec || typeof ec !== "object") return ec;
+    const c = { ...ec };
+    if (c.logo_url && String(c.logo_url).startsWith("data:image/") && String(c.logo_url).length > 80000) {
+      c.logo_url = "";
+      c.logo = "";
+    }
+    if (typeof c.devise === "string" && c.devise.includes("[SAH_CONFIG]") && c.devise.length > 50000) {
+      try {
+        const parts = c.devise.split("[SAH_CONFIG]");
+        const cfg = JSON.parse(parts[1] || "{}");
+        if (cfg && typeof cfg.logo_url === "string" && cfg.logo_url.length > 80000) {
+          delete cfg.logo_url;
+          c.devise = `${(parts[0] || "").trim()} [SAH_CONFIG]${JSON.stringify(cfg)}`;
+        }
+      } catch (_) {}
+    }
+    return c;
+  };
+
   const listeFinale = Array.from(mapEcoles.values());
   listeFinale.sort((a, b) => String(a.nom || "").localeCompare(String(b.nom || ""), "fr"));
   listeFinale.forEach(e => {
     if (supabaseOk) {
-      if (e && e.id && typeof localStorage !== "undefined") {
-        try {
-          if (e.logo_url && String(e.logo_url).trim().length > 0) {
-            localStorage.setItem("SAH_LOGO_ECOLE_" + e.id, e.logo_url);
-          } else {
-            e.logo_url = "";
-            e.logo = "";
-            localStorage.removeItem("SAH_LOGO_ECOLE_" + e.id);
-            if (typeof sessionStorage !== "undefined") sessionStorage.removeItem("SAH_LOGO_ECOLE_" + e.id);
+      if (e && e.id) {
+        if (e.logo_url && String(e.logo_url).trim().length > 0) {
+          const logoStr = String(e.logo_url);
+          if (typeof window !== "undefined" && window.SAH_STORAGE?.saveBlob) {
+            window.SAH_STORAGE.saveBlob("logo:" + e.id, logoStr).catch(() => {});
           }
-        } catch (_) {}
+          if (typeof localStorage !== "undefined") {
+            if (logoStr.length <= 120000) {
+              _safeSet("SAH_LOGO_ECOLE_" + e.id, logoStr);
+            } else {
+              try { localStorage.removeItem("SAH_LOGO_ECOLE_" + e.id); } catch (_) {}
+            }
+          }
+        } else {
+          e.logo_url = "";
+          e.logo = "";
+          if (typeof window !== "undefined" && window.SAH_STORAGE?.deleteBlob) {
+            window.SAH_STORAGE.deleteBlob("logo:" + e.id).catch(() => {});
+          }
+          if (typeof localStorage !== "undefined") {
+            try { localStorage.removeItem("SAH_LOGO_ECOLE_" + e.id); } catch (_) {}
+          }
+          if (typeof sessionStorage !== "undefined") {
+            try { sessionStorage.removeItem("SAH_LOGO_ECOLE_" + e.id); } catch (_) {}
+          }
+        }
       }
     } else if (typeof enrichirEcoleAvecLogo === "function") {
       enrichirEcoleAvecLogo(e, e.id);
@@ -168,7 +204,7 @@ async function listerEcoles() {
       localStorage.removeItem("SAH_LOGO_ECOLE_ACTIVE");
       if (typeof sessionStorage !== "undefined") sessionStorage.removeItem("SAH_LOGO_ECOLE_ACTIVE");
       if (supabaseOk || listeFinale.length > 0) {
-        localStorage.setItem("SAH_ECOLES_CACHE", JSON.stringify(listeFinale));
+        _safeSet("SAH_ECOLES_CACHE", JSON.stringify(listeFinale.map(_alegerEcoleCache)));
       }
       if (supabaseOk) {
         const idsValides = new Set(listeFinale.map(e => String(e.id)));
@@ -184,10 +220,10 @@ async function listerEcoles() {
       }
       listeFinale.forEach(e => {
         if (e && e.id) {
-          localStorage.setItem("SAH_ECOLE_" + e.id, JSON.stringify(e));
+          _safeSet("SAH_ECOLE_" + e.id, JSON.stringify(_alegerEcoleCache(e)));
           if (typeof getAbonnementEcole === "function") {
             const aboReel = getAbonnementEcole(e);
-            localStorage.setItem("SAH_ABONNEMENT_" + e.id, JSON.stringify(aboReel));
+            _safeSet("SAH_ABONNEMENT_" + e.id, JSON.stringify(aboReel));
           }
           if (typeof window !== "undefined" && window.ECOLE_ACTIVE_CONFIG && window.ECOLE_ACTIVE_CONFIG.id === e.id) {
             window.ECOLE_ACTIVE_CONFIG = e;
@@ -371,24 +407,53 @@ async function getEcoleById(ecoleId) {
 
   if (ecoleTrouvee && depuisServeur) {
     try {
-      if (typeof localStorage !== "undefined") {
-        localStorage.removeItem("SAH_LOGO_ECOLE_ACTIVE");
-        if (ecoleTrouvee.logo_url && String(ecoleTrouvee.logo_url).trim().length > 0) {
-          localStorage.setItem("SAH_LOGO_ECOLE_" + ecoleId, ecoleTrouvee.logo_url);
-        } else {
-          ecoleTrouvee.logo_url = "";
-          ecoleTrouvee.logo = "";
-          localStorage.removeItem("SAH_LOGO_ECOLE_" + ecoleId);
-          if (typeof sessionStorage !== "undefined") sessionStorage.removeItem("SAH_LOGO_ECOLE_" + ecoleId);
+      const _safeSet = (k, v) => (typeof sahSafeSetLocalStorage === "function" ? sahSafeSetLocalStorage(k, v) : (() => { try { localStorage.setItem(k, v); return true; } catch (_) { return false; } })());
+      if (ecoleTrouvee.logo_url && String(ecoleTrouvee.logo_url).trim().length > 0) {
+        const logoStr = String(ecoleTrouvee.logo_url);
+        if (typeof window !== "undefined" && window.SAH_STORAGE?.saveBlob) {
+          window.SAH_STORAGE.saveBlob("logo:" + ecoleId, logoStr).catch(() => {});
         }
-        localStorage.setItem("SAH_ECOLE_" + ecoleId, JSON.stringify(ecoleTrouvee));
+        if (typeof localStorage !== "undefined") {
+          localStorage.removeItem("SAH_LOGO_ECOLE_ACTIVE");
+          if (logoStr.length <= 120000) _safeSet("SAH_LOGO_ECOLE_" + ecoleId, logoStr);
+          else { try { localStorage.removeItem("SAH_LOGO_ECOLE_" + ecoleId); } catch (_) {} }
+        }
+      } else {
+        ecoleTrouvee.logo_url = "";
+        ecoleTrouvee.logo = "";
+        if (typeof window !== "undefined" && window.SAH_STORAGE?.deleteBlob) {
+          window.SAH_STORAGE.deleteBlob("logo:" + ecoleId).catch(() => {});
+        }
+        if (typeof localStorage !== "undefined") {
+          localStorage.removeItem("SAH_LOGO_ECOLE_ACTIVE");
+          localStorage.removeItem("SAH_LOGO_ECOLE_" + ecoleId);
+        }
+        if (typeof sessionStorage !== "undefined") sessionStorage.removeItem("SAH_LOGO_ECOLE_" + ecoleId);
+      }
+      if (typeof localStorage !== "undefined") {
+        const ecCache = { ...ecoleTrouvee };
+        if (ecCache.logo_url && String(ecCache.logo_url).startsWith("data:image/") && String(ecCache.logo_url).length > 80000) {
+          ecCache.logo_url = "";
+          ecCache.logo = "";
+        }
+        if (typeof ecCache.devise === "string" && ecCache.devise.includes("[SAH_CONFIG]") && ecCache.devise.length > 50000) {
+          try {
+            const parts = ecCache.devise.split("[SAH_CONFIG]");
+            const cfg = JSON.parse(parts[1] || "{}");
+            if (cfg && typeof cfg.logo_url === "string" && cfg.logo_url.length > 80000) {
+              delete cfg.logo_url;
+              ecCache.devise = `${(parts[0] || "").trim()} [SAH_CONFIG]${JSON.stringify(cfg)}`;
+            }
+          } catch (_) {}
+        }
+        _safeSet("SAH_ECOLE_" + ecoleId, JSON.stringify(ecCache));
         if (typeof getAbonnementEcole === "function") {
-          localStorage.setItem("SAH_ABONNEMENT_" + ecoleId, JSON.stringify(getAbonnementEcole(ecoleTrouvee)));
+          _safeSet("SAH_ABONNEMENT_" + ecoleId, JSON.stringify(getAbonnementEcole(ecoleTrouvee)));
         }
         if (ecoleTrouvee.bareme_config) {
           const bStr = typeof ecoleTrouvee.bareme_config === "string" ? ecoleTrouvee.bareme_config : JSON.stringify(ecoleTrouvee.bareme_config);
-          localStorage.setItem("SAH_BAREME_CONFIG", bStr);
-          localStorage.setItem("SAH_BAREME_CONFIG_" + ecoleId, bStr);
+          _safeSet("SAH_BAREME_CONFIG", bStr);
+          _safeSet("SAH_BAREME_CONFIG_" + ecoleId, bStr);
         }
       }
       if (typeof window !== "undefined" && window.ECOLE_ACTIVE_CONFIG && window.ECOLE_ACTIVE_CONFIG.id === ecoleId) {
@@ -557,8 +622,24 @@ async function enregistrerRenseignementsEcole(ecoleId, champs) {
 
   try {
     if (typeof localStorage !== "undefined") {
+      const _safeSet = (k, v) => (typeof sahSafeSetLocalStorage === "function" ? sahSafeSetLocalStorage(k, v) : (() => { try { localStorage.setItem(k, v); return true; } catch (_) { return false; } })());
       const cacheExistant = JSON.parse(localStorage.getItem("SAH_ECOLE_" + ecoleId) || "{}");
-      localStorage.setItem("SAH_ECOLE_" + ecoleId, JSON.stringify({ ...cacheExistant, ...(ecoleLocale || {}), ...champsAvecBackup, id: ecoleId }));
+      const fusionCache = { ...cacheExistant, ...(ecoleLocale || {}), ...champsAvecBackup, id: ecoleId };
+      if (fusionCache.logo_url && String(fusionCache.logo_url).startsWith("data:image/") && String(fusionCache.logo_url).length > 80000) {
+        fusionCache.logo_url = "";
+        fusionCache.logo = "";
+      }
+      if (typeof fusionCache.devise === "string" && fusionCache.devise.includes("[SAH_CONFIG]") && fusionCache.devise.length > 50000) {
+        try {
+          const parts = fusionCache.devise.split("[SAH_CONFIG]");
+          const cfg = JSON.parse(parts[1] || "{}");
+          if (cfg && typeof cfg.logo_url === "string" && cfg.logo_url.length > 80000) {
+            delete cfg.logo_url;
+            fusionCache.devise = `${(parts[0] || "").trim()} [SAH_CONFIG]${JSON.stringify(cfg)}`;
+          }
+        } catch (_) {}
+      }
+      _safeSet("SAH_ECOLE_" + ecoleId, JSON.stringify(fusionCache));
     }
   } catch (_) {}
 
@@ -713,12 +794,14 @@ async function listerClasses(ecoleId) {
 
 async function assignerEnseignantClasseDb(classeId, enseignantId, nom, titre = "M.") {
   const estServeurActif = typeof supabaseClient?.estConnecteASupabase === "function" && supabaseClient.estConnecteASupabase();
-  const { error } = await supabaseClient.from("classes").update({
-    enseignant_id: enseignantId,
-    enseignant_nom: nom,
-    enseignant_titre: titre
-  }).eq("id", classeId);
-  if (error && estServeurActif) throw error;
+  if (estServeurActif && typeof supabaseClient !== "undefined") {
+    const { error } = await supabaseClient.from("classes").update({
+      enseignant_id: enseignantId,
+      enseignant_nom: nom,
+      enseignant_titre: titre
+    }).eq("id", classeId);
+    if (error) throw error;
+  }
 
   const store = typeof getLocalStore === "function" ? getLocalStore() : null;
   if (store && Array.isArray(store.classes)) {
@@ -734,12 +817,14 @@ async function assignerEnseignantClasseDb(classeId, enseignantId, nom, titre = "
 
 async function libererEnseignantClasseDb(classeId) {
   const estServeurActif = typeof supabaseClient?.estConnecteASupabase === "function" && supabaseClient.estConnecteASupabase();
-  const { error } = await supabaseClient.from("classes").update({
-    enseignant_id: null,
-    enseignant_nom: null,
-    enseignant_titre: null
-  }).eq("id", classeId);
-  if (error && estServeurActif) throw error;
+  if (estServeurActif && typeof supabaseClient !== "undefined") {
+    const { error } = await supabaseClient.from("classes").update({
+      enseignant_id: null,
+      enseignant_nom: null,
+      enseignant_titre: null
+    }).eq("id", classeId);
+    if (error) throw error;
+  }
 
   const store = typeof getLocalStore === "function" ? getLocalStore() : null;
   if (store && Array.isArray(store.classes)) {
@@ -753,48 +838,71 @@ async function libererEnseignantClasseDb(classeId) {
   }
 }
 
-// Vérification stricte : Unicité d'enseignant par classe (Primaire) ; Collège autorise plusieurs enseignants/matières
+// Vérification stricte : Unicité d'enseignant par classe uniquement au Primaire ;
+// Collège, Lycées, Professionnel, Supérieur & Centres de formation autorisent plusieurs enseignants/intervenants
 async function verifierEnseignantClasseDisponible(ecoleId, classeId, exclureProfilId = null) {
   if (!classeId) return { disponible: true };
 
-  // Identifier le niveau de la classe pour savoir s'il s'agit d'une classe de Collège
   let niveauBase = "";
+  let classeObj = null;
   const store = typeof getLocalStore === "function" ? getLocalStore() : null;
   const estServeurActif = typeof supabaseClient?.estConnecteASupabase === "function" && supabaseClient.estConnecteASupabase();
 
   if (estServeurActif) {
     try {
-      const { data: clDb } = await supabaseClient.from("classes").select("id, niveau_base").eq("id", classeId).maybeSingle();
-      if (clDb && clDb.niveau_base) niveauBase = clDb.niveau_base;
+      const { data: clDb } = await supabaseClient.from("classes").select("id, nom, niveau_base, enseignant_id, enseignant_nom, enseignant_titre").eq("id", classeId).maybeSingle();
+      if (clDb) {
+        classeObj = clDb;
+        if (clDb.niveau_base) niveauBase = clDb.niveau_base;
+      }
     } catch (_) {}
   }
-  if (!niveauBase && store && Array.isArray(store.classes)) {
+  if (!classeObj && store && Array.isArray(store.classes)) {
     const clLocal = store.classes.find(c => c.id === classeId);
-    if (clLocal && clLocal.niveau_base) niveauBase = clLocal.niveau_base;
-  }
-
-  // Au Collège, plusieurs enseignants peuvent intervenir dans la même classe (avec 1 ou plusieurs matières chacun)
-  if (niveauBase && typeof estCollege === "function" && estCollege(niveauBase)) {
-    return { disponible: true, estCollege: true };
-  }
-
-  // 1. Vérifier dans Supabase (Primaire / Maternelle : 1 titulaire unique)
-  let verifSupabaseProfsOk = false;
-  try {
-    let q = supabaseClient.from("profiles").select("id, nom_complet, titre, role, classe_id, ecole_id")
-      .eq("classe_id", classeId)
-      .eq("role", "enseignant");
-    if (ecoleId) q = q.eq("ecole_id", ecoleId);
-    if (exclureProfilId) q = q.neq("id", exclureProfilId);
-    const { data, error } = await q;
-    if (!error && Array.isArray(data)) {
-      verifSupabaseProfsOk = true;
-      if (data.length > 0) return { disponible: false, enseignant: data[0] };
+    if (clLocal) {
+      classeObj = clLocal;
+      if (clLocal.niveau_base) niveauBase = clLocal.niveau_base;
     }
-  } catch (_) {}
+  }
+
+  // Tous les cycles non-primaire autorisent plusieurs enseignants / formateurs sur une même classe
+  const cycleClasse = detecterCycleClasseSah(classeObj || { niveau_base: niveauBase }, null);
+  const estCycleUnique = cycleClasse === "primaire" || (cycleClasse === "autre" && niveauBase && (typeof estCollege !== "function" || !estCollege(niveauBase)) && (typeof estClasseEtendue !== "function" || !estClasseEtendue(niveauBase)));
+  if (!estCycleUnique) {
+    return { disponible: true, estCollege: cycleClasse === "college", cycleCode: cycleClasse };
+  }
+
+  // 1. Vérifier dans Supabase (Primaire / Maternelle : 1 titulaire actif unique)
+  let verifSupabaseProfsOk = false;
+  let profsActifsIds = null;
+  if (estServeurActif && typeof supabaseClient !== "undefined") {
+    try {
+      let q = supabaseClient.from("profiles").select("id, nom_complet, titre, role, classe_id, ecole_id")
+        .eq("classe_id", classeId)
+        .eq("role", "enseignant");
+      if (ecoleId) q = q.eq("ecole_id", ecoleId);
+      if (exclureProfilId) q = q.neq("id", exclureProfilId);
+      const { data, error } = await q;
+      if (!error && Array.isArray(data)) {
+        verifSupabaseProfsOk = true;
+        if (data.length > 0) return { disponible: false, enseignant: data[0] };
+      }
+      if (ecoleId) {
+        const { data: allProfs } = await supabaseClient.from("profiles").select("id, classe_id, role").eq("ecole_id", ecoleId).eq("role", "enseignant");
+        if (Array.isArray(allProfs)) {
+          profsActifsIds = new Map(allProfs.map(p => [String(p.id), p]));
+        }
+      }
+    } catch (_) {}
+  }
 
   // 2. Repli magasin local uniquement si Supabase hors-ligne / erreur
   if (!verifSupabaseProfsOk && store && Array.isArray(store.profiles)) {
+    profsActifsIds = new Map(
+      store.profiles
+        .filter(p => p.role === "enseignant" && (!ecoleId || p.ecole_id === ecoleId))
+        .map(p => [String(p.id), p])
+    );
     const prof = store.profiles.find(p =>
       p.classe_id === classeId &&
       p.role === "enseignant" &&
@@ -804,23 +912,25 @@ async function verifierEnseignantClasseDisponible(ecoleId, classeId, exclureProf
     if (prof) return { disponible: false, enseignant: prof };
   }
 
-  // 3. Vérifier également la table classes (Supabase prioritaire, local en repli)
-  let verifSupabaseClasseOk = false;
-  try {
-    const { data: clDb, error: errClDb } = await supabaseClient.from("classes").select("id, enseignant_id, enseignant_nom, enseignant_titre").eq("id", classeId).maybeSingle();
-    if (!errClDb) {
-      verifSupabaseClasseOk = true;
-      if (clDb && (clDb.enseignant_id || clDb.enseignant_nom) && (!exclureProfilId || clDb.enseignant_id !== exclureProfilId)) {
-        return { disponible: false, enseignant: { id: clDb.enseignant_id || null, nom_complet: clDb.enseignant_nom || "Titulaire", titre: clDb.enseignant_titre || "M." } };
+  // 3. Vérifier également la table classes uniquement si le titulaire référencé existe encore sur cette classe
+  const clRef = classeObj;
+  if (clRef && (clRef.enseignant_id || clRef.enseignant_nom) && (!exclureProfilId || String(clRef.enseignant_id) !== String(exclureProfilId))) {
+    if (profsActifsIds && clRef.enseignant_id) {
+      const pRef = profsActifsIds.get(String(clRef.enseignant_id));
+      if (!pRef || String(pRef.classe_id || "") !== String(classeId)) {
+        // Ancien titulaire déjà permuté ou supprimé : libérer silencieusement
+        libererEnseignantClasseDb(classeId).catch(() => {});
+        return { disponible: true };
       }
     }
-  } catch (_) {}
-
-  if (!verifSupabaseClasseOk && store && Array.isArray(store.classes)) {
-    const cl = store.classes.find(c => c.id === classeId);
-    if (cl && (cl.enseignant_id || cl.enseignant_nom) && (!exclureProfilId || cl.enseignant_id !== exclureProfilId)) {
-      return { disponible: false, enseignant: { id: cl.enseignant_id || null, nom_complet: cl.enseignant_nom || "Titulaire", titre: cl.enseignant_titre || "M." } };
-    }
+    return {
+      disponible: false,
+      enseignant: {
+        id: clRef.enseignant_id || null,
+        nom_complet: clRef.enseignant_nom || "Titulaire",
+        titre: clRef.enseignant_titre || "M."
+      }
+    };
   }
 
   return { disponible: true };
@@ -1000,21 +1110,77 @@ async function listerProfilsValides(ecoleId, options = {}) {
 }
 
 async function validerProfil(profilId, role, ecoleId, classeId, matiere) {
-  const { error } = await supabaseClient.from("profiles").update({
-    role, ecole_id: ecoleId, classe_id: classeId || null, matiere: matiere || null
-  }).eq("id", profilId);
-  if (error) throw error;
+  const estServeurActif = typeof supabaseClient?.estConnecteASupabase === "function" && supabaseClient.estConnecteASupabase();
+  let ancienneClasseId = null;
+  let ecolePrec = ecoleId || null;
+  if (estServeurActif && typeof supabaseClient !== "undefined") {
+    try {
+      const { data: prec } = await supabaseClient.from("profiles").select("classe_id, ecole_id").eq("id", profilId).maybeSingle();
+      if (prec) {
+        ancienneClasseId = prec.classe_id || null;
+        if (!ecolePrec && prec.ecole_id) ecolePrec = prec.ecole_id;
+      }
+    } catch (_) {}
+  }
+  if (!ancienneClasseId) {
+    const store = typeof getLocalStore === "function" ? getLocalStore() : null;
+    const pLoc = store?.profiles?.find(p => p.id === profilId);
+    if (pLoc) {
+      ancienneClasseId = pLoc.classe_id || null;
+      if (!ecolePrec && pLoc.ecole_id) ecolePrec = pLoc.ecole_id;
+    }
+  }
+
+  if (estServeurActif && typeof supabaseClient !== "undefined") {
+    const { error } = await supabaseClient.from("profiles").update({
+      role, ecole_id: ecoleId, classe_id: classeId || null, matiere: matiere || null
+    }).eq("id", profilId);
+    if (error) throw error;
+  }
+
+  // Mettre à jour le cache local du profil
+  try {
+    const store = typeof getLocalStore === "function" ? getLocalStore() : null;
+    if (store && Array.isArray(store.profiles)) {
+      const idx = store.profiles.findIndex(p => p.id === profilId);
+      if (idx !== -1) {
+        store.profiles[idx] = { ...store.profiles[idx], role, ecole_id: ecoleId, classe_id: classeId || null, matiere: matiere || null };
+        if (typeof saveLocalStore === "function") saveLocalStore(store);
+      }
+    }
+  } catch (_) {}
+
+  // Libérer l'ancienne classe si elle était tenue par cet enseignant et qu'il a changé de classe ou de rôle
+  if (ancienneClasseId && (String(ancienneClasseId) !== String(classeId || "") || role !== "enseignant")) {
+    let memeTitulaire = true;
+    if (estServeurActif && typeof supabaseClient !== "undefined") {
+      try {
+        const { data: clAnc } = await supabaseClient.from("classes").select("id, enseignant_id").eq("id", ancienneClasseId).maybeSingle();
+        memeTitulaire = !clAnc || !clAnc.enseignant_id || String(clAnc.enseignant_id) === String(profilId);
+      } catch (_) {}
+    } else {
+      const store = typeof getLocalStore === "function" ? getLocalStore() : null;
+      const clAnc = store?.classes?.find(c => c.id === ancienneClasseId);
+      memeTitulaire = !clAnc || !clAnc.enseignant_id || String(clAnc.enseignant_id) === String(profilId);
+    }
+    if (memeTitulaire) {
+      await libererEnseignantClasseDb(ancienneClasseId).catch(() => {});
+    }
+  }
 
   // Si on assigne un enseignant à une classe, synchroniser la table classes
   if (role === "enseignant" && classeId) {
     try {
       let nomProf = "";
       let titreProf = "M.";
-      const { data: prof } = await supabaseClient.from("profiles").select("nom_complet, titre").eq("id", profilId).maybeSingle();
-      if (prof) {
-        nomProf = prof.nom_complet;
-        titreProf = prof.titre || "M.";
-      } else {
+      if (estServeurActif && typeof supabaseClient !== "undefined") {
+        const { data: prof } = await supabaseClient.from("profiles").select("nom_complet, titre").eq("id", profilId).maybeSingle();
+        if (prof) {
+          nomProf = prof.nom_complet;
+          titreProf = prof.titre || "M.";
+        }
+      }
+      if (!nomProf) {
         const store = typeof getLocalStore === "function" ? getLocalStore() : null;
         const pLocal = store?.profiles?.find(p => p.id === profilId);
         if (pLocal) {
@@ -1034,12 +1200,78 @@ async function validerProfil(profilId, role, ecoleId, classeId, matiere) {
   }
 }
 
+async function _nettoyerReferencesEnseignantDb(profilId, ecoleId = null) {
+  if (!profilId) return;
+  const estServeurActif = typeof supabaseClient?.estConnecteASupabase === "function" && supabaseClient.estConnecteASupabase();
+
+  // 1. Libérer les classes où cet enseignant était référencé
+  if (estServeurActif) {
+    try {
+      let qCl = supabaseClient.from("classes").update({
+        enseignant_id: null,
+        enseignant_nom: null,
+        enseignant_titre: null
+      }).eq("enseignant_id", profilId);
+      if (ecoleId) qCl = qCl.eq("ecole_id", ecoleId);
+      await qCl;
+    } catch (_) {}
+
+    // 2. Retirer ses affectations flexibles sans toucher aux élèves/notes/bulletins
+    try {
+      let qAff = supabaseClient.from("affectations_enseignants").delete().eq("enseignant_id", profilId);
+      if (ecoleId) qAff = qAff.eq("ecole_id", ecoleId);
+      await qAff;
+    } catch (_) {}
+  }
+
+  // 3. Nettoyer le cache local et IndexedDB des affectations
+  const store = typeof getLocalStore === "function" ? getLocalStore() : null;
+  if (store && Array.isArray(store.classes)) {
+    let mod = false;
+    store.classes.forEach(cl => {
+      if (String(cl.enseignant_id || "") === String(profilId) && (!ecoleId || String(cl.ecole_id) === String(ecoleId))) {
+        cl.enseignant_id = null;
+        cl.enseignant_nom = null;
+        cl.enseignant_titre = null;
+        mod = true;
+      }
+    });
+    if (mod && typeof saveLocalStore === "function") saveLocalStore(store);
+  }
+
+  const targetEc = ecoleId || (store?.profiles?.find(p => p.id === profilId)?.ecole_id) || "";
+  if (targetEc) {
+    try {
+      const affs = await _lireAffCacheIdb(targetEc);
+      const restantes = affs.filter(a => String(a.enseignant_id) !== String(profilId));
+      await _sauverAffCacheIdb(targetEc, restantes);
+    } catch (_) {}
+  }
+}
+
 async function refuserProfil(profilId) {
+  let ecoleCible = null;
+  try {
+    const { data: p } = await supabaseClient.from("profiles").select("ecole_id").eq("id", profilId).maybeSingle();
+    if (p?.ecole_id) ecoleCible = p.ecole_id;
+  } catch (_) {}
+
+  await _nettoyerReferencesEnseignantDb(profilId, ecoleCible);
+
   // Retirer les assignations pour qu'il n'apparaisse plus dans l'école
   const { error } = await supabaseClient.from("profiles")
     .update({ ecole_id: null, classe_id: null, matiere: null, role: null })
     .eq("id", profilId);
   if (error) throw error;
+
+  const store = typeof getLocalStore === "function" ? getLocalStore() : null;
+  if (store && Array.isArray(store.profiles)) {
+    const idx = store.profiles.findIndex(p => p.id === profilId);
+    if (idx !== -1) {
+      store.profiles[idx] = { ...store.profiles[idx], ecole_id: null, classe_id: null, matiere: null, role: null };
+      if (typeof saveLocalStore === "function") saveLocalStore(store);
+    }
+  }
 }
 
 async function mettreAJourContactProfil(profilId, { telephone = null, email = null } = {}) {
@@ -1069,16 +1301,79 @@ async function mettreAJourContactProfil(profilId, { telephone = null, email = nu
   } catch (_) {}
 }
 
-async function supprimerProfilDb(profilId) {
+async function supprimerProfilDb(profilId, ecoleId = null) {
+  if (!profilId) throw new Error("Identifiant de profil manquant.");
   const estServeurActif = typeof supabaseClient?.estConnecteASupabase === "function" && supabaseClient.estConnecteASupabase();
-  const { error } = await supabaseClient.from("profiles").delete().eq("id", profilId);
-  if (error && estServeurActif) throw error;
+
+  let targetEcoleId = ecoleId || null;
+  if (!targetEcoleId && estServeurActif) {
+    try {
+      const { data: pr } = await supabaseClient.from("profiles").select("ecole_id").eq("id", profilId).maybeSingle();
+      if (pr?.ecole_id) targetEcoleId = pr.ecole_id;
+    } catch (_) {}
+  }
+
+  let supprimeParRpc = false;
+  if (estServeurActif && typeof supabaseClient.rpc === "function") {
+    try {
+      const { error: rpcErr } = await supabaseClient.rpc("supprimer_compte_personnel_ecole", {
+        p_profil_id: profilId
+      });
+      if (!rpcErr) {
+        supprimeParRpc = true;
+      } else {
+        const msg = String(rpcErr.message || "").toLowerCase();
+        const code = String(rpcErr.code || "");
+        const rpcAbsente = code === "42883" || code === "PGRST202" || msg.includes("supprimer_compte_personnel_ecole");
+        if (!rpcAbsente) {
+          throw rpcErr;
+        }
+      }
+    } catch (eRpc) {
+      const msg = String(eRpc?.message || "").toLowerCase();
+      const code = String(eRpc?.code || "");
+      if (!(code === "42883" || code === "PGRST202" || msg.includes("supprimer_compte_personnel_ecole"))) {
+        throw eRpc;
+      }
+    }
+  }
+
+  if (!supprimeParRpc && estServeurActif) {
+    await _nettoyerReferencesEnseignantDb(profilId, targetEcoleId);
+    const { error } = await supabaseClient.from("profiles").delete().eq("id", profilId);
+    if (error) throw error;
+  } else {
+    // Toujours nettoyer les caches locaux / IndexedDB même si la RPC serveur a déjà tout traité
+    const store = typeof getLocalStore === "function" ? getLocalStore() : null;
+    if (!targetEcoleId && store?.profiles) {
+      targetEcoleId = store.profiles.find(p => p.id === profilId)?.ecole_id || null;
+    }
+    if (store && Array.isArray(store.classes)) {
+      let mod = false;
+      store.classes.forEach(cl => {
+        if (String(cl.enseignant_id || "") === String(profilId)) {
+          cl.enseignant_id = null;
+          cl.enseignant_nom = null;
+          cl.enseignant_titre = null;
+          mod = true;
+        }
+      });
+      if (mod && typeof saveLocalStore === "function") saveLocalStore(store);
+    }
+    if (targetEcoleId) {
+      try {
+        const affs = await _lireAffCacheIdb(targetEcoleId);
+        await _sauverAffCacheIdb(targetEcoleId, affs.filter(a => String(a.enseignant_id) !== String(profilId)));
+      } catch (_) {}
+    }
+  }
 
   const store = typeof getLocalStore === "function" ? getLocalStore() : null;
   if (store && Array.isArray(store.profiles)) {
     store.profiles = store.profiles.filter(p => p.id !== profilId);
     if (typeof saveLocalStore === "function") saveLocalStore(store);
   }
+  return true;
 }
 
 async function supprimerAnciensComptesDb(conserverUserId = null) {
@@ -1537,14 +1832,39 @@ async function enregistrerNotesLotDb(records) {
     }
   });
 
+  const estErreurReseau = (err) => {
+    const m = String(err?.message || err || "").toLowerCase();
+    return (typeof navigator !== "undefined" && navigator.onLine === false)
+      || m.includes("failed to fetch")
+      || m.includes("networkerror")
+      || m.includes("load failed")
+      || m.includes("timeout");
+  };
+
   if (aEnregistrer.length > 0) {
-    const { error } = await supabaseClient.from("notes").upsert(aEnregistrer, {
-      onConflict: "eleve_id,periode,matiere,type_note"
-    });
-    if (error) {
-      for (const rec of aEnregistrer) {
-        await enregistrerNoteDb(rec.eleve_id, rec.classe_id, rec.ecole_id, rec.annee_scolaire, rec.periode, rec.matiere, rec.type_note, rec.valeur);
+    try {
+      const { error } = await supabaseClient.from("notes").upsert(aEnregistrer, {
+        onConflict: "eleve_id,periode,matiere,type_note"
+      });
+      if (error) {
+        if (estErreurReseau(error) && typeof window !== "undefined" && window.SAH_STORAGE?.queueSyncOp) {
+          for (const rec of aEnregistrer) {
+            await window.SAH_STORAGE.queueSyncOp("notes", "upsert", rec, { onConflict: "eleve_id,periode,matiere,type_note" });
+          }
+        } else {
+          for (const rec of aEnregistrer) {
+            await enregistrerNoteDb(rec.eleve_id, rec.classe_id, rec.ecole_id, rec.annee_scolaire, rec.periode, rec.matiere, rec.type_note, rec.valeur);
+          }
+        }
       }
+    } catch (netErr) {
+      if (estErreurReseau(netErr) && typeof window !== "undefined" && window.SAH_STORAGE?.queueSyncOp) {
+        for (const rec of aEnregistrer) {
+          await window.SAH_STORAGE.queueSyncOp("notes", "upsert", rec, { onConflict: "eleve_id,periode,matiere,type_note" });
+        }
+        throw new Error("Connexion interrompue : les notes ont été sauvegardées en sécurité dans IndexedDB et seront synchronisées automatiquement dès le retour d'internet.");
+      }
+      throw netErr;
     }
   }
 
@@ -2087,8 +2407,12 @@ async function enregistrerActiviteUtilisateur({
       try {
         const brut = localStorage.getItem(AUDIT_LOCAL_STORAGE_KEY);
         const list = brut ? JSON.parse(brut) : [];
-        const next = [payload, ...(Array.isArray(list) ? list : [])].slice(0, 200);
-        localStorage.setItem(AUDIT_LOCAL_STORAGE_KEY, JSON.stringify(next));
+        const next = [payload, ...(Array.isArray(list) ? list : [])].slice(0, 80);
+        if (typeof sahSafeSetLocalStorage === "function") {
+          sahSafeSetLocalStorage(AUDIT_LOCAL_STORAGE_KEY, JSON.stringify(next));
+        } else {
+          localStorage.setItem(AUDIT_LOCAL_STORAGE_KEY, JSON.stringify(next));
+        }
       } catch (_) {}
     }
 
@@ -2159,10 +2483,741 @@ async function listerActivitesCreateur({ limite = 350 } = {}) {
   return resultats.sort((a, b) => (Date.parse(b.created_at || 0) || 0) - (Date.parse(a.created_at || 0) || 0));
 }
 
+// ─── AFFECTATIONS FLEXIBLES DES ENSEIGNANTS & FORMATEURS (MULTI-CLASSES / MULTI-MATIÈRES) ───
+const _SAH_AFF_CACHE_MEM = new Map(); // ecoleId -> Array<affectation>
+
+function estCycleMonoTitulaireSah(cycleCode) {
+  return String(cycleCode || "").toLowerCase().trim() === "primaire";
+}
+
+function detecterCycleClasseSah(classe, ecole = null) {
+  const cycleExp = String(classe?.cycle_code || classe?.cycle || "").toLowerCase().trim();
+  const valides = ["primaire", "college", "lycee_general", "lycee_technique", "professionnel", "superieur", "centre_formation"];
+  if (valides.includes(cycleExp)) return cycleExp;
+
+  const niv = String(classe?.niveau_base || classe?.nom || "").trim();
+  const nivNorm = niv.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+  if (typeof detecterTypeClasse === "function") {
+    const dt = detecterTypeClasse(niv);
+    if (valides.includes(dt)) return dt;
+  }
+  if (typeof estCollege === "function" && estCollege(niv)) return "college";
+  if (/^(6\s*e|5\s*e|4\s*e|3\s*e|sixi|cinqui|quatri|troisi)/i.test(nivNorm)) return "college";
+  if (/^(cp|ce|cm|ci|mat|petite|moyenne|grande|pre)/i.test(nivNorm)) return "primaire";
+  if (/^(2nde|seconde|1\s*ere|premi|tle|terminale)\s+(g\d|f\d)/i.test(nivNorm)) return "lycee_technique";
+  if (/^(l1|l2|l3|m1|m2|licence|master|doctorat|dut|bts)\b/i.test(nivNorm)) return "superieur";
+  if (/^(cap|bt|bp|bep|bac\s*pro)\b/i.test(nivNorm)) return "professionnel";
+  if (/^(annee|module|session|formation)\b/i.test(nivNorm)) return "centre_formation";
+
+  const ctx = (typeof resoudreContexteCyclesEcoleSah === "function" && ecole)
+    ? resoudreContexteCyclesEcoleSah(ecole)
+    : null;
+  if (/^(2nde|seconde|1\s*ere|premi|tle|terminale)/i.test(nivNorm)) {
+    if (ctx && ctx.cycles.includes("lycee_technique") && !ctx.cycles.includes("lycee_general")) return "lycee_technique";
+    const typeEtab = String(ecole?.type_etablissement || "").toLowerCase().trim();
+    if (typeEtab === "lycee_technique") return "lycee_technique";
+    return "lycee_general";
+  }
+  if (ctx && ctx.cycleUnique && valides.includes(ctx.cycleUnique)) {
+    return ctx.cycleUnique;
+  }
+  const typeEtab = String(ecole?.type_etablissement || "").toLowerCase().trim();
+  if (valides.includes(typeEtab)) {
+    return typeEtab;
+  }
+  return "autre";
+}
+
+function libelleCycleSah(code) {
+  const map = {
+    primaire: "Primaire",
+    college: "Collège",
+    lycee_general: "Lycée général",
+    lycee_technique: "Lycée technique",
+    professionnel: "Professionnel",
+    superieur: "Supérieur",
+    centre_formation: "Centre de formation",
+    autre: "Cycle"
+  };
+  return map[String(code || "").toLowerCase().trim()] || "Cycle";
+}
+
+function _cleAffUnique(a) {
+  return [
+    String(a?.ecole_id || ""),
+    String(a?.enseignant_id || ""),
+    String(a?.classe_id || ""),
+    String(a?.matiere_nom || "").trim().toLowerCase(),
+    String(a?.annee_scolaire || "2026-2027").trim()
+  ].join("::");
+}
+
+function _normaliserAffectation(row) {
+  if (!row || typeof row !== "object") return null;
+  return {
+    id: row.id || "",
+    ecole_id: row.ecole_id || "",
+    enseignant_id: row.enseignant_id || "",
+    enseignant_nom: String(row.enseignant_nom || "").trim(),
+    classe_id: row.classe_id || "",
+    classe_nom: String(row.classe_nom || "").trim(),
+    cycle_code: String(row.cycle_code || "").trim().toLowerCase(),
+    matiere_nom: String(row.matiere_nom || "").trim(),
+    peut_saisir: row.peut_saisir !== false,
+    peut_modifier: row.peut_modifier !== false,
+    annee_scolaire: String(row.annee_scolaire || "2026-2027").trim() || "2026-2027",
+    actif: row.actif !== false,
+    created_at: row.created_at || new Date().toISOString(),
+    updated_at: row.updated_at || row.created_at || new Date().toISOString()
+  };
+}
+
+async function _lireAffCacheIdb(ecoleId) {
+  const k = "aff_ens:" + String(ecoleId || "");
+  if (typeof window !== "undefined" && window.SAH_STORAGE?.getBlob) {
+    try {
+      const saved = await window.SAH_STORAGE.getBlob(k);
+      if (Array.isArray(saved)) return saved.map(_normaliserAffectation).filter(Boolean);
+    } catch (_) {}
+  }
+  const mem = _SAH_AFF_CACHE_MEM.get(String(ecoleId || ""));
+  return Array.isArray(mem) ? mem : [];
+}
+
+async function _sauverAffCacheIdb(ecoleId, rows) {
+  const propre = (Array.isArray(rows) ? rows : []).map(_normaliserAffectation).filter(Boolean);
+  _SAH_AFF_CACHE_MEM.set(String(ecoleId || ""), propre);
+  if (typeof window !== "undefined" && window.SAH_STORAGE?.saveBlob) {
+    try { await window.SAH_STORAGE.saveBlob("aff_ens:" + String(ecoleId || ""), propre); } catch (_) {}
+  }
+  return propre;
+}
+
+function _estErreurColonneOuTableAff(err) {
+  const code = String(err?.code || "");
+  const msg = String(err?.message || "").toLowerCase();
+  return code === "42P01" || code === "PGRST205" || code === "42703" || msg.includes("affectations_enseignants") && msg.includes("does not exist") || msg.includes("schema cache");
+}
+
+function _estErreurUniqueAff(err) {
+  const code = String(err?.code || "");
+  const msg = String(err?.message || "").toLowerCase();
+  return code === "23505" || msg.includes("duplicate key") || msg.includes("unique");
+}
+
+async function listerEnseignantsEcole(ecoleId) {
+  if (!ecoleId) return [];
+  const map = new Map();
+  try {
+    const valides = await listerProfilsValides(ecoleId);
+    (valides || []).forEach(p => {
+      if (p && p.role === "enseignant" && p.id && !map.has(String(p.id))) {
+        map.set(String(p.id), p);
+      }
+    });
+  } catch (_) {}
+  return Array.from(map.values()).sort((a, b) =>
+    String(a.nom_complet || a.identifiant || "").localeCompare(String(b.nom_complet || b.identifiant || ""), "fr")
+  );
+}
+
+async function listerAffectationsEnseignants(ecoleId, filtres = {}) {
+  if (!ecoleId) return [];
+  let rows = [];
+  let chargeServeur = false;
+  const estServeur = typeof supabaseClient?.estConnecteASupabase === "function" && supabaseClient.estConnecteASupabase();
+
+  if (estServeur) {
+    try {
+      let q = supabaseClient.from("affectations_enseignants")
+        .select("*")
+        .eq("ecole_id", ecoleId);
+      if (filtres.enseignantId) q = q.eq("enseignant_id", filtres.enseignantId);
+      if (filtres.classeId) q = q.eq("classe_id", filtres.classeId);
+      const { data, error } = await q.order("created_at", { ascending: false });
+      if (!error && Array.isArray(data)) {
+        rows = data.map(_normaliserAffectation).filter(Boolean);
+        chargeServeur = true;
+        if (!filtres.enseignantId && !filtres.classeId) {
+          await _sauverAffCacheIdb(ecoleId, rows);
+        }
+      }
+    } catch (_) {}
+  }
+
+  if (!chargeServeur) {
+    rows = await _lireAffCacheIdb(ecoleId);
+  }
+
+  return rows.filter(a => {
+    if (!filtres.inclureInactives && a.actif === false) return false;
+    if (filtres.enseignantId && String(a.enseignant_id) !== String(filtres.enseignantId)) return false;
+    if (filtres.classeId && String(a.classe_id) !== String(filtres.classeId)) return false;
+    if (filtres.anneeScolaire && String(a.annee_scolaire) !== String(filtres.anneeScolaire)) return false;
+    if (filtres.cycleCode && String(a.cycle_code || "").toLowerCase() !== String(filtres.cycleCode).toLowerCase()) return false;
+    if (filtres.matiere && String(a.matiere_nom || "").toLowerCase() !== String(filtres.matiere).toLowerCase()) return false;
+    return true;
+  });
+}
+
+async function listerMesAffectationsEnseignant(profil, ecoleId = null, anneeScolaire = "") {
+  if (!profil || profil.role !== "enseignant") return [];
+  const ecId = ecoleId || profil.ecole_id || "";
+  if (!ecId) return [];
+  const liste = await listerAffectationsEnseignants(ecId, {
+    enseignantId: profil.id,
+    anneeScolaire: anneeScolaire || ""
+  });
+  return liste.filter(a => a.actif !== false);
+}
+
+async function enregistrerAffectationEnseignant(payload) {
+  if (!payload || !payload.ecole_id || !payload.enseignant_id || !payload.classe_id) {
+    throw new Error("Établissement, enseignant et classe sont obligatoires.");
+  }
+  const recComplet = _normaliserAffectation({
+    ecole_id: payload.ecole_id,
+    enseignant_id: payload.enseignant_id,
+    enseignant_nom: payload.enseignant_nom || "",
+    classe_id: payload.classe_id,
+    classe_nom: payload.classe_nom || "",
+    cycle_code: payload.cycle_code || "",
+    matiere_nom: payload.matiere_nom || "",
+    peut_saisir: payload.peut_saisir !== false,
+    peut_modifier: payload.peut_modifier !== false,
+    annee_scolaire: payload.annee_scolaire || "2026-2027",
+    actif: payload.actif !== false
+  });
+
+  // Vérification doublon logique (sans jamais empêcher le multi-classes ou multi-matières)
+  const existantes = await listerAffectationsEnseignants(recComplet.ecole_id, {
+    enseignantId: recComplet.enseignant_id,
+    classeId: recComplet.classe_id,
+    inclureInactives: true
+  });
+  const cleCible = _cleAffUnique(recComplet);
+  const doublon = existantes.find(a => _cleAffUnique(a) === cleCible);
+  if (doublon) {
+    return { ...doublon, dejaExistante: true };
+  }
+
+  const estServeur = typeof supabaseClient?.estConnecteASupabase === "function" && supabaseClient.estConnecteASupabase();
+  let cree = null;
+  if (estServeur) {
+    const insertFull = {
+      ecole_id: recComplet.ecole_id,
+      enseignant_id: recComplet.enseignant_id,
+      enseignant_nom: recComplet.enseignant_nom,
+      classe_id: recComplet.classe_id,
+      classe_nom: recComplet.classe_nom,
+      cycle_code: recComplet.cycle_code,
+      matiere_nom: recComplet.matiere_nom,
+      peut_saisir: recComplet.peut_saisir,
+      peut_modifier: recComplet.peut_modifier,
+      annee_scolaire: recComplet.annee_scolaire,
+      actif: true
+    };
+    let { data, error } = await supabaseClient.from("affectations_enseignants").insert(insertFull).select().single();
+    // Compatibilité si sql/29 n'a pas encore ajouté cycle_code/classe_nom/actif sur sql/23
+    if (error && String(error.code || "") === "42703") {
+      const insertBase = {
+        ecole_id: recComplet.ecole_id,
+        enseignant_id: recComplet.enseignant_id,
+        enseignant_nom: recComplet.enseignant_nom,
+        classe_id: recComplet.classe_id,
+        matiere_nom: recComplet.matiere_nom,
+        peut_saisir: recComplet.peut_saisir,
+        peut_modifier: recComplet.peut_modifier,
+        annee_scolaire: recComplet.annee_scolaire
+      };
+      const resBase = await supabaseClient.from("affectations_enseignants").insert(insertBase).select().single();
+      data = resBase.data;
+      error = resBase.error;
+    }
+    if (error) {
+      if (_estErreurUniqueAff(error)) {
+        return { ...recComplet, dejaExistante: true };
+      }
+      if (!_estErreurColonneOuTableAff(error)) {
+        throw error;
+      }
+    } else if (data) {
+      cree = _normaliserAffectation({ ...recComplet, ...data });
+    }
+  }
+
+  if (!cree) {
+    cree = _normaliserAffectation({
+      ...recComplet,
+      id: (typeof genererUUID === "function" ? genererUUID() : ("aff_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7)))
+    });
+  }
+
+  const cache = await _lireAffCacheIdb(recComplet.ecole_id);
+  const sansDoublon = cache.filter(a => _cleAffUnique(a) !== cleCible && String(a.id) !== String(cree.id));
+  await _sauverAffCacheIdb(recComplet.ecole_id, [cree, ...sansDoublon]);
+  return cree;
+}
+
+async function enregistrerLotAffectationsEnseignant({
+  ecole_id,
+  enseignant_id,
+  enseignant_nom = "",
+  classes = [],
+  matieres = [],
+  annee_scolaire = "2026-2027",
+  peut_saisir = true,
+  peut_modifier = true,
+  ecole = null
+} = {}) {
+  if (!ecole_id || !enseignant_id) {
+    throw new Error("Sélectionnez un établissement et un enseignant.");
+  }
+  if (!Array.isArray(classes) || classes.length === 0) {
+    throw new Error("Sélectionnez au moins une classe, un niveau ou un groupe.");
+  }
+  const listeMatieres = (Array.isArray(matieres) && matieres.length > 0)
+    ? Array.from(new Set(matieres.map(m => String(m || "").trim()).filter(Boolean)))
+    : [""];
+
+  const rapport = { ajoutes: 0, existants: 0, erreurs: [] };
+  for (const cl of classes) {
+    const classeId = typeof cl === "object" ? cl.id : cl;
+    const classeNom = typeof cl === "object" ? (cl.nom || "") : "";
+    const cycleCode = typeof cl === "object" ? (cl.cycle_code || detecterCycleClasseSah(cl, ecole)) : "";
+    if (!classeId) continue;
+
+    for (const mat of listeMatieres) {
+      try {
+        const res = await enregistrerAffectationEnseignant({
+          ecole_id,
+          enseignant_id,
+          enseignant_nom,
+          classe_id: classeId,
+          classe_nom: classeNom,
+          cycle_code: cycleCode,
+          matiere_nom: mat,
+          peut_saisir,
+          peut_modifier,
+          annee_scolaire
+        });
+        if (res && res.dejaExistante) rapport.existants++;
+        else rapport.ajoutes++;
+      } catch (e) {
+        rapport.erreurs.push(`${classeNom || classeId}${mat ? " — " + mat : ""}: ${e.message || e}`);
+      }
+    }
+  }
+  return rapport;
+}
+
+async function modifierAffectationEnseignant(affectationId, ecoleId, patch = {}) {
+  if (!affectationId || !ecoleId) throw new Error("Affectation ou établissement manquant.");
+  const proprePatch = {};
+  if (patch.matiere_nom !== undefined) proprePatch.matiere_nom = String(patch.matiere_nom || "").trim();
+  if (patch.annee_scolaire !== undefined) proprePatch.annee_scolaire = String(patch.annee_scolaire || "2026-2027").trim();
+  if (patch.peut_saisir !== undefined) proprePatch.peut_saisir = Boolean(patch.peut_saisir);
+  if (patch.peut_modifier !== undefined) proprePatch.peut_modifier = Boolean(patch.peut_modifier);
+  if (patch.actif !== undefined) proprePatch.actif = Boolean(patch.actif);
+
+  const estServeur = typeof supabaseClient?.estConnecteASupabase === "function" && supabaseClient.estConnecteASupabase();
+  if (estServeur) {
+    const { error } = await supabaseClient.from("affectations_enseignants")
+      .update(proprePatch)
+      .eq("id", affectationId)
+      .eq("ecole_id", ecoleId);
+    if (error && !_estErreurColonneOuTableAff(error)) {
+      throw error;
+    }
+  }
+
+  const cache = await _lireAffCacheIdb(ecoleId);
+  const next = cache.map(a => String(a.id) === String(affectationId) ? { ...a, ...proprePatch, updated_at: new Date().toISOString() } : a);
+  await _sauverAffCacheIdb(ecoleId, next);
+  return true;
+}
+
+async function supprimerAffectationEnseignant(affectationId, ecoleId) {
+  if (!affectationId || !ecoleId) throw new Error("Affectation ou établissement manquant.");
+  const estServeur = typeof supabaseClient?.estConnecteASupabase === "function" && supabaseClient.estConnecteASupabase();
+  if (estServeur) {
+    const { error } = await supabaseClient.from("affectations_enseignants")
+      .delete()
+      .eq("id", affectationId)
+      .eq("ecole_id", ecoleId);
+    if (error && !_estErreurColonneOuTableAff(error)) {
+      throw error;
+    }
+  }
+  const cache = await _lireAffCacheIdb(ecoleId);
+  await _sauverAffCacheIdb(ecoleId, cache.filter(a => String(a.id) !== String(affectationId)));
+  return true;
+}
+
+function verifierDroitAffectationSaisie(profil, affectations, classeId, matiereNom = null) {
+  if (!profil) return { autorise: false, raison: "Profil non connecté." };
+  if (["super_admin", "directeur", "secretaire"].includes(profil.role)) {
+    return { autorise: true, peutModifier: true, raison: "" };
+  }
+  if (profil.role !== "enseignant") {
+    return { autorise: false, peutModifier: false, raison: "Rôle non autorisé." };
+  }
+  const mesAff = (Array.isArray(affectations) ? affectations : []).filter(a =>
+    a && a.actif !== false && String(a.enseignant_id) === String(profil.id)
+  );
+  if (mesAff.length === 0) {
+    // Repli historique si aucune affectation flexible n'existe encore
+    if (profil.classe_id && String(profil.classe_id) === String(classeId)) {
+      return { autorise: true, peutModifier: true, raison: "" };
+    }
+    return { autorise: false, peutModifier: false, raison: "Aucune affectation attribuée pour cette classe." };
+  }
+  const affClasse = mesAff.filter(a => String(a.classe_id) === String(classeId));
+  if (affClasse.length === 0) {
+    return { autorise: false, peutModifier: false, raison: "Cette classe ne fait pas partie de vos affectations." };
+  }
+  if (matiereNom === null || matiereNom === undefined || matiereNom === "") {
+    const peutUne = affClasse.some(a => a.peut_saisir !== false);
+    return { autorise: peutUne, peutModifier: affClasse.some(a => a.peut_modifier !== false), raison: peutUne ? "" : "Saisie désactivée pour cette classe." };
+  }
+  const matCible = String(matiereNom).trim().toLowerCase();
+  const match = affClasse.find(a => {
+    const m = String(a.matiere_nom || "").trim().toLowerCase();
+    return m === "" || m === matCible;
+  });
+  if (!match) {
+    return { autorise: false, peutModifier: false, raison: "Cette matière ne vous est pas attribuée dans cette classe." };
+  }
+  if (match.peut_saisir === false) {
+    return { autorise: false, peutModifier: false, raison: "La saisie des notes est désactivée pour cette affectation." };
+  }
+  return { autorise: true, peutModifier: match.peut_modifier !== false, raison: "" };
+}
+
+async function changerClasseEnseignantAvecSync({
+  ecole_id,
+  profil_id,
+  nouvelle_classe_id = null,
+  ancienne_classe_id = null,
+  affectation_id = null,
+  ecole = null,
+  liberer_titulaire_existant = false,
+  annee_scolaire = "2026-2027"
+} = {}) {
+  if (!ecole_id || !profil_id) {
+    throw new Error("Établissement ou enseignant manquant.");
+  }
+  const estServeurActif = typeof supabaseClient?.estConnecteASupabase === "function" && supabaseClient.estConnecteASupabase();
+  const classes = await listerClasses(ecole_id).catch(() => []);
+  const nouvCl = nouvelle_classe_id ? classes.find(c => String(c.id) === String(nouvelle_classe_id)) : null;
+  const ancCl = ancienne_classe_id ? classes.find(c => String(c.id) === String(ancienne_classe_id)) : null;
+  const cycleCible = nouvCl
+    ? detecterCycleClasseSah(nouvCl, ecole)
+    : (ancCl ? detecterCycleClasseSah(ancCl, ecole) : "");
+  const estPrimaire = estCycleMonoTitulaireSah(cycleCible);
+
+  // Vérifier profil cible
+  let profObj = null;
+  if (estServeurActif) {
+    const { data } = await supabaseClient.from("profiles").select("*").eq("id", profil_id).maybeSingle();
+    profObj = data || null;
+  }
+  if (!profObj) {
+    const store = typeof getLocalStore === "function" ? getLocalStore() : null;
+    profObj = store?.profiles?.find(p => p.id === profil_id) || null;
+  }
+  if (!profObj) throw new Error("Profil enseignant introuvable.");
+
+  // Si Primaire et que la nouvelle classe a déjà un titulaire : libérer si demandé, sinon refuser
+  if (nouvelle_classe_id && estPrimaire) {
+    const verifDispo = await verifierEnseignantClasseDisponible(ecole_id, nouvelle_classe_id, profil_id);
+    if (!verifDispo.disponible) {
+      if (!liberer_titulaire_existant) {
+        const nomOccupant = `${verifDispo.enseignant?.titre || "M."} ${verifDispo.enseignant?.nom_complet || "Titulaire"}`.trim();
+        const err = new Error(`La classe "${nouvCl?.nom || ""}" est déjà attribuée à ${nomOccupant}.`);
+        err.occupant = verifDispo.enseignant;
+        throw err;
+      }
+      if (verifDispo.enseignant?.id) {
+        await validerProfil(verifDispo.enseignant.id, "enseignant", ecole_id, null, null);
+        // Retirer aussi l'ancienne affectation primaire de l'occupant libéré
+        const affs = await listerAffectationsEnseignants(ecole_id).catch(() => []);
+        const affOcc = affs.filter(a => String(a.enseignant_id) === String(verifDispo.enseignant.id) && String(a.classe_id) === String(nouvelle_classe_id));
+        for (const a of affOcc) {
+          await supprimerAffectationEnseignant(a.id, ecole_id).catch(() => {});
+        }
+      } else {
+        await libererEnseignantClasseDb(nouvelle_classe_id);
+      }
+    }
+  }
+
+  const ancProfilClasse = profObj.classe_id || ancienne_classe_id || null;
+
+  // 1. Mettre à jour le profil principal si Primaire ou si on change une affectation spécifique correspondant à classe_id
+  if (!affectation_id || estPrimaire || String(profObj.classe_id || "") === String(ancienne_classe_id || "")) {
+    const matiereKeep = estPrimaire ? null : (profObj.matiere || null);
+    await validerProfil(profil_id, profObj.role || "enseignant", ecole_id, nouvelle_classe_id || null, matiereKeep);
+  } else if (ancProfilClasse && !nouvelle_classe_id) {
+    await libererEnseignantClasseDb(ancProfilClasse).catch(() => {});
+  }
+
+  // 2. Synchroniser la table affectations_enseignants (zéro perte de notes/élèves/bulletins)
+  const affs = await listerAffectationsEnseignants(ecole_id).catch(() => []);
+  const profNom = [profObj.titre || "", profObj.nom_complet || profObj.identifiant || ""].join(" ").trim();
+
+  if (affectation_id && nouvCl) {
+    const cibleAff = affs.find(a => String(a.id) === String(affectation_id));
+    if (cibleAff) {
+      await supprimerAffectationEnseignant(cibleAff.id, ecole_id).catch(() => {});
+      await enregistrerAffectationEnseignant({
+        ecole_id,
+        enseignant_id: profil_id,
+        enseignant_nom: profNom,
+        classe_id: nouvCl.id,
+        classe_nom: nouvCl.nom,
+        cycle_code: cycleCible,
+        matiere_nom: estPrimaire ? "" : (cibleAff.matiere_nom || ""),
+        peut_saisir: cibleAff.peut_saisir !== false,
+        peut_modifier: cibleAff.peut_modifier !== false,
+        annee_scolaire: cibleAff.annee_scolaire || annee_scolaire
+      }).catch(() => {});
+      return true;
+    }
+  }
+
+  if (estPrimaire) {
+    // Retirer l'ancienne ligne primaire éventuelle
+    const anciennesPrim = affs.filter(a =>
+      String(a.enseignant_id) === String(profil_id) &&
+      (String(a.classe_id) === String(ancProfilClasse || "") || a.cycle_code === "primaire")
+    );
+    for (const a of anciennesPrim) {
+      await supprimerAffectationEnseignant(a.id, ecole_id).catch(() => {});
+    }
+    if (nouvCl) {
+      await enregistrerAffectationEnseignant({
+        ecole_id,
+        enseignant_id: profil_id,
+        enseignant_nom: profNom,
+        classe_id: nouvCl.id,
+        classe_nom: nouvCl.nom,
+        cycle_code: "primaire",
+        matiere_nom: "",
+        peut_saisir: true,
+        peut_modifier: true,
+        annee_scolaire: nouvCl.annee_scolaire || annee_scolaire
+      }).catch(() => {});
+    }
+  } else if (ancienne_classe_id && nouvCl) {
+    // Hors primaire : basculer toutes les affectations de l'ancienne classe vers la nouvelle
+    const aMigrer = affs.filter(a => String(a.enseignant_id) === String(profil_id) && String(a.classe_id) === String(ancienne_classe_id));
+    for (const a of aMigrer) {
+      await supprimerAffectationEnseignant(a.id, ecole_id).catch(() => {});
+      await enregistrerAffectationEnseignant({
+        ecole_id,
+        enseignant_id: profil_id,
+        enseignant_nom: profNom,
+        classe_id: nouvCl.id,
+        classe_nom: nouvCl.nom,
+        cycle_code: cycleCible,
+        matiere_nom: a.matiere_nom || "",
+        peut_saisir: a.peut_saisir !== false,
+        peut_modifier: a.peut_modifier !== false,
+        annee_scolaire: a.annee_scolaire || annee_scolaire
+      }).catch(() => {});
+    }
+  }
+
+  return true;
+}
+
+async function permuterDeuxEnseignantsDb({
+  ecole_id,
+  prof_a_id,
+  prof_b_id,
+  classe_a_id = null,
+  classe_b_id = null,
+  cycle_code = "",
+  ecole = null
+} = {}) {
+  if (!ecole_id || !prof_a_id || !prof_b_id) {
+    throw new Error("Sélectionnez l'établissement et les deux enseignants à permuter.");
+  }
+  if (String(prof_a_id) === String(prof_b_id)) {
+    throw new Error("Sélectionnez deux enseignants différents pour effectuer une permutation.");
+  }
+
+  const classes = await listerClasses(ecole_id).catch(() => []);
+  const enseignants = await listerEnseignantsEcole(ecole_id).catch(() => []);
+  const profA = enseignants.find(p => String(p.id) === String(prof_a_id));
+  const profB = enseignants.find(p => String(p.id) === String(prof_b_id));
+  if (!profA || !profB) throw new Error("L'un des deux enseignants est introuvable.");
+
+  const cidA = classe_a_id || profA.classe_id || "";
+  const cidB = classe_b_id || profB.classe_id || "";
+  if (!cidA || !cidB) {
+    throw new Error("Chaque enseignant doit avoir une classe à permuter.");
+  }
+  if (String(cidA) === String(cidB)) {
+    throw new Error("Les deux enseignants sont déjà dans la même classe : sélectionnez deux classes différentes.");
+  }
+
+  const clA = classes.find(c => String(c.id) === String(cidA));
+  const clB = classes.find(c => String(c.id) === String(cidB));
+  if (!clA || !clB) throw new Error("Classe introuvable dans cet établissement.");
+
+  const cCodeA = cycle_code || detecterCycleClasseSah(clA, ecole);
+  const cCodeB = cycle_code || detecterCycleClasseSah(clB, ecole);
+  const estPrimaire = estCycleMonoTitulaireSah(cCodeA) || estCycleMonoTitulaireSah(cCodeB);
+
+  let rpcOk = false;
+  const estServeurActif = typeof supabaseClient?.estConnecteASupabase === "function" && supabaseClient.estConnecteASupabase();
+  if (estServeurActif && typeof supabaseClient.rpc === "function") {
+    try {
+      const { error: rpcErr } = await supabaseClient.rpc("permuter_classes_enseignants", {
+        p_ecole_id: ecole_id,
+        p_prof_a_id: prof_a_id,
+        p_prof_b_id: prof_b_id,
+        p_classe_a_id: cidA,
+        p_classe_b_id: cidB,
+        p_est_primaire: estPrimaire
+      });
+      if (!rpcErr) {
+        rpcOk = true;
+      } else {
+        const msg = String(rpcErr.message || "").toLowerCase();
+        const code = String(rpcErr.code || "");
+        const rpcAbsente = code === "42883" || code === "PGRST202" || msg.includes("permuter_classes_enseignants");
+        if (!rpcAbsente) throw rpcErr;
+      }
+    } catch (eRpc) {
+      const msg = String(eRpc?.message || "").toLowerCase();
+      const code = String(eRpc?.code || "");
+      if (!(code === "42883" || code === "PGRST202" || msg.includes("permuter_classes_enseignants"))) {
+        throw eRpc;
+      }
+    }
+  }
+
+  if (!rpcOk) {
+    // Repli séquentiel sûr (hors-ligne ou avant exécution de sql/30)
+    await libererEnseignantClasseDb(cidA).catch(() => {});
+    await libererEnseignantClasseDb(cidB).catch(() => {});
+
+    if (estPrimaire || String(profA.classe_id || "") === String(cidA) || !profA.classe_id) {
+      if (estServeurActif) {
+        const { error: eA } = await supabaseClient.from("profiles").update({ classe_id: cidB }).eq("id", prof_a_id);
+        if (eA) throw eA;
+      }
+      await assignerEnseignantClasseDb(cidB, prof_a_id, profA.nom_complet || "", profA.titre || "M.").catch(() => {});
+    }
+    if (estPrimaire || String(profB.classe_id || "") === String(cidB) || !profB.classe_id) {
+      if (estServeurActif) {
+        const { error: eB } = await supabaseClient.from("profiles").update({ classe_id: cidA }).eq("id", prof_b_id);
+        if (eB) throw eB;
+      }
+      await assignerEnseignantClasseDb(cidA, prof_b_id, profB.nom_complet || "", profB.titre || "M.").catch(() => {});
+    }
+
+    const affs = await listerAffectationsEnseignants(ecole_id).catch(() => []);
+    const affsA = affs.filter(a => String(a.enseignant_id) === String(prof_a_id) && String(a.classe_id) === String(cidA));
+    const affsB = affs.filter(a => String(a.enseignant_id) === String(prof_b_id) && String(a.classe_id) === String(cidB));
+
+    for (const a of [...affsA, ...affsB]) {
+      await supprimerAffectationEnseignant(a.id, ecole_id).catch(() => {});
+    }
+    const nomA = [profA.titre || "", profA.nom_complet || profA.identifiant || ""].join(" ").trim();
+    const nomB = [profB.titre || "", profB.nom_complet || profB.identifiant || ""].join(" ").trim();
+    if (affsA.length > 0) {
+      for (const a of affsA) {
+        await enregistrerAffectationEnseignant({
+          ecole_id, enseignant_id: prof_a_id, enseignant_nom: nomA,
+          classe_id: cidB, classe_nom: clB.nom, cycle_code: cCodeB,
+          matiere_nom: estPrimaire ? "" : (a.matiere_nom || ""),
+          peut_saisir: a.peut_saisir !== false, peut_modifier: a.peut_modifier !== false,
+          annee_scolaire: a.annee_scolaire || "2026-2027"
+        }).catch(() => {});
+      }
+    } else if (estPrimaire) {
+      await enregistrerAffectationEnseignant({
+        ecole_id, enseignant_id: prof_a_id, enseignant_nom: nomA,
+        classe_id: cidB, classe_nom: clB.nom, cycle_code: "primaire",
+        matiere_nom: "", peut_saisir: true, peut_modifier: true,
+        annee_scolaire: clB.annee_scolaire || "2026-2027"
+      }).catch(() => {});
+    }
+    if (affsB.length > 0) {
+      for (const a of affsB) {
+        await enregistrerAffectationEnseignant({
+          ecole_id, enseignant_id: prof_b_id, enseignant_nom: nomB,
+          classe_id: cidA, classe_nom: clA.nom, cycle_code: cCodeA,
+          matiere_nom: estPrimaire ? "" : (a.matiere_nom || ""),
+          peut_saisir: a.peut_saisir !== false, peut_modifier: a.peut_modifier !== false,
+          annee_scolaire: a.annee_scolaire || "2026-2027"
+        }).catch(() => {});
+      }
+    } else if (estPrimaire) {
+      await enregistrerAffectationEnseignant({
+        ecole_id, enseignant_id: prof_b_id, enseignant_nom: nomB,
+        classe_id: cidA, classe_nom: clA.nom, cycle_code: "primaire",
+        matiere_nom: "", peut_saisir: true, peut_modifier: true,
+        annee_scolaire: clA.annee_scolaire || "2026-2027"
+      }).catch(() => {});
+    }
+  }
+
+  // Toujours synchroniser les caches locaux (profiles + classes + IndexedDB affectations)
+  const store = typeof getLocalStore === "function" ? getLocalStore() : null;
+  if (store) {
+    if (Array.isArray(store.profiles)) {
+      const pA = store.profiles.find(p => p.id === prof_a_id);
+      const pB = store.profiles.find(p => p.id === prof_b_id);
+      if (pA && (estPrimaire || String(pA.classe_id || "") === String(cidA) || !pA.classe_id)) pA.classe_id = cidB;
+      if (pB && (estPrimaire || String(pB.classe_id || "") === String(cidB) || !pB.classe_id)) pB.classe_id = cidA;
+    }
+    if (Array.isArray(store.classes)) {
+      const sClA = store.classes.find(c => c.id === cidA);
+      const sClB = store.classes.find(c => c.id === cidB);
+      if (sClA && (estPrimaire || String(sClA.enseignant_id || "") === String(prof_a_id) || !sClA.enseignant_id)) {
+        sClA.enseignant_id = prof_b_id; sClA.enseignant_nom = profB.nom_complet || ""; sClA.enseignant_titre = profB.titre || "M.";
+      }
+      if (sClB && (estPrimaire || String(sClB.enseignant_id || "") === String(prof_b_id) || !sClB.enseignant_id)) {
+        sClB.enseignant_id = prof_a_id; sClB.enseignant_nom = profA.nom_complet || ""; sClB.enseignant_titre = profA.titre || "M.";
+      }
+    }
+    if (typeof saveLocalStore === "function") saveLocalStore(store);
+  }
+  if (rpcOk && estServeurActif) {
+    await listerAffectationsEnseignants(ecole_id, { forceRefresh: true }).catch(() => {});
+  }
+
+  return {
+    ok: true,
+    profA: profA.nom_complet || profA.identifiant || "Enseignant A",
+    nouvelleClasseA: clB.nom,
+    profB: profB.nom_complet || profB.identifiant || "Enseignant B",
+    nouvelleClasseB: clA.nom
+  };
+}
+
 if (typeof window !== "undefined") {
   window.chargerCompositionsBouclees = chargerCompositionsBouclees;
   window.estCompositionBouclee = estCompositionBouclee;
   window.definirBouclageComposition = definirBouclageComposition;
   window.enregistrerActiviteUtilisateur = enregistrerActiviteUtilisateur;
   window.listerActivitesCreateur = listerActivitesCreateur;
+  window.estCycleMonoTitulaireSah = estCycleMonoTitulaireSah;
+  window.detecterCycleClasseSah = detecterCycleClasseSah;
+  window.libelleCycleSah = libelleCycleSah;
+  window.listerEnseignantsEcole = listerEnseignantsEcole;
+  window.listerAffectationsEnseignants = listerAffectationsEnseignants;
+  window.listerMesAffectationsEnseignant = listerMesAffectationsEnseignant;
+  window.enregistrerAffectationEnseignant = enregistrerAffectationEnseignant;
+  window.enregistrerLotAffectationsEnseignant = enregistrerLotAffectationsEnseignant;
+  window.modifierAffectationEnseignant = modifierAffectationEnseignant;
+  window.supprimerAffectationEnseignant = supprimerAffectationEnseignant;
+  window.verifierDroitAffectationSaisie = verifierDroitAffectationSaisie;
+  window.changerClasseEnseignantAvecSync = changerClasseEnseignantAvecSync;
+  window.permuterDeuxEnseignantsDb = permuterDeuxEnseignantsDb;
 }
