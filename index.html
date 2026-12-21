@@ -1044,14 +1044,14 @@ async function afficherAccueil(profilExplicite = null){
           <!-- KPIS POUR ÉCOLE ACTIVE OU PROFIL ÉTABLISSEMENT -->
           ${isEnseignant ? `
             <!-- VUE ENSEIGNANT : MISE EN VALEUR DE L'EFFECTIF DE LA CLASSE (IDENTIQUE AU DIRECTEUR) -->
-            <a href="eleves.html" class="kpi-carre-pro" id="carreElevesInscrits" title="Consulter la liste complète des élèves de la classe" style="background:linear-gradient(135deg, #0A192F 0%, #162C4E 100%);border-color:#0A192F;color:#FFFFFF;min-height:132px;box-shadow:0 10px 24px -8px rgba(10,25,47,0.35);">
+            <a href="eleves.html" class="kpi-carre-pro" id="carreElevesInscrits" title="Consulter la liste complète des élèves de mes classes" style="background:linear-gradient(135deg, #0A192F 0%, #162C4E 100%);border-color:#0A192F;color:#FFFFFF;min-height:132px;box-shadow:0 10px 24px -8px rgba(10,25,47,0.35);">
               <div class="kpi-carre-corps" style="width:100%;">
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-                  <span class="kpi-carre-libelle" style="color:#FDBA74;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;font-size:11.5px;">${profil.classes ? `Effectif · ${esc(profil.classes.nom)}` : "Effectif de ma classe"}</span>
+                  <span class="kpi-carre-libelle" id="kpiLibelleEffectifEns" style="color:#FDBA74;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;font-size:11.5px;">${profil.classes ? `Effectif · ${esc(profil.classes.nom)}` : "Effectif de mes classes"}</span>
                   <span style="font-size:18px;">👥</span>
                 </div>
                 <div class="kpi-carre-valeur" id="kpiNbEleves" style="font-size:34px;line-height:1.1;font-weight:800;color:#FFFFFF;font-variant-numeric:tabular-nums;margin:8px 0 6px 0;">...</div>
-                <span class="kpi-carre-sous-titre" style="color:#E2E8F0;font-weight:600;">Consulter la liste des élèves →</span>
+                <span class="kpi-carre-sous-titre" id="kpiSousTitreEffectifEns" style="color:#E2E8F0;font-weight:600;">Consulter la liste des élèves →</span>
               </div>
             </a>
 
@@ -1638,8 +1638,29 @@ async function afficherAccueil(profilExplicite = null){
           qComptes = qComptes.eq("ecole_id", profil.ecole_id);
         }
 
-        if (profil.role === "enseignant" && profil.classe_id) {
-          qEleves = qEleves.eq("classe_id", profil.classe_id);
+        let idsClassesEns = [];
+        let affectationsEns = [];
+        const estSoloEns = typeof estCompteEnseignantSolo === "function" && estCompteEnseignantSolo(ecoleActive || profil.ecoles, profil);
+        if (profil.role === "enseignant") {
+          const ecoleCibleEns = ecoleActive?.id || profil.ecole_id;
+          if (!estSoloEns && typeof listerMesAffectationsEnseignant === "function") {
+            try {
+              affectationsEns = await listerMesAffectationsEnseignant(profil, ecoleCibleEns) || [];
+            } catch (_) {
+              affectationsEns = [];
+            }
+          }
+          const idsSet = new Set();
+          if (profil.classe_id) idsSet.add(String(profil.classe_id));
+          affectationsEns
+            .filter(a => a && a.classe_id && a.statut !== "inactif")
+            .forEach(a => idsSet.add(String(a.classe_id)));
+          idsClassesEns = Array.from(idsSet);
+          if (idsClassesEns.length === 1) {
+            qEleves = qEleves.eq("classe_id", idsClassesEns[0]);
+          } else if (idsClassesEns.length > 1) {
+            qEleves = qEleves.in("classe_id", idsClassesEns);
+          }
         }
 
         const [resEleves, resClasses, resComptes] = await Promise.all([qEleves, qClasses, qComptes]);
@@ -1659,9 +1680,48 @@ async function afficherAccueil(profilExplicite = null){
         if (elPersonnel) elPersonnel.textContent = cPers !== null ? cPers : "0";
       }
 
-      // 2.bis Si compte Enseignant : Récupérer le détail Filles, Garçons et la dernière évaluation saisie
+      // 2.bis Si compte Enseignant : Récupérer le détail Filles, Garçons et la dernière évaluation saisie sur ses classes assignées
       if (profil.role === "enseignant") {
-        if (!profil.classe_id) {
+        let idsClassesEns = [];
+        let affectationsEns = [];
+        let classesEcoleMap = new Map();
+        const estSoloEns = typeof estCompteEnseignantSolo === "function" && estCompteEnseignantSolo(ecoleActive || profil.ecoles, profil);
+        const ecoleCibleEns = ecoleActive?.id || profil.ecole_id;
+
+        if (!estSoloEns && typeof listerMesAffectationsEnseignant === "function") {
+          try {
+            affectationsEns = await listerMesAffectationsEnseignant(profil, ecoleCibleEns) || [];
+          } catch (_) {
+            affectationsEns = [];
+          }
+        }
+        if (ecoleCibleEns && typeof listerClasses === "function") {
+          try {
+            const clsListe = await listerClasses(ecoleCibleEns) || [];
+            clsListe.forEach(c => {
+              if (c && c.id) classesEcoleMap.set(String(c.id), c);
+            });
+          } catch (_) {}
+        }
+
+        const idsSet = new Set();
+        if (profil.classe_id) idsSet.add(String(profil.classe_id));
+        affectationsEns
+          .filter(a => a && a.classe_id && a.statut !== "inactif")
+          .forEach(a => idsSet.add(String(a.classe_id)));
+        idsClassesEns = Array.from(idsSet).filter(id => classesEcoleMap.size === 0 || classesEcoleMap.has(String(id)) || String(id) === String(profil.classe_id || ""));
+
+        const elLibelleEff = document.getElementById("kpiLibelleEffectifEns");
+        const elSousTitreEff = document.getElementById("kpiSousTitreEffectifEns");
+        if (idsClassesEns.length > 1) {
+          if (elLibelleEff) elLibelleEff.textContent = `Effectifs · ${idsClassesEns.length} classes`;
+          if (elSousTitreEff) elSousTitreEff.textContent = "Voir l'effectif de chaque classe →";
+        } else if (idsClassesEns.length === 1) {
+          const clUnique = classesEcoleMap.get(String(idsClassesEns[0])) || profil.classes;
+          if (elLibelleEff && clUnique?.nom) elLibelleEff.textContent = `Effectif · ${clUnique.nom}`;
+        }
+
+        if (idsClassesEns.length === 0) {
           if (elEleves) elEleves.textContent = "0";
           const elFilles = document.getElementById("kpiFillesEleves");
           const elGarcons = document.getElementById("kpiGarconsEleves");
@@ -1675,10 +1735,11 @@ async function afficherAccueil(profilExplicite = null){
           if (elStatutEval) elStatutEval.textContent = "Aucune classe assignée";
         } else {
           try {
-            const { data: elevesList } = await supabaseClient
-              .from("eleves")
-              .select("id, sexe")
-              .eq("classe_id", profil.classe_id);
+            let qElevesEns = supabaseClient.from("eleves").select("id, sexe, classe_id");
+            qElevesEns = idsClassesEns.length === 1
+              ? qElevesEns.eq("classe_id", idsClassesEns[0])
+              : qElevesEns.in("classe_id", idsClassesEns);
+            const { data: elevesList } = await qElevesEns;
             const eleves = elevesList || [];
             const total = eleves.length;
             const filles = eleves.filter(e => normaliserSexeEffectif(e.sexe) === "F").length;
@@ -1691,25 +1752,52 @@ async function afficherAccueil(profilExplicite = null){
             if (elGarcons) elGarcons.textContent = garcons;
             const elFillesPct = document.getElementById("kpiFillesPctEns");
             const elGarconsPct = document.getElementById("kpiGarconsPctEns");
-            if (elFillesPct) elFillesPct.textContent = total > 0 ? `${Math.round((filles / total) * 100)}% de l'effectif` : "0% de l'effectif";
-            if (elGarconsPct) elGarconsPct.textContent = total > 0 ? `${Math.round((garcons / total) * 100)}% de l'effectif` : "0% de l'effectif";
+            const suffixRepart = idsClassesEns.length > 1 ? `sur ${idsClassesEns.length} classes` : "de l'effectif";
+            if (elFillesPct) elFillesPct.textContent = total > 0 ? `${Math.round((filles / total) * 100)}% ${suffixRepart}` : `0% ${suffixRepart}`;
+            if (elGarconsPct) elGarconsPct.textContent = total > 0 ? `${Math.round((garcons / total) * 100)}% ${suffixRepart}` : `0% ${suffixRepart}`;
           } catch (_) {}
 
           try {
-            const { data: notesRecentes } = await supabaseClient
+            let qNotesEns = supabaseClient
               .from("notes")
-              .select("periode, updated_at")
-              .eq("classe_id", profil.classe_id)
+              .select("classe_id, matiere, periode, updated_at");
+            qNotesEns = idsClassesEns.length === 1
+              ? qNotesEns.eq("classe_id", idsClassesEns[0])
+              : qNotesEns.in("classe_id", idsClassesEns);
+            const { data: notesBrutes } = await qNotesEns
               .order("updated_at", { ascending: false })
-              .limit(50);
+              .limit(120);
+
+            const matsProfilFallback = typeof parserMatieresProfil === "function"
+              ? parserMatieresProfil(profil.matiere).map(m => String(m || "").toUpperCase().trim()).filter(Boolean)
+              : [];
+
+            const notesRecentes = (notesBrutes || []).filter(n => {
+              if (estSoloEns) return true;
+              const cl = classesEcoleMap.get(String(n.classe_id)) || profil.classes;
+              const estSecOuSup = cl && (
+                (typeof estCollege === "function" && estCollege(cl.niveau_base))
+                || (typeof estClasseEtendue === "function" && estClasseEtendue(cl.niveau_base))
+              );
+              if (!estSecOuSup) return true;
+              const affCl = affectationsEns
+                .filter(a => a && String(a.classe_id) === String(n.classe_id) && a.statut !== "inactif" && a.matiere)
+                .map(a => String(a.matiere || "").toUpperCase().trim());
+              const matsAutorisees = affCl.length > 0 ? affCl : matsProfilFallback;
+              if (matsAutorisees.length === 0) return false;
+              return matsAutorisees.includes(String(n.matiere || "").toUpperCase().trim());
+            });
 
             const elNomEval = document.getElementById("kpiNomEvalPassee");
             const elStatutEval = document.getElementById("kpiStatutEvalPassee");
             const lienRapport = document.getElementById("lienRapportEvalPassee");
+            const classeFallbackId = idsClassesEns[0];
 
-            if (notesRecentes && notesRecentes.length > 0) {
+            if (notesRecentes.length > 0) {
+              const classeChoisieId = notesRecentes[0].classe_id || classeFallbackId;
               const periodeChoisie = notesRecentes[0].periode || "";
-              const totalNotes = notesRecentes.filter(n => n.periode === periodeChoisie).length;
+              const clObj = classesEcoleMap.get(String(classeChoisieId));
+              const totalNotes = notesRecentes.filter(n => n.periode === periodeChoisie && String(n.classe_id) === String(classeChoisieId)).length;
               if (elNomEval && periodeChoisie) {
                 const nomAbrege = periodeChoisie
                   .replace("EVALUATION DU MOIS DE ", "Éval. ")
@@ -1719,15 +1807,16 @@ async function afficherAccueil(profilExplicite = null){
                 elNomEval.title = periodeChoisie;
               }
               if (elStatutEval) {
-                elStatutEval.textContent = `${totalNotes} note${totalNotes > 1 ? "s" : ""} saisie${totalNotes > 1 ? "s" : ""}`;
+                const prefixCl = (idsClassesEns.length > 1 && clObj?.nom) ? `${clObj.nom} · ` : "";
+                elStatutEval.textContent = `${prefixCl}${totalNotes} note${totalNotes > 1 ? "s" : ""} saisie${totalNotes > 1 ? "s" : ""}`;
               }
               if (lienRapport && periodeChoisie) {
-                lienRapport.href = `resultats.html?classe=${profil.classe_id}&periode=${encodeURIComponent(periodeChoisie)}`;
+                lienRapport.href = `resultats.html?classe=${classeChoisieId}&periode=${encodeURIComponent(periodeChoisie)}`;
               }
             } else {
               if (elNomEval) elNomEval.textContent = "Résultats & Rangs";
               if (elStatutEval) elStatutEval.textContent = "Aucune note saisie";
-              if (lienRapport) lienRapport.href = `resultats.html?classe=${profil.classe_id}`;
+              if (lienRapport) lienRapport.href = `resultats.html?classe=${classeFallbackId}`;
             }
           } catch (_) {}
         }

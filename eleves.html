@@ -157,6 +157,43 @@
 <script>
 let MON_PROFIL = null, CLASSE_ACTUELLE = null, ECOLE_ACTUELLE_DATA = null, CLASSE_ACTUELLE_DATA = null;
 let ELEVES_ACTUELS = [];
+let MES_AFFECTATIONS_ENS = [];
+let CLASSES_AUTORISEES_ENS = [];
+let EST_ENS_MULTI_OU_COLLEGE = false;
+
+function _estClasseSecondaireOuSupEleves(niveauBase) {
+  if (!niveauBase) return false;
+  if (typeof estCollege === "function" && estCollege(niveauBase)) return true;
+  if (typeof estClasseEtendue === "function" && estClasseEtendue(niveauBase)) return true;
+  if (typeof detecterTypeClasse === "function") {
+    const t = detecterTypeClasse(niveauBase);
+    if (t && t !== "primaire") return true;
+  }
+  return false;
+}
+
+function _estClasseAutoriseePourProf(classeId) {
+  if (!classeId) return false;
+  if (CLASSES_AUTORISEES_ENS.length > 0) {
+    return CLASSES_AUTORISEES_ENS.some(c => String(c.id) === String(classeId));
+  }
+  return Boolean(MON_PROFIL?.classe_id && String(MON_PROFIL.classe_id) === String(classeId));
+}
+
+function _getMatieresProfDansClasseEleves(classeObj) {
+  if (!classeObj || MON_PROFIL?.role !== "enseignant") return [];
+  const affCl = (MES_AFFECTATIONS_ENS || []).filter(a => a && a.actif !== false && String(a.classe_id) === String(classeObj.id));
+  if (affCl.length > 0) {
+    if (affCl.some(a => !String(a.matiere_nom || "").trim())) return ["Toutes matières"];
+    return Array.from(new Set(affCl.map(a => String(a.matiere_nom || "").trim()).filter(Boolean)));
+  }
+  if (MON_PROFIL.classe_id && String(MON_PROFIL.classe_id) === String(classeObj.id)) {
+    return typeof parserMatieresProfil === "function"
+      ? parserMatieresProfil(MON_PROFIL.matiere)
+      : (MON_PROFIL.matiere ? [MON_PROFIL.matiere] : []);
+  }
+  return [];
+}
 
 async function init() {
   const session = await getSessionActuelle();
@@ -171,18 +208,66 @@ async function init() {
   }
 
   if (MON_PROFIL.ecole_id) {
-    const { data: ec } = await supabaseClient.from("ecoles").select("*").eq("id", MON_PROFIL.ecole_id).single();
-    ECOLE_ACTUELLE_DATA = ec;
+    try {
+      const { data: ec } = await supabaseClient.from("ecoles").select("*").eq("id", MON_PROFIL.ecole_id).single();
+      ECOLE_ACTUELLE_DATA = ec;
+    } catch (_) {}
+    if (!ECOLE_ACTUELLE_DATA && typeof getEcoleById === "function") {
+      try { ECOLE_ACTUELLE_DATA = await getEcoleById(MON_PROFIL.ecole_id); } catch (_) {}
+    }
   }
 
   if (MON_PROFIL.role === "enseignant") {
-    if (!MON_PROFIL.classe_id) {
+    const estSolo = typeof estCompteEnseignantSolo === "function" && estCompteEnseignantSolo(ECOLE_ACTUELLE_DATA || MON_PROFIL.ecoles, MON_PROFIL);
+    MES_AFFECTATIONS_ENS = [];
+    CLASSES_AUTORISEES_ENS = [];
+    if (!estSolo && MON_PROFIL.ecole_id) {
+      if (typeof listerMesAffectationsEnseignant === "function") {
+        try {
+          MES_AFFECTATIONS_ENS = await listerMesAffectationsEnseignant(MON_PROFIL, MON_PROFIL.ecole_id);
+        } catch (_) {
+          MES_AFFECTATIONS_ENS = [];
+        }
+      }
+      try {
+        const toutesClassesEc = await listerClasses(MON_PROFIL.ecole_id);
+        const idsAutorises = new Set();
+        MES_AFFECTATIONS_ENS.filter(a => a && a.actif !== false && a.classe_id).forEach(a => idsAutorises.add(String(a.classe_id)));
+        if (MON_PROFIL.classe_id) idsAutorises.add(String(MON_PROFIL.classe_id));
+        CLASSES_AUTORISEES_ENS = (toutesClassesEc || []).filter(c => idsAutorises.has(String(c.id)));
+      } catch (_) {
+        CLASSES_AUTORISEES_ENS = [];
+      }
+    }
+
+    EST_ENS_MULTI_OU_COLLEGE = Boolean(
+      !estSolo && (
+        CLASSES_AUTORISEES_ENS.length > 1 ||
+        CLASSES_AUTORISEES_ENS.some(c => _estClasseSecondaireOuSupEleves(c.niveau_base)) ||
+        _estClasseSecondaireOuSupEleves(MON_PROFIL.classes?.niveau_base)
+      )
+    );
+
+    if (EST_ENS_MULTI_OU_COLLEGE) {
+      if (CLASSES_AUTORISEES_ENS.length === 0) {
+        definirEnTete("Élèves & Effectifs");
+        document.getElementById("contenuPage").innerHTML = '<div class="carte">⚠️ Aucune classe attribuée à votre compte. Contactez votre directeur.</div>';
+        return;
+      }
+      definirEnTete("Effectifs & Élèves de mes classes", "Consultez l'effectif de chaque classe où vous enseignez et changez de classe librement");
+      await afficherSelecteurClasse();
+      return;
+    }
+
+    const classeUniqueId = MON_PROFIL.classe_id || CLASSES_AUTORISEES_ENS[0]?.id || "";
+    if (!classeUniqueId) {
       definirEnTete("Élèves");
       document.getElementById("contenuPage").innerHTML = '<div class="carte">⚠️ Aucune classe associée à votre compte.</div>';
       return;
     }
-    CLASSE_ACTUELLE = MON_PROFIL.classe_id;
-    definirEnTete("Élèves — " + (MON_PROFIL.classes?.nom || ""), "Consultez les informations des élèves de votre classe");
+    CLASSE_ACTUELLE = classeUniqueId;
+    const nomCls = MON_PROFIL.classes?.nom || CLASSES_AUTORISEES_ENS[0]?.nom || "";
+    definirEnTete("Élèves — " + nomCls, "Consultez les informations des élèves de votre classe");
     await rendrePage();
   } else {
     definirEnTete("Listes des Classes & Élèves", "Consultez les effectifs de chaque classe et téléchargez les listes officielles en PDF");
@@ -268,23 +353,34 @@ function afficherMsgEleves(texte, type = "error") {
 
 async function onChangeEcoleSel() {
   const isSuperAdmin = MON_PROFIL?.role === "super_admin";
+  const isEnseignant = MON_PROFIL?.role === "enseignant";
   const ecoleId = isSuperAdmin ? document.getElementById("selEcole").value : MON_PROFIL.ecole_id;
   if (!isSuperAdmin && document.getElementById("selEcole")) {
     document.getElementById("selEcole").value = MON_PROFIL.ecole_id || "";
   }
   const selClasse = document.getElementById("selClasse");
-  selClasse.innerHTML = '<option value="">-- Vue générale : effectifs de toutes les classes --</option>';
+  selClasse.innerHTML = isEnseignant
+    ? '<option value="">-- Vue générale : effectifs de mes classes --</option>'
+    : '<option value="">-- Vue générale : effectifs de toutes les classes --</option>';
   if (!ecoleId) { selClasse.disabled = true; return; }
-  const { data: ec } = await supabaseClient.from("ecoles").select("*").eq("id", ecoleId).single();
-  ECOLE_ACTUELLE_DATA = ec;
-  const classes = await listerClasses(ecoleId);
-  classes.forEach(c => { selClasse.innerHTML += `<option value="${escapeHtml(c.id)}">${escapeHtml(c.nom)}</option>`; });
+  if (!ECOLE_ACTUELLE_DATA || String(ECOLE_ACTUELLE_DATA.id || "") !== String(ecoleId)) {
+    try {
+      const { data: ec } = await supabaseClient.from("ecoles").select("*").eq("id", ecoleId).single();
+      ECOLE_ACTUELLE_DATA = ec;
+    } catch (_) {}
+  }
+  const classes = isEnseignant ? CLASSES_AUTORISEES_ENS : await listerClasses(ecoleId);
+  classes.forEach(c => {
+    const matsCl = isEnseignant ? _getMatieresProfDansClasseEleves(c) : [];
+    const suffixeMat = matsCl.length > 0 ? ` (${matsCl.join(", ")})` : "";
+    selClasse.innerHTML += `<option value="${escapeHtml(c.id)}">${escapeHtml(c.nom)}${escapeHtml(suffixeMat)}</option>`;
+  });
   selClasse.disabled = false;
 
   // Vérifier si une classe est passée dans l'URL (?classe=...)
   const urlP = new URLSearchParams(window.location.search);
   const classeUrl = urlP.get("classe");
-  if (classeUrl && classes.some(c => c.id === classeUrl)) {
+  if (classeUrl && classes.some(c => String(c.id) === String(classeUrl))) {
     selClasse.value = classeUrl;
     CLASSE_ACTUELLE = classeUrl;
     await rendrePage("zoneEleves");
@@ -301,8 +397,9 @@ async function onChangeClasseSel() {
     await rendrePage("zoneEleves");
   } else {
     const isSuperAdmin = MON_PROFIL?.role === "super_admin";
+    const isEnseignant = MON_PROFIL?.role === "enseignant";
     const ecoleId = isSuperAdmin ? (document.getElementById("selEcole")?.value || ECOLE_ACTUELLE_DATA?.id) : MON_PROFIL.ecole_id;
-    const classes = ecoleId ? await listerClasses(ecoleId) : [];
+    const classes = isEnseignant ? CLASSES_AUTORISEES_ENS : (ecoleId ? await listerClasses(ecoleId) : []);
     await afficherVueEnsembleEffectifs(ecoleId, classes);
   }
 }
@@ -349,16 +446,21 @@ async function afficherVueEnsembleEffectifs(ecoleId, classes) {
     elevesEcole = [];
   }
 
-  const totalEc = elevesEcole.length;
-  const fillesEc = elevesEcole.filter(e => normaliserSexe(e.sexe) === "F").length;
-  const garconsEc = elevesEcole.filter(e => normaliserSexe(e.sexe) === "M").length;
+  const estVueEnseignant = MON_PROFIL?.role === "enseignant";
+  const idsClassesSet = new Set(classes.map(c => String(c.id)));
+  const elevesPerimetre = estVueEnseignant
+    ? elevesEcole.filter(e => e.classe_id && idsClassesSet.has(String(e.classe_id)))
+    : elevesEcole;
+
+  const totalEc = elevesPerimetre.length;
+  const fillesEc = elevesPerimetre.filter(e => normaliserSexe(e.sexe) === "F").length;
+  const garconsEc = elevesPerimetre.filter(e => normaliserSexe(e.sexe) === "M").length;
   const nonPrecEc = Math.max(0, totalEc - fillesEc - garconsEc);
   const pctFEc = totalEc > 0 ? Math.round((fillesEc / totalEc) * 100) : 0;
   const pctGEc = totalEc > 0 ? Math.round((garconsEc / totalEc) * 100) : 0;
   const nomEc = (typeof extraireNomEcole === "function" ? extraireNomEcole(ECOLE_ACTUELLE_DATA, "Établissement") : (ECOLE_ACTUELLE_DATA?.nom || "Établissement"));
-  const idsClassesSet = new Set(classes.map(c => String(c.id)));
   const stats = classes.map(c => {
-    const elCl = elevesEcole.filter(e => String(e.classe_id) === String(c.id));
+    const elCl = elevesPerimetre.filter(e => String(e.classe_id) === String(c.id));
     const nb = elCl.length;
     const nbF = elCl.filter(e => normaliserSexe(e.sexe) === "F").length;
     const nbG = elCl.filter(e => normaliserSexe(e.sexe) === "M").length;
@@ -367,7 +469,7 @@ async function afficherVueEnsembleEffectifs(ecoleId, classes) {
     const pctG = nb > 0 ? Math.round((nbG / nb) * 100) : 0;
     return { c, nb, nbF, nbG, nbNP, pctF, pctG };
   });
-  const sansCl = elevesEcole.filter(e => !e.classe_id || !idsClassesSet.has(String(e.classe_id)));
+  const sansCl = estVueEnseignant ? [] : elevesPerimetre.filter(e => !e.classe_id || !idsClassesSet.has(String(e.classe_id)));
   const nbSCF = sansCl.filter(e => normaliserSexe(e.sexe) === "F").length;
   const nbSCG = sansCl.filter(e => normaliserSexe(e.sexe) === "M").length;
   const nbSCNP = Math.max(0, sansCl.length - nbSCF - nbSCG);
@@ -376,13 +478,13 @@ async function afficherVueEnsembleEffectifs(ecoleId, classes) {
     <div class="carte">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:14px;padding-bottom:16px;border-bottom:1px solid var(--border,#E2E8F0);">
         <div>
-          <h3 style="margin:0 0 4px 0;color:var(--navy);font-size:17px;">📊 Effectifs de toutes les classes — ${escapeHtml(nomEc)}</h3>
+          <h3 style="margin:0 0 4px 0;color:var(--navy);font-size:17px;">📊 ${estVueEnseignant ? `Effectifs de mes classes (${classes.length})` : "Effectifs de toutes les classes"} — ${escapeHtml(nomEc)}</h3>
           <p style="margin:0;color:var(--muted);font-size:12.5px;">Cliquez sur une classe pour ouvrir la liste des élèves et télécharger le PDF officiel.${nonPrecEc > 0 ? ` (${nonPrecEc} sexe non précisé)` : ""}</p>
         </div>
         <div class="effectif-synthese-wrap" style="max-width:440px;">
           <div class="grille-stats">
             <div class="stat stat-total">
-              <div class="stat-top"><span class="stat-label">Total École</span><span class="stat-pct">${classes.length} cl.</span></div>
+              <div class="stat-top"><span class="stat-label">${estVueEnseignant ? "Mes Classes" : "Total École"}</span><span class="stat-pct">${classes.length} cl.</span></div>
               <b>${totalEc}</b>
             </div>
             <div class="stat stat-filles">
@@ -403,12 +505,14 @@ async function afficherVueEnsembleEffectifs(ecoleId, classes) {
       <div class="grille-apercu-classes">
         ${stats.map(({ c, nb, nbF, nbG, nbNP, pctF, pctG }) => {
           const titulaire = c.enseignant_nom ? `${c.enseignant_titre || "M."} ${c.enseignant_nom}` : "Non assigné";
+          const matsCarte = estVueEnseignant ? _getMatieresProfDansClasseEleves(c) : [];
           return `
             <button type="button" class="carte-effectif-classe" onclick="selectionnerClasseApercu('${escapeHtml(escapeJsStr(c.id))}')">
               <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;width:100%;">
                 <div>
                   <div style="font-size:16px;font-weight:800;color:var(--navy);">${escapeHtml(c.nom)}</div>
                   <div style="font-size:11.5px;color:#64748B;margin-top:2px;">👨‍🏫 ${escapeHtml(titulaire)}</div>
+                  ${matsCarte.length > 0 ? `<div style="font-size:11px;color:#1D4ED8;font-weight:700;margin-top:3px;">📖 ${escapeHtml(matsCarte.join(", "))}</div>` : ''}
                 </div>
                 <div style="text-align:right;">
                   <div style="font-size:23px;font-weight:800;color:#0F172A;line-height:1;font-variant-numeric:tabular-nums;">${nb}</div>
@@ -447,12 +551,12 @@ async function afficherVueEnsembleEffectifs(ecoleId, classes) {
                 <th style="padding:8px 10px;text-align:center;color:#BE185D;">Filles</th>
                 ${nonPrecEc > 0 ? `<th style="padding:8px 10px;text-align:center;color:#92400E;">Non préc.</th>` : ""}
                 <th style="padding:8px 10px;text-align:center;">Total</th>
-                <th style="padding:8px 10px;text-align:center;">% École</th>
+                <th style="padding:8px 10px;text-align:center;">${estVueEnseignant ? "% Mes cl." : "% École"}</th>
               </tr>
             </thead>
             <tbody>
               ${stats.map(({ c, nb, nbF, nbG, nbNP }) => `
-                <tr style="border-bottom:1px solid #E2E8F0;">
+                <tr style="border-bottom:1px solid #E2E8F0;cursor:pointer;" onclick="selectionnerClasseApercu('${escapeHtml(escapeJsStr(c.id))}')">
                   <td style="padding:7px 10px;font-weight:700;color:var(--navy);">${escapeHtml(c.nom)}</td>
                   <td style="padding:7px 10px;text-align:center;color:#1D4ED8;font-weight:700;">${nbG}</td>
                   <td style="padding:7px 10px;text-align:center;color:#BE185D;font-weight:700;">${nbF}</td>
@@ -495,8 +599,8 @@ async function rendrePage(cibleId) {
     cible.innerHTML = '<div class="vide">Veuillez sélectionner une classe.</div>';
     return;
   }
-  if (MON_PROFIL.role === "enseignant" && CLASSE_ACTUELLE !== MON_PROFIL.classe_id) {
-    cible.innerHTML = '<div class="carte">⛔ Vous ne pouvez consulter que votre classe assignée.</div>';
+  if (MON_PROFIL.role === "enseignant" && !_estClasseAutoriseePourProf(CLASSE_ACTUELLE)) {
+    cible.innerHTML = '<div class="carte">⛔ Vous ne pouvez consulter que les classes qui vous sont attribuées.</div>';
     return;
   }
   cible.innerHTML = '<div class="vide">Chargement des élèves...</div>';
@@ -506,14 +610,14 @@ async function rendrePage(cibleId) {
   
   // Hydratation de la classe actuelle (avec enseignant titulaire)
   const classesEcole = await listerClasses(ecoleId);
-  const classeTrouvee = classesEcole.find(c => c.id === CLASSE_ACTUELLE);
+  const classeTrouvee = classesEcole.find(c => String(c.id) === String(CLASSE_ACTUELLE));
   if (!classeTrouvee && !isSuperAdmin) {
     cible.innerHTML = '<div class="carte">⛔ Classe introuvable dans votre établissement.</div>';
     return;
   }
-  CLASSE_ACTUELLE_DATA = classeTrouvee || { id: CLASSE_ACTUELLE, nom: "Classe" };
+  CLASSE_ACTUELLE_DATA = classeTrouvee ? { ...classeTrouvee } : { id: CLASSE_ACTUELLE, nom: "Classe" };
   
-  if (MON_PROFIL.role === "enseignant") {
+  if (MON_PROFIL.role === "enseignant" && (!_estClasseSecondaireOuSupEleves(CLASSE_ACTUELLE_DATA.niveau_base) || !CLASSE_ACTUELLE_DATA.enseignant_nom)) {
     CLASSE_ACTUELLE_DATA.enseignant_nom = MON_PROFIL.nom_complet;
     CLASSE_ACTUELLE_DATA.enseignant_titre = MON_PROFIL.titre || "M.";
   }
@@ -622,9 +726,9 @@ async function rendrePage(cibleId) {
           </div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-          ${MON_PROFIL.role !== "enseignant" ? `
+          ${(MON_PROFIL.role !== "enseignant" || EST_ENS_MULTI_OU_COLLEGE) ? `
             <button type="button" class="btn btn-fantome" onclick="selectionnerClasseApercu('')" style="display:inline-flex;align-items:center;gap:6px;padding:9px 14px;font-weight:700;">
-              ← Toutes les classes
+              ← ${MON_PROFIL.role === "enseignant" ? "Toutes mes classes" : "Toutes les classes"}
             </button>
           ` : ''}
           ${["super_admin", "directeur", "secretaire"].includes(MON_PROFIL.role) ? `
@@ -643,6 +747,7 @@ async function rendrePage(cibleId) {
           Classe : <strong style="color:var(--navy);">${escapeHtml(CLASSE_ACTUELLE_DATA.nom)}</strong>
           ${CLASSE_ACTUELLE_DATA.niveau_base && CLASSE_ACTUELLE_DATA.niveau_base.trim().toUpperCase() !== (CLASSE_ACTUELLE_DATA.nom || '').trim().toUpperCase() ? ` · Niveau : <strong>${escapeHtml(CLASSE_ACTUELLE_DATA.niveau_base)}</strong>` : ''}
           · Maître/Titulaire : <strong style="color:#1D4ED8;">${escapeHtml(enseignantNomAffiche)}</strong>
+          ${MON_PROFIL.role === "enseignant" && _getMatieresProfDansClasseEleves(CLASSE_ACTUELLE_DATA).length > 0 ? ` · Mes matières : <strong style="color:var(--navy);">${escapeHtml(_getMatieresProfDansClasseEleves(CLASSE_ACTUELLE_DATA).join(", "))}</strong>` : ''}
         </div>
         ${ECOLE_ACTUELLE_DATA?.nom ? `<div style="font-weight:600;color:var(--navy);">🏫 ${escapeHtml(extraireNomEcole ? extraireNomEcole(ECOLE_ACTUELLE_DATA) : ECOLE_ACTUELLE_DATA.nom)}</div>` : ''}
       </div>
@@ -670,7 +775,7 @@ async function lancerTelechargerListeClasse() {
     classeObj = classes.find(c => c.id === CLASSE_ACTUELLE) || { id: CLASSE_ACTUELLE, nom: "Classe" };
   }
 
-  if (MON_PROFIL?.role === "enseignant") {
+  if (MON_PROFIL?.role === "enseignant" && (!_estClasseSecondaireOuSupEleves(classeObj.niveau_base) || !classeObj.enseignant_nom)) {
     classeObj.enseignant_nom = MON_PROFIL.nom_complet;
     classeObj.enseignant_titre = MON_PROFIL.titre || "M.";
   }

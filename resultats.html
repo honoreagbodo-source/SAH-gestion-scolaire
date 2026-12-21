@@ -199,6 +199,57 @@ let FILTRE_TEXTE = "";
 let EST_MAITRE_COLLEGE = false;
 let MATIERES_MAITRE_COLLEGE = [];
 let MATIERE_RESULTAT_ACTIVE = "";
+let MES_AFFECTATIONS_ENS = [];
+let CLASSES_AUTORISEES_ENS = [];
+let EST_ENS_MULTI_OU_COLLEGE = false;
+
+function _estClasseSecondaireOuSup(niveauBase) {
+  if (!niveauBase) return false;
+  if (typeof estCollege === "function" && estCollege(niveauBase)) return true;
+  if (typeof estClasseEtendue === "function" && estClasseEtendue(niveauBase)) return true;
+  if (typeof detecterTypeClasse === "function") {
+    const t = detecterTypeClasse(niveauBase);
+    if (t && t !== "primaire") return true;
+  }
+  return false;
+}
+
+function _getMatieresResultatsPourProfClasse(classeObj) {
+  if (!classeObj || !MON_PROFIL || MON_PROFIL.role !== "enseignant") return [];
+  const estExt = typeof estClasseEtendue === "function" && estClasseEtendue(classeObj.niveau_base);
+  const optsExt = estExt ? { annee: classeObj.annee_scolaire || null } : null;
+  const matsClasseBase = typeof getMatieresNiveau === "function"
+    ? getMatieresNiveau(classeObj.niveau_base, classeObj.ecoles || null, optsExt)
+    : [];
+  const affCl = (MES_AFFECTATIONS_ENS || []).filter(a => a && a.actif !== false && String(a.classe_id) === String(classeObj.id));
+  if (affCl.length > 0) {
+    if (affCl.some(a => !String(a.matiere_nom || "").trim())) {
+      return matsClasseBase;
+    }
+    const mapAff = new Map();
+    affCl.forEach(a => {
+      const m = String(a.matiere_nom || "").trim();
+      if (m) mapAff.set(m.toUpperCase(), m);
+    });
+    const ordonnees = (matsClasseBase || []).filter(m => mapAff.has(String(m || "").trim().toUpperCase()));
+    mapAff.forEach((orig, up) => {
+      if (!ordonnees.some(x => String(x || "").trim().toUpperCase() === up)) {
+        ordonnees.push(orig);
+      }
+    });
+    return ordonnees;
+  }
+  const matsProfil = typeof parserMatieresProfil === "function"
+    ? parserMatieresProfil(MON_PROFIL.matiere)
+    : (MON_PROFIL.matiere ? [MON_PROFIL.matiere] : []);
+  if (!matsProfil.length) return [];
+  if (matsClasseBase.length > 0) {
+    const mapProf = new Map(matsProfil.map(m => [String(m || "").trim().toUpperCase(), m]));
+    const intersect = matsClasseBase.filter(m => mapProf.has(String(m || "").trim().toUpperCase()));
+    if (intersect.length > 0) return intersect;
+  }
+  return matsProfil;
+}
 
 function estRoleRapportGeneralAutorise() {
   return Boolean(MON_PROFIL && ["super_admin", "directeur", "secretaire"].includes(MON_PROFIL.role));
@@ -261,8 +312,58 @@ async function init() {
   const ecoleMemorisee = isSuperAdmin ? (ecoleUrl || sessionStorage.getItem("sah_eval_ecole")) : MON_PROFIL.ecole_id;
 
   if (MON_PROFIL.role === "enseignant") {
-    CLASSE_ACTUELLE = MON_PROFIL.classe_id;
     ECOLE_ACTUELLE = MON_PROFIL.ecole_id;
+    let ecoleEns = MON_PROFIL.ecoles || null;
+    if (ECOLE_ACTUELLE && typeof getEcoleById === "function") {
+      try {
+        const ecDb = await getEcoleById(ECOLE_ACTUELLE);
+        if (ecDb) ecoleEns = ecDb;
+      } catch (_) {}
+    }
+    const estSoloInit = typeof estCompteEnseignantSolo === "function" && estCompteEnseignantSolo(ecoleEns || MON_PROFIL.ecoles, MON_PROFIL);
+    MES_AFFECTATIONS_ENS = [];
+    CLASSES_AUTORISEES_ENS = [];
+    if (!estSoloInit && ECOLE_ACTUELLE) {
+      if (typeof listerMesAffectationsEnseignant === "function") {
+        try {
+          MES_AFFECTATIONS_ENS = await listerMesAffectationsEnseignant(MON_PROFIL, ECOLE_ACTUELLE);
+        } catch (_) {
+          MES_AFFECTATIONS_ENS = [];
+        }
+      }
+      try {
+        const toutesClassesEc = await listerClasses(ECOLE_ACTUELLE);
+        const idsAutorises = new Set();
+        MES_AFFECTATIONS_ENS.filter(a => a && a.actif !== false && a.classe_id).forEach(a => idsAutorises.add(String(a.classe_id)));
+        if (MON_PROFIL.classe_id) idsAutorises.add(String(MON_PROFIL.classe_id));
+        CLASSES_AUTORISEES_ENS = (toutesClassesEc || []).filter(c => idsAutorises.has(String(c.id)));
+      } catch (_) {
+        CLASSES_AUTORISEES_ENS = [];
+      }
+    }
+
+    EST_ENS_MULTI_OU_COLLEGE = Boolean(
+      !estSoloInit && (
+        CLASSES_AUTORISEES_ENS.length > 1 ||
+        CLASSES_AUTORISEES_ENS.some(c => _estClasseSecondaireOuSup(c.niveau_base)) ||
+        _estClasseSecondaireOuSup(MON_PROFIL.classes?.niveau_base) ||
+        (!MON_PROFIL.classe_id && CLASSES_AUTORISEES_ENS.length > 0)
+      )
+    );
+
+    if (EST_ENS_MULTI_OU_COLLEGE) {
+      const classeCandidate = classeUrl || sessionStorage.getItem("sah_eval_classe") || MON_PROFIL.classe_id || "";
+      if (classeCandidate && CLASSES_AUTORISEES_ENS.some(c => String(c.id) === String(classeCandidate))) {
+        CLASSE_ACTUELLE = classeCandidate;
+        sessionStorage.setItem("sah_eval_classe", CLASSE_ACTUELLE);
+      } else if (CLASSES_AUTORISEES_ENS.length === 1) {
+        CLASSE_ACTUELLE = CLASSES_AUTORISEES_ENS[0].id;
+      } else {
+        CLASSE_ACTUELLE = "";
+      }
+    } else {
+      CLASSE_ACTUELLE = MON_PROFIL.classe_id || CLASSES_AUTORISEES_ENS[0]?.id || "";
+    }
     if (periodeMemorisee) {
       PERIODE_ACTUELLE = periodeMemorisee;
     }
@@ -303,7 +404,41 @@ async function afficherSelecteurs() {
       <h3 style="margin-top:0; color:var(--navy); font-size:15px;">Choisir l'évaluation et la classe</h3>
   `;
 
-  if (MON_PROFIL.role === "enseignant") {
+  if (MON_PROFIL.role === "enseignant" && EST_ENS_MULTI_OU_COLLEGE) {
+    ECOLE_ACTUELLE = MON_PROFIL.ecole_id;
+    const nomEcoleDefaut = (typeof extraireNomEcole === 'function' ? extraireNomEcole(MON_PROFIL.ecoles, 'ÉTABLISSEMENT SCOLAIRE') : (MON_PROFIL.ecoles?.nom || 'ÉTABLISSEMENT SCOLAIRE'));
+    if (CLASSES_AUTORISEES_ENS.length === 0) {
+      html += `<div class="empty">⚠️ Aucune classe attribuée à votre compte. Contactez votre directeur.</div>`;
+    } else {
+      html += `
+        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:14px; align-items:end;">
+          <div>
+            <label style="font-weight:700;font-size:12px;color:var(--navy);display:block;margin-bottom:4px;">🏫 Établissement :</label>
+            <div style="font-size:14px;font-weight:800;color:var(--navy);background:#F1F5F9;padding:8px 12px;border-radius:8px;border:1px solid #CBD5E1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+              🏫 ${escapeHtml(nomEcoleDefaut)}
+            </div>
+          </div>
+          <div>
+            <label style="font-weight:700;font-size:12px;color:var(--navy);display:block;margin-bottom:4px;">📚 Mes classes attribuées * :</label>
+            <select id="selClasse" onchange="onChangeClasse()" style="font-weight:700;font-size:13.5px;padding:8px 12px;border:1.5px solid #3B82F6;border-radius:8px;width:100%;background:#F8FAFC;">
+              <option value="">-- Choisir une classe --</option>
+              ${CLASSES_AUTORISEES_ENS.map(c => {
+                const matsCl = _getMatieresResultatsPourProfClasse(c);
+                const suf = matsCl.length > 0 ? ` (${matsCl.join(", ")})` : "";
+                return `<option value="${escapeHtml(c.id)}" data-niveau="${escapeHtml(c.niveau_base)}" ${String(c.id) === String(CLASSE_ACTUELLE) ? 'selected' : ''}>${escapeHtml(c.nom)}${escapeHtml(suf)}</option>`;
+              }).join("")}
+            </select>
+          </div>
+          <div>
+            <label style="font-weight:700;font-size:12px;color:var(--navy);display:block;margin-bottom:4px;">📅 Période / Type d'évaluation * :</label>
+            <select id="selPeriode" onchange="onChangePeriode()" style="font-weight:700;font-size:13.5px;padding:8px 12px;border-radius:8px;width:100%;">
+              <option value="" disabled ${!PERIODE_ACTUELLE ? 'selected' : ''}>-- Choisir l'évaluation --</option>
+              ${PERIODES_EVALUATION.map(p => `<option value="${escapeHtml(p)}" ${p === PERIODE_ACTUELLE ? 'selected' : ''}>${escapeHtml(p)}</option>`).join("")}
+            </select>
+          </div>
+        </div>`;
+    }
+  } else if (MON_PROFIL.role === "enseignant") {
     CLASSE_ACTUELLE = MON_PROFIL.classe_id;
     ECOLE_ACTUELLE = MON_PROFIL.ecole_id;
     let nomClasseEns = MON_PROFIL.classes?.nom || "";
@@ -457,12 +592,27 @@ function synchroniserOngletSidebarEtUrl(onglet) {
   } catch (_) {}
 }
 
+async function changerClasseDepuisBanniere(nouvelleClasseId) {
+  if (!nouvelleClasseId) return;
+  CLASSE_ACTUELLE = nouvelleClasseId;
+  const sel = document.getElementById("selClasse");
+  if (sel) sel.value = nouvelleClasseId;
+  await chargerResultats();
+}
+
 async function chargerResultats() {
   if (!CLASSE_ACTUELLE || !PERIODE_ACTUELLE) return;
   if (MON_PROFIL.role === "enseignant") {
-    CLASSE_ACTUELLE = MON_PROFIL.classe_id;
     ECOLE_ACTUELLE = MON_PROFIL.ecole_id;
     if (ONGLET_ACTIF === "rapport_general") ONGLET_ACTIF = "rapport";
+    if (EST_ENS_MULTI_OU_COLLEGE) {
+      if (!CLASSES_AUTORISEES_ENS.some(c => String(c.id) === String(CLASSE_ACTUELLE))) {
+        document.getElementById("zoneResultats").innerHTML = '<div class="carte msg-error">⛔ Accès refusé : cette classe ne fait pas partie de vos affectations.</div>';
+        return;
+      }
+    } else {
+      CLASSE_ACTUELLE = MON_PROFIL.classe_id || CLASSES_AUTORISEES_ENS[0]?.id;
+    }
   } else if (MON_PROFIL.role !== "super_admin") {
     ECOLE_ACTUELLE = MON_PROFIL.ecole_id;
   }
@@ -485,8 +635,9 @@ async function chargerResultats() {
 
   let niveauBase, classeNom, ecoleNom = "";
   if (MON_PROFIL.role === "enseignant") {
-    niveauBase = MON_PROFIL.classes?.niveau_base;
-    classeNom = MON_PROFIL.classes?.nom;
+    const clAut = CLASSES_AUTORISEES_ENS.find(c => String(c.id) === String(CLASSE_ACTUELLE));
+    niveauBase = clAut?.niveau_base || MON_PROFIL.classes?.niveau_base;
+    classeNom = clAut?.nom || MON_PROFIL.classes?.nom;
     ecoleNom = MON_PROFIL.ecoles?.nom || "";
   } else {
     const opt = document.querySelector("#selClasse option:checked");
@@ -530,9 +681,9 @@ async function chargerResultats() {
 
   const ecoleObjRes = (DONNEES_CLASSE?.ecoles && typeof DONNEES_CLASSE.ecoles === "object") ? DONNEES_CLASSE.ecoles : (ECOLE_ACTUELLE ? { id: ECOLE_ACTUELLE } : MON_PROFIL?.ecoles);
   const estSoloCollege = typeof estCompteEnseignantSolo === "function" && estCompteEnseignantSolo(ecoleObjRes, MON_PROFIL);
-  EST_MAITRE_COLLEGE = !!(!estSoloCollege && MON_PROFIL.role === "enseignant" && estCollege(DONNEES_CLASSE?.niveau_base));
+  EST_MAITRE_COLLEGE = !!(!estSoloCollege && MON_PROFIL.role === "enseignant" && _estClasseSecondaireOuSup(DONNEES_CLASSE?.niveau_base));
   MATIERES_MAITRE_COLLEGE = EST_MAITRE_COLLEGE
-    ? (typeof parserMatieresProfil === "function" ? parserMatieresProfil(MON_PROFIL.matiere) : (MON_PROFIL.matiere ? [MON_PROFIL.matiere] : []))
+    ? _getMatieresResultatsPourProfClasse(DONNEES_CLASSE)
     : [];
   if (EST_MAITRE_COLLEGE) {
     if (!MATIERES_MAITRE_COLLEGE.includes(MATIERE_RESULTAT_ACTIVE)) {
@@ -547,23 +698,29 @@ async function chargerResultats() {
   const boite = document.getElementById("boiteSelecteurs");
   if (boite) boite.style.display = "none";
 
-  // 3. AFFICHER la bannière compacte avec bouton pour changer
+  // 3. AFFICHER la bannière compacte avec bouton pour changer (et sélecteur direct si multi-classes)
   const banniere = document.getElementById("banniereSelection");
   if (banniere) {
     banniere.style.display = "flex";
+    const selectClasseRapide = (MON_PROFIL.role === "enseignant" && EST_ENS_MULTI_OU_COLLEGE && CLASSES_AUTORISEES_ENS.length > 1)
+      ? `<select aria-label="Changer de classe" onchange="changerClasseDepuisBanniere(this.value)" style="display:inline-block;width:auto;margin:0 4px;padding:3px 8px;font-size:12.5px;font-weight:800;color:var(--navy);border:1.5px solid #3B82F6;border-radius:6px;background:#F8FAFC;">${CLASSES_AUTORISEES_ENS.map(c => `<option value="${escapeHtml(c.id)}" ${String(c.id) === String(CLASSE_ACTUELLE) ? "selected" : ""}>${escapeHtml(c.nom)}</option>`).join("")}</select>`
+      : `<strong style="color:var(--navy);">${escapeHtml(DONNEES_CLASSE.nom)}</strong>`;
     banniere.innerHTML = `
       <div class="banniere-selection-texte">
         <span>Évaluation active</span>
         <b>${escapeHtml(PERIODE_ACTUELLE)}</b>
         <span style="color:var(--muted); font-size:13px; font-weight:normal; margin-top:2px;">
-          Classe : <strong style="color:var(--navy);">${escapeHtml(DONNEES_CLASSE.nom)}</strong>
+          Classe : ${selectClasseRapide}
           ${EST_MAITRE_COLLEGE && MATIERE_RESULTAT_ACTIVE ? ` · Matière : <strong style="color:var(--navy);">${escapeHtml(MATIERE_RESULTAT_ACTIVE)}</strong>` : ""}
-          ${DONNEES_CLASSE.ecoles?.nom ? ' · ' + escapeHtml(DONNEES_CLASSE.ecoles.nom) : ''}
+          ${DONNEES_CLASSE.ecoles?.nom ? ' · ' + escapeHtml(typeof extraireNomEcole === "function" ? extraireNomEcole(DONNEES_CLASSE.ecoles) : DONNEES_CLASSE.ecoles.nom) : ''}
         </span>
       </div>
-      <button class="btn btn-sm btn-fantome" onclick="basculerSelecteurs(true)" style="margin:0;">
-        ✏️ Modifier le choix
-      </button>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        ${MON_PROFIL.role === "enseignant" && EST_ENS_MULTI_OU_COLLEGE ? `<a href="eleves.html?classe=${encodeURIComponent(CLASSE_ACTUELLE)}" class="btn btn-sm btn-fantome" style="margin:0;">👥 Effectif classe</a>` : ""}
+        <button class="btn btn-sm btn-fantome" onclick="basculerSelecteurs(true)" style="margin:0;">
+          ✏️ Modifier le choix
+        </button>
+      </div>
     `;
   }
 
@@ -571,7 +728,7 @@ async function chargerResultats() {
     TOUS_LES_ELEVES = [];
     NOTES_BRUTES = [];
     DONNEES_RAPPORT = null;
-    zone.innerHTML = '<div class="carte empty">⚠️ Aucune matière associée à votre compte pour cette classe de collège. Contactez votre directeur.</div>';
+    zone.innerHTML = '<div class="carte empty">⚠️ Aucune matière associée à votre compte pour cette classe. Contactez votre directeur.</div>';
     return;
   }
 
@@ -580,7 +737,8 @@ async function chargerResultats() {
     .select("eleve_id, matiere, type_note, valeur")
     .eq("classe_id", CLASSE_ACTUELLE).eq("periode", PERIODE_ACTUELLE);
   if (EST_MAITRE_COLLEGE) {
-    notesQuery = notesQuery.in("matiere", MATIERES_MAITRE_COLLEGE);
+    const matsRequete = Array.from(new Set(MATIERES_MAITRE_COLLEGE.flatMap(m => [m, String(m).trim(), String(m).trim().toUpperCase()]).filter(Boolean)));
+    notesQuery = notesQuery.in("matiere", matsRequete);
   }
   const { data: notesRows, error } = await notesQuery;
 
@@ -589,8 +747,9 @@ async function chargerResultats() {
     return;
   }
 
+  const matsAutoriseesUp = new Set(MATIERES_MAITRE_COLLEGE.map(m => String(m || "").trim().toUpperCase()));
   NOTES_BRUTES = EST_MAITRE_COLLEGE
-    ? (notesRows || []).filter(n => MATIERES_MAITRE_COLLEGE.includes(n.matiere))
+    ? (notesRows || []).filter(n => matsAutoriseesUp.has(String(n.matiere || "").trim().toUpperCase()))
     : (notesRows || []);
 
   recalculerRapportActif();
@@ -602,8 +761,12 @@ function recalculerRapportActif() {
     ? { annee: DONNEES_CLASSE.annee_scolaire || null, classeId: DONNEES_CLASSE.id || CLASSE_ACTUELLE || null, periode: PERIODE_ACTUELLE || null }
     : null;
   if (EST_MAITRE_COLLEGE) {
-    const notesMatiere = NOTES_BRUTES.filter(n => n.matiere === MATIERE_RESULTAT_ACTIVE);
-    DONNEES_RAPPORT = calculerRapportClasse(TOUS_LES_ELEVES, notesMatiere, DONNEES_CLASSE.niveau_base, DONNEES_CLASSE.ecoles, optsExt);
+    const matActiveUp = String(MATIERE_RESULTAT_ACTIVE || "").trim().toUpperCase();
+    const notesMatiere = NOTES_BRUTES.filter(n => String(n.matiere || "").trim().toUpperCase() === matActiveUp);
+    const optsMatiere = optsExt
+      ? { ...optsExt, matiereUniquement: MATIERE_RESULTAT_ACTIVE }
+      : { matiereUniquement: MATIERE_RESULTAT_ACTIVE };
+    DONNEES_RAPPORT = calculerRapportClasse(TOUS_LES_ELEVES, notesMatiere, DONNEES_CLASSE.niveau_base, DONNEES_CLASSE.ecoles, optsMatiere);
     DONNEES_RAPPORT.matieresComposees = [MATIERE_RESULTAT_ACTIVE];
   } else {
     DONNEES_RAPPORT = calculerRapportClasse(TOUS_LES_ELEVES, NOTES_BRUTES, DONNEES_CLASSE.niveau_base, DONNEES_CLASSE.ecoles, optsExt);
@@ -918,7 +1081,7 @@ function lancerImpression(typeDoc) {
 function afficherVueComplete() {
   const zone = document.getElementById("zoneResultats");
   if (EST_MAITRE_COLLEGE && !MATIERE_RESULTAT_ACTIVE) {
-    zone.innerHTML = '<div class="carte empty">⚠️ Aucune matière associée à votre compte pour cette classe de collège. Contactez votre directeur.</div>';
+    zone.innerHTML = '<div class="carte empty">⚠️ Aucune matière associée à votre compte pour cette classe. Contactez votre directeur.</div>';
     return;
   }
 
@@ -1007,11 +1170,20 @@ function genererVueReleve() {
             </thead>
             <tbody>`;
 
+    const mUp = String(m || "").toUpperCase().trim();
     elevesAffiches.forEach((eleve, index) => {
       const res = DONNEES_RAPPORT.resultats.find(r => r.id === eleve.id);
-      const inter = res?.notes?.[m + "_INTERROGATION"];
-      const dev = res?.notes?.[m + "_DEVOIR"];
-      const comp = res?.notes?.[m + "_COMPOSITION"];
+      const getNoteM = (suffix) => {
+        if (!res?.notes) return undefined;
+        const v1 = res.notes[`${m}_${suffix}`];
+        if (v1 !== undefined && v1 !== null) return v1;
+        const v2 = res.notes[`${mUp}_${suffix}`];
+        if (v2 !== undefined && v2 !== null) return v2;
+        return undefined;
+      };
+      const inter = getNoteM("INTERROGATION");
+      const dev = getNoteM("DEVOIR") ?? getNoteM("TP");
+      const comp = getNoteM("COMPOSITION") ?? getNoteM("UNIQUE");
       const affInter = (inter !== undefined && inter !== null) ? inter : "-";
       const affDev = (dev !== undefined && dev !== null) ? dev : "-";
       const affComp = (comp !== undefined && comp !== null) ? comp : "-";

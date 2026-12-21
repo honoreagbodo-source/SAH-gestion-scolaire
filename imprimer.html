@@ -532,15 +532,32 @@ async function init() {
     return;
   }
 
-  // 2. Cloisonnement strict par établissement (hors super_admin)
+  const estSoloCollege = typeof estCompteEnseignantSolo === "function" && estCompteEnseignantSolo(classe?.ecoles || profilActif?.ecoles || { id: classe?.ecole_id || profilActif?.ecole_id }, profilActif);
+  let mesAffectations = [];
+  if (profilActif.role === "enseignant" && !estSoloCollege && typeof listerMesAffectationsEnseignant === "function") {
+    try {
+      mesAffectations = await listerMesAffectationsEnseignant(profilActif, profilActif.ecole_id) || [];
+    } catch (_) {
+      mesAffectations = [];
+    }
+  }
+
+  // 2. Cloisonnement strict par établissement et par classe assignée (hors super_admin)
   if (profilActif.role !== "super_admin") {
     if (!profilActif.ecole_id || String(profilActif.ecole_id) !== String(classe.ecole_id || "")) {
       _afficherBlocageImpression("⛔ Accès refusé — Isolation multi-établissements", "Ce document appartient à un autre établissement scolaire.");
       return;
     }
-    if (profilActif.role === "enseignant" && profilActif.classe_id && String(profilActif.classe_id) !== String(classeId)) {
-      _afficherBlocageImpression("⛔ Accès réservé au titulaire", "Vous ne pouvez imprimer que les documents de votre propre classe.");
-      return;
+    if (profilActif.role === "enseignant") {
+      const classesAutorisees = new Set();
+      if (profilActif.classe_id) classesAutorisees.add(String(profilActif.classe_id));
+      mesAffectations
+        .filter(a => a && a.classe_id && a.statut !== "inactif")
+        .forEach(a => classesAutorisees.add(String(a.classe_id)));
+      if (classesAutorisees.size > 0 && !classesAutorisees.has(String(classeId))) {
+        _afficherBlocageImpression("⛔ Accès réservé aux classes assignées", "Vous ne pouvez imprimer que les documents des classes dans lesquelles vous intervenez.");
+        return;
+      }
     }
   }
 
@@ -563,12 +580,34 @@ async function init() {
   }
 
   const eleves = await listerEleves(classeId);
-  const estSoloCollege = typeof estCompteEnseignantSolo === "function" && estCompteEnseignantSolo(classe?.ecoles || profilActif?.ecoles || { id: classe?.ecole_id || profilActif?.ecole_id }, profilActif);
-  const estMaitreCollege = !!(!estSoloCollege && profilActif && profilActif.role === "enseignant" && classe && estCollege(classe.niveau_base));
+  const estCycleSecondaireOuSup = !!(classe && (estCollege(classe.niveau_base) || (typeof estClasseEtendue === "function" && estClasseEtendue(classe.niveau_base))));
+  const estMaitreCollege = !!(!estSoloCollege && profilActif && profilActif.role === "enseignant" && estCycleSecondaireOuSup);
 
   if (estMaitreCollege && (typeDoc === "bulletin" || typeDoc === "tous_bulletins")) {
-    _afficherBlocageImpression("⛔ Accès réservé à la direction et au secrétariat", "Un enseignant de collège ne peut consulter que les résultats de sa matière.");
+    _afficherBlocageImpression("⛔ Accès réservé à la direction et au secrétariat", "Un enseignant de ce cycle ne peut consulter que les résultats de ses matières.");
     return;
+  }
+
+  let matsProf = [];
+  if (estMaitreCollege) {
+    const affClasse = mesAffectations.filter(a => a && String(a.classe_id) === String(classeId) && a.statut !== "inactif" && a.matiere);
+    const vu = new Set();
+    affClasse.forEach(a => {
+      const m = String(a.matiere || "").trim();
+      const k = m.toUpperCase();
+      if (m && !vu.has(k)) {
+        vu.add(k);
+        matsProf.push(m);
+      }
+    });
+    if (matsProf.length === 0 && typeof parserMatieresProfil === "function") {
+      matsProf = parserMatieresProfil(profilActif.matiere);
+    }
+    const matParam = String(params.get("matiere") || "").trim();
+    if (matParam) {
+      const matMatch = matsProf.find(m => m.toUpperCase() === matParam.toUpperCase());
+      if (matMatch) matsProf = [matMatch];
+    }
   }
 
   let notesRows = [];
@@ -577,22 +616,23 @@ async function init() {
       .select("eleve_id, matiere, type_note, valeur")
       .eq("classe_id", classeId)
       .eq("periode", periode);
-    const matsProf = estMaitreCollege && typeof parserMatieresProfil === "function"
-      ? parserMatieresProfil(profilActif.matiere)
-      : [];
     if (estMaitreCollege && matsProf.length) {
-      qNotes = qNotes.in("matiere", matsProf);
+      const matsRequete = Array.from(new Set(matsProf.flatMap(m => [m, m.toUpperCase(), m.trim()])));
+      qNotes = qNotes.in("matiere", matsRequete);
     }
     const { data: nr } = await qNotes;
-    notesRows = estMaitreCollege ? (nr || []).filter(n => matsProf.includes(n.matiere)) : (nr || []);
+    if (estMaitreCollege) {
+      const matsProfUp = new Set(matsProf.map(m => String(m || "").toUpperCase().trim()));
+      notesRows = (nr || []).filter(n => matsProfUp.has(String(n.matiere || "").toUpperCase().trim()));
+    } else {
+      notesRows = nr || [];
+    }
   }
 
-  const rapport = periode ? calculerRapportClasse(eleves, notesRows, classe.niveau_base, classe.ecoles) : null;
-  if (estMaitreCollege && rapport) {
-    const matsProf = typeof parserMatieresProfil === "function" ? parserMatieresProfil(profilActif.matiere) : [];
-    if (matsProf.length && rapport.matieresComposees.length === 0) {
-      rapport.matieresComposees = matsProf;
-    }
+  const optsRapport = (estMaitreCollege && matsProf.length === 1) ? { matiereUniquement: matsProf[0] } : undefined;
+  const rapport = periode ? calculerRapportClasse(eleves, notesRows, classe.niveau_base, classe.ecoles, optsRapport) : null;
+  if (estMaitreCollege && rapport && matsProf.length && rapport.matieresComposees.length === 0) {
+    rapport.matieresComposees = matsProf;
   }
   let contexteCollege = null;
   if (classe && estCollege(classe.niveau_base) && (typeDoc === "bulletin" || typeDoc === "tous_bulletins") && typeof chargerContexteBulletinCollegePdf === "function") {
@@ -826,7 +866,7 @@ async function telechargerDirectementPdf() {
 
 // 1. RELEVÉ DE NOTES (Format paysage recommandé)
 function genererPageReleve(classe, periode, eleves, rapport) {
-  const college = estCollege(classe.niveau_base);
+  const college = estCollege(classe.niveau_base) || (typeof estClasseEtendue === "function" && estClasseEtendue(classe.niveau_base));
   const ecole = classe.ecoles || {};
   const matieres = rapport.matieresComposees.length > 0 ? rapport.matieresComposees : getMatieresNiveau(classe.niveau_base, ecole);
 
@@ -848,7 +888,14 @@ function genererPageReleve(classe, periode, eleves, rapport) {
           let val = "-";
           if (res) {
             if (college) {
-              val = res.notes[m + "_COMPOSITION"] ?? res.notes[m + "_DEVOIR"] ?? res.notes[m + "_INTERROGATION"] ?? "-";
+              const mUp = String(m || "").toUpperCase().trim();
+              val = res.notes[m + "_COMPOSITION"] ?? res.notes[mUp + "_COMPOSITION"]
+                ?? res.notes[m + "_UNIQUE"] ?? res.notes[mUp + "_UNIQUE"]
+                ?? res.notes[m + "_DEVOIR"] ?? res.notes[mUp + "_DEVOIR"]
+                ?? res.notes[m + "_TP"] ?? res.notes[mUp + "_TP"]
+                ?? res.notes[m + "_INTERROGATION"] ?? res.notes[mUp + "_INTERROGATION"]
+                ?? res.matieresDetails?.[mUp]?.moyClasse
+                ?? "-";
             } else {
               val = res.notes[m] ?? "-";
             }
@@ -926,7 +973,7 @@ function genererPageReleve(classe, periode, eleves, rapport) {
 function genererPageMerite(classe, periode, rapport) {
   const ecole = classe.ecoles || {};
   const stats = rapport.stats;
-  const estColMer = typeof estCollege === "function" ? estCollege(classe.niveau_base) : Boolean(stats.estCollege);
+  const estColMer = estCollege(classe.niveau_base) || (typeof estClasseEtendue === "function" && estClasseEtendue(classe.niveau_base)) || Boolean(stats.estCollege);
   const nomEcoleMer = typeof extraireNomEcole === "function" ? extraireNomEcole(ecole, "CS LA MISSION DE DIEU") : (ecole.nom && ecole.nom !== "undefined" ? ecole.nom : "CS LA MISSION DE DIEU");
 
   return `
@@ -999,7 +1046,7 @@ function genererPageRapport(classe, periode, rapport) {
   const ecole = classe.ecoles || {};
   const stats = rapport.stats;
   const matieresStats = rapport.statsMatieres || [];
-  const estColRap = typeof estCollege === "function" ? estCollege(classe.niveau_base) : Boolean(stats.estCollege);
+  const estColRap = estCollege(classe.niveau_base) || (typeof estClasseEtendue === "function" && estClasseEtendue(classe.niveau_base)) || Boolean(stats.estCollege);
   const nomEcoleRap = typeof extraireNomEcole === "function" ? extraireNomEcole(ecole, "CS LA MISSION DE DIEU") : (ecole.nom && ecole.nom !== "undefined" ? ecole.nom : "CS LA MISSION DE DIEU");
   const tauxPartRap = stats.totalInscrits > 0 ? ((stats.composants / stats.totalInscrits) * 100).toFixed(1) : 0;
   const barImp = Number(stats.totalMaxPoints || 0) > 0 ? ` / ${_escImp(stats.totalMaxPoints)}` : "";
