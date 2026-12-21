@@ -712,7 +712,8 @@ async function telechargerPdfReleve({ classe, periode, eleves, rapport, matiereU
       await chargerJsPdf();
       const doc = creerInstanceJsPdf({ orientation: "landscape", unit: "mm", format: "a4" });
       dessinerLogoEtFiligranePdf(doc, ecole, { orientation: "landscape" });
-      const college = estCollege(classe.niveau_base);
+      const estExtRelPdf = typeof estClasseEtendue === "function" && estClasseEtendue(classe.niveau_base);
+      const college = estCollege(classe.niveau_base) || estExtRelPdf;
       const matieres = matiereUniquement
         ? [matiereUniquement]
         : (rapport.matieresComposees.length > 0 ? rapport.matieresComposees : getMatieresNiveau(classe.niveau_base, ecole));
@@ -771,11 +772,13 @@ async function telechargerPdfReleve({ classe, periode, eleves, rapport, matiereU
           { header: "Rang", dataKey: "rang" }
         ];
 
+        const mUpPdf = String(matiereUniquement || "").toUpperCase().trim();
         const corps = elevesTries.map((el, idx) => {
           const res = rapport.resultats.find(r => r.id === el.id);
-          const inter = res?.notes?.[`${matiereUniquement}_INTERROGATION`];
-          const dev = res?.notes?.[`${matiereUniquement}_DEVOIR`];
-          const comp = res?.notes?.[`${matiereUniquement}_COMPOSITION`];
+          const getN = (suf) => res?.notes?.[`${matiereUniquement}_${suf}`] ?? res?.notes?.[`${mUpPdf}_${suf}`];
+          const inter = getN("INTERROGATION");
+          const dev = getN("DEVOIR") ?? getN("TP");
+          const comp = getN("COMPOSITION") ?? getN("UNIQUE");
           return {
             num: idx + 1,
             nom: el.nom,
@@ -1126,7 +1129,7 @@ async function telechargerPdfMerite({ classe, periode, rapport, matiereUniquemen
       doc.setFont("helvetica", "bold");
       doc.setFontSize(8.5);
       doc.setTextColor(0, 0, 0);
-      const estColMer = typeof estCollege === "function" ? estCollege(classe.niveau_base) : false;
+      const estColMer = (typeof estCollege === "function" && estCollege(classe.niveau_base)) || (typeof estClasseEtendue === "function" && estClasseEtendue(classe.niveau_base));
       const barRecapMer = (!estColMer && !matiereUniquement && Number(stats.totalMaxPoints || 0) > 0)
         ? `Point moyen : ${stats.pointMoyen || "0.00"} / ${stats.totalMaxPoints}`
         : `Moyenne classe : ${stats.moyenneClasse} / 20`;
@@ -1284,7 +1287,7 @@ async function telechargerPdfRapport({ classe, periode, rapport, matiereUniqueme
       doc.setTextColor(0, 0, 0);
       doc.text("1. SYNTHÈSE DES RÉSULTATS PAR SEXE", 12, 45);
 
-      const estColRap = typeof estCollege === "function" ? estCollege(classe.niveau_base) : false;
+      const estColRap = (typeof estCollege === "function" && estCollege(classe.niveau_base)) || (typeof estClasseEtendue === "function" && estClasseEtendue(classe.niveau_base));
       const libAdmisRap = (!estColRap && !matiereUniquement && Number(stats.totalMaxPoints || 0) > 0)
         ? `Admis (Total >= ${stats.seuil || 0} / ${stats.totalMaxPoints} pts)`
         : "Admis";
