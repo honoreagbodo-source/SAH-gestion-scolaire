@@ -200,12 +200,14 @@ function montageLayout(profil, pageActive) {
     ? null
     : (typeof getAbonnementEcole === "function" ? getAbonnementEcole(ecoleCible || { id: ecoleId }) : null);
   const estSoloSidebar = typeof estCompteEnseignantSolo === "function" && estCompteEnseignantSolo(ecoleCible, profil);
+  const estEnsSecSidebar = typeof estEnseignantSecondaireOuSup === "function" && estEnseignantSecondaireOuSup(profil, ecoleCible);
   const estSoloNonActifSidebar = estSoloSidebar && abo && (abo.plan === "gratuit" || abo.statut !== "actif");
   const estExpireSidebar = Boolean(abo && abo.statut === "expire");
   const estDirecteurAboSidebar = profil?.role === "directeur" && abo && (abo.statut === "expire" || abo.plan === "gratuit");
   const roleLabelAffiche = estSoloSidebar ? "👨‍🏫 Enseignant Solo (Primaire)" : roleLabel;
   const liensAutorises = LIENS_NAV.filter(l => {
     if (!profil?.role) return false;
+    if (l.cle === "inscriptionEleve" && estEnsSecSidebar) return false;
     if (l.roles.includes(profil.role)) return true;
     if (l.cle === "renseignementsEcole" && estSoloSidebar) return true;
     return false;
@@ -437,7 +439,9 @@ function montageLayout(profil, pageActive) {
               if (pageActive === "admin") onclickDirect = `onclick="window.changerOngletAdminNav('classes', event)"`;
             }
             const badgeExtra = l.badgeId ? `<span id="${l.badgeId}" style="display:none;width:22px;min-width:22px;height:22px;padding:0 4px;border-radius:9999px;align-items:center;justify-content:center;background:#EF4444;color:#FFFFFF;font-size:11px;font-weight:800;line-height:1;margin-left:auto;box-shadow:0 2px 6px rgba(239,68,68,0.45);font-variant-numeric:tabular-nums;flex-shrink:0;">0</span>` : '';
-            let labelLien = (estSoloSidebar && l.cle === "eleves") ? "Ma classe & Élèves" : l.label;
+            let labelLien = (estSoloSidebar && l.cle === "eleves")
+              ? "Ma classe & Élèves"
+              : (estEnsSecSidebar && l.cle === "eleves" ? "Effectifs de l'école" : l.label);
             return `<a href="${l.href}" data-nav-cle="${l.cle}" data-module="${l.moduleReq || ''}" class="${estActifMain ? 'actif' : ''}" ${onclickDirect} style="display:flex;align-items:center;">${l.icone} <span style="margin-left:8px;">${labelLien}</span>${badgeVerrou}${badgeExtra}</a>`;
           }).join("")}
           <div class="sidebar-section-titre" style="margin-top:16px;border-top:1px solid rgba(255,255,255,0.12);padding-top:12px;">ℹ️ AIDE & INFORMATIONS</div>
@@ -461,7 +465,7 @@ function montageLayout(profil, pageActive) {
         <div class="bas">
           <div class="qui">
             <b>${_escLayout((profil?.titre || "") + " " + (profil?.nom_complet || ""))}</b>
-            ${_escLayout(roleLabelAffiche)}${profil?.classes ? " · " + _escLayout(profil.classes.nom) : ""}
+            ${_escLayout(roleLabelAffiche)}<span id="sidebarClasseProfilSuffix">${(!estEnsSecSidebar && profil?.classes) ? " · " + _escLayout(profil.classes.nom) : ""}</span>
             ${(isSuperAdmin && !ecoleId)
               ? `<div id="badgeAbonnementSidebar" style="margin-top:4px;font-size:11px;color:var(--orange);font-weight:700;">👑 Créateur · Accès Global</div>`
               : (abo ? `<div id="badgeAbonnementSidebar" style="margin-top:4px;font-size:11px;color:var(--orange);font-weight:700;">${typeof formaterBadgeAbonnementSidebar === "function" ? formaterBadgeAbonnementSidebar(abo) : `💎 ${_escLayout(abo.nom_plan)}`}</div>` : '')}
@@ -2054,6 +2058,19 @@ if (typeof document !== "undefined") {
   } else {
     initialiserGlobalesSah();
   }
+}
+
+function rafraichirSidebarRoleEnseignant(estSecondaireOuSup = false) {
+  if (!estSecondaireOuSup || typeof document === "undefined") return;
+  const lienInsc = document.querySelector('#sidebarNav a[data-nav-cle="inscriptionEleve"]');
+  if (lienInsc) lienInsc.style.display = "none";
+  const lienElevesSpan = document.querySelector('#sidebarNav a[data-nav-cle="eleves"] span');
+  if (lienElevesSpan) lienElevesSpan.textContent = "Effectifs de l'école";
+  const suffix = document.getElementById("sidebarClasseProfilSuffix");
+  if (suffix) suffix.textContent = "";
+}
+if (typeof window !== "undefined") {
+  window.rafraichirSidebarRoleEnseignant = rafraichirSidebarRoleEnseignant;
 }
 
 

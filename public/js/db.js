@@ -1113,27 +1113,55 @@ async function validerProfil(profilId, role, ecoleId, classeId, matiere) {
   const estServeurActif = typeof supabaseClient?.estConnecteASupabase === "function" && supabaseClient.estConnecteASupabase();
   let ancienneClasseId = null;
   let ecolePrec = ecoleId || null;
+  let estSoloProfil = false;
   if (estServeurActif && typeof supabaseClient !== "undefined") {
     try {
-      const { data: prec } = await supabaseClient.from("profiles").select("classe_id, ecole_id").eq("id", profilId).maybeSingle();
+      const { data: prec } = await supabaseClient.from("profiles").select("classe_id, ecole_id, est_solo").eq("id", profilId).maybeSingle();
       if (prec) {
         ancienneClasseId = prec.classe_id || null;
         if (!ecolePrec && prec.ecole_id) ecolePrec = prec.ecole_id;
+        if (prec.est_solo) estSoloProfil = true;
       }
     } catch (_) {}
   }
-  if (!ancienneClasseId) {
+  if (!ancienneClasseId || !estSoloProfil) {
     const store = typeof getLocalStore === "function" ? getLocalStore() : null;
     const pLoc = store?.profiles?.find(p => p.id === profilId);
     if (pLoc) {
-      ancienneClasseId = pLoc.classe_id || null;
+      if (!ancienneClasseId) ancienneClasseId = pLoc.classe_id || null;
       if (!ecolePrec && pLoc.ecole_id) ecolePrec = pLoc.ecole_id;
+      if (pLoc.est_solo) estSoloProfil = true;
+    }
+  }
+
+  // Règle métier : à partir du Collège (hors Enseignant Solo), aucune classe fixe n'est attachée au compte
+  let classeIdEffectif = classeId || null;
+  if (role === "enseignant" && classeIdEffectif && !estSoloProfil) {
+    let clCible = null;
+    if (estServeurActif && typeof supabaseClient !== "undefined") {
+      try {
+        const { data: clRow } = await supabaseClient.from("classes").select("id, nom, niveau_base, cycle_code").eq("id", classeIdEffectif).maybeSingle();
+        if (clRow) clCible = clRow;
+      } catch (_) {}
+    }
+    if (!clCible) {
+      const store = typeof getLocalStore === "function" ? getLocalStore() : null;
+      clCible = store?.classes?.find(c => String(c.id) === String(classeIdEffectif)) || null;
+    }
+    if (clCible) {
+      const cycCl = detecterCycleClasseSah(clCible, null);
+      const estSecCl = typeof estCycleSecondaireOuSupSah === "function"
+        ? estCycleSecondaireOuSupSah(cycCl || clCible.niveau_base || clCible.nom)
+        : !estCycleMonoTitulaireSah(cycCl);
+      if (estSecCl) {
+        classeIdEffectif = null;
+      }
     }
   }
 
   if (estServeurActif && typeof supabaseClient !== "undefined") {
     const { error } = await supabaseClient.from("profiles").update({
-      role, ecole_id: ecoleId, classe_id: classeId || null, matiere: matiere || null
+      role, ecole_id: ecoleId, classe_id: classeIdEffectif, matiere: matiere || null
     }).eq("id", profilId);
     if (error) throw error;
   }
@@ -1144,14 +1172,14 @@ async function validerProfil(profilId, role, ecoleId, classeId, matiere) {
     if (store && Array.isArray(store.profiles)) {
       const idx = store.profiles.findIndex(p => p.id === profilId);
       if (idx !== -1) {
-        store.profiles[idx] = { ...store.profiles[idx], role, ecole_id: ecoleId, classe_id: classeId || null, matiere: matiere || null };
+        store.profiles[idx] = { ...store.profiles[idx], role, ecole_id: ecoleId, classe_id: classeIdEffectif, matiere: matiere || null };
         if (typeof saveLocalStore === "function") saveLocalStore(store);
       }
     }
   } catch (_) {}
 
   // Libérer l'ancienne classe si elle était tenue par cet enseignant et qu'il a changé de classe ou de rôle
-  if (ancienneClasseId && (String(ancienneClasseId) !== String(classeId || "") || role !== "enseignant")) {
+  if (ancienneClasseId && (String(ancienneClasseId) !== String(classeIdEffectif || "") || role !== "enseignant")) {
     let memeTitulaire = true;
     if (estServeurActif && typeof supabaseClient !== "undefined") {
       try {
@@ -1168,8 +1196,8 @@ async function validerProfil(profilId, role, ecoleId, classeId, matiere) {
     }
   }
 
-  // Si on assigne un enseignant à une classe, synchroniser la table classes
-  if (role === "enseignant" && classeId) {
+  // Si on assigne un enseignant titulaire Primaire à une classe, synchroniser la table classes
+  if (role === "enseignant" && classeIdEffectif) {
     try {
       let nomProf = "";
       let titreProf = "M.";
@@ -1189,14 +1217,14 @@ async function validerProfil(profilId, role, ecoleId, classeId, matiere) {
         }
       }
       if (nomProf) {
-        await assignerEnseignantClasseDb(classeId, profilId, nomProf, titreProf);
+        await assignerEnseignantClasseDb(classeIdEffectif, profilId, nomProf, titreProf);
       }
     } catch (_) {}
   }
 
   // Si on retire la classe ou le rôle d'enseignant, libérer la classe
-  if (role !== "enseignant" && classeId) {
-    await libererEnseignantClasseDb(classeId);
+  if (role !== "enseignant" && classeIdEffectif) {
+    await libererEnseignantClasseDb(classeIdEffectif);
   }
 }
 
@@ -2954,12 +2982,16 @@ async function changerClasseEnseignantAvecSync({
 
   const ancProfilClasse = profObj.classe_id || ancienne_classe_id || null;
 
-  // 1. Mettre à jour le profil principal si Primaire ou si on change une affectation spécifique correspondant à classe_id
-  if (!affectation_id || estPrimaire || String(profObj.classe_id || "") === String(ancienne_classe_id || "")) {
-    const matiereKeep = estPrimaire ? null : (profObj.matiere || null);
-    await validerProfil(profil_id, profObj.role || "enseignant", ecole_id, nouvelle_classe_id || null, matiereKeep);
-  } else if (ancProfilClasse && !nouvelle_classe_id) {
-    await libererEnseignantClasseDb(ancProfilClasse).catch(() => {});
+  // 1. Mettre à jour le profil principal uniquement en Primaire (hors Primaire : aucune classe fixe)
+  if (estPrimaire) {
+    await validerProfil(profil_id, profObj.role || "enseignant", ecole_id, nouvelle_classe_id || null, null);
+  } else {
+    if (profObj.classe_id) {
+      await validerProfil(profil_id, profObj.role || "enseignant", ecole_id, null, profObj.matiere || null).catch(() => {});
+    }
+    if (ancProfilClasse) {
+      await libererEnseignantClasseDb(ancProfilClasse).catch(() => {});
+    }
   }
 
   // 2. Synchroniser la table affectations_enseignants (zéro perte de notes/élèves/bulletins)
@@ -3105,19 +3137,24 @@ async function permuterDeuxEnseignantsDb({
     await libererEnseignantClasseDb(cidA).catch(() => {});
     await libererEnseignantClasseDb(cidB).catch(() => {});
 
-    if (estPrimaire || String(profA.classe_id || "") === String(cidA) || !profA.classe_id) {
+    if (estPrimaire) {
       if (estServeurActif) {
         const { error: eA } = await supabaseClient.from("profiles").update({ classe_id: cidB }).eq("id", prof_a_id);
         if (eA) throw eA;
       }
       await assignerEnseignantClasseDb(cidB, prof_a_id, profA.nom_complet || "", profA.titre || "M.").catch(() => {});
-    }
-    if (estPrimaire || String(profB.classe_id || "") === String(cidB) || !profB.classe_id) {
       if (estServeurActif) {
         const { error: eB } = await supabaseClient.from("profiles").update({ classe_id: cidA }).eq("id", prof_b_id);
         if (eB) throw eB;
       }
       await assignerEnseignantClasseDb(cidA, prof_b_id, profB.nom_complet || "", profB.titre || "M.").catch(() => {});
+    } else if (estServeurActif) {
+      if (profA.classe_id) {
+        await supabaseClient.from("profiles").update({ classe_id: null }).eq("id", prof_a_id).catch(() => {});
+      }
+      if (profB.classe_id) {
+        await supabaseClient.from("profiles").update({ classe_id: null }).eq("id", prof_b_id).catch(() => {});
+      }
     }
 
     const affs = await listerAffectationsEnseignants(ecole_id).catch(() => []);
@@ -3173,16 +3210,21 @@ async function permuterDeuxEnseignantsDb({
     if (Array.isArray(store.profiles)) {
       const pA = store.profiles.find(p => p.id === prof_a_id);
       const pB = store.profiles.find(p => p.id === prof_b_id);
-      if (pA && (estPrimaire || String(pA.classe_id || "") === String(cidA) || !pA.classe_id)) pA.classe_id = cidB;
-      if (pB && (estPrimaire || String(pB.classe_id || "") === String(cidB) || !pB.classe_id)) pB.classe_id = cidA;
+      if (estPrimaire) {
+        if (pA) pA.classe_id = cidB;
+        if (pB) pB.classe_id = cidA;
+      } else {
+        if (pA && pA.classe_id) pA.classe_id = null;
+        if (pB && pB.classe_id) pB.classe_id = null;
+      }
     }
-    if (Array.isArray(store.classes)) {
+    if (Array.isArray(store.classes) && estPrimaire) {
       const sClA = store.classes.find(c => c.id === cidA);
       const sClB = store.classes.find(c => c.id === cidB);
-      if (sClA && (estPrimaire || String(sClA.enseignant_id || "") === String(prof_a_id) || !sClA.enseignant_id)) {
+      if (sClA) {
         sClA.enseignant_id = prof_b_id; sClA.enseignant_nom = profB.nom_complet || ""; sClA.enseignant_titre = profB.titre || "M.";
       }
-      if (sClB && (estPrimaire || String(sClB.enseignant_id || "") === String(prof_b_id) || !sClB.enseignant_id)) {
+      if (sClB) {
         sClB.enseignant_id = prof_a_id; sClB.enseignant_nom = profA.nom_complet || ""; sClB.enseignant_titre = profA.titre || "M.";
       }
     }

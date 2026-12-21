@@ -2790,14 +2790,115 @@ function calculerRapportClasseEtendue(eleves, notesRows, niveauBase, ecole = nul
   };
 }
 
+const CYCLES_SECONDAIRE_OU_SUP_SAH = [
+  "college",
+  "lycee_general",
+  "lycee_technique",
+  "professionnel",
+  "centre_formation",
+  "superieur"
+];
+
+function estCycleSecondaireOuSupSah(cycleOuNiveau) {
+  const brut = String(cycleOuNiveau || "").trim();
+  if (!brut) return false;
+  const c = brut.toLowerCase();
+  if (CYCLES_SECONDAIRE_OU_SUP_SAH.includes(c)) return true;
+  if (c === "primaire" || c === "maternelle") return false;
+  if (typeof detecterTypeClasse === "function") {
+    const t = detecterTypeClasse(brut);
+    if (CYCLES_SECONDAIRE_OU_SUP_SAH.includes(t)) return true;
+    if (t === "primaire") return false;
+  }
+  if (typeof estCollege === "function" && estCollege(brut)) return true;
+  if (/^(l1|l2|l3|m1|m2|licence|master|doctorat|dut|bts)\b/i.test(c)) return true;
+  return false;
+}
+
+function estEnseignantSecondaireOuSup(profil, ecole = null, classes = null, affectations = null) {
+  if (!profil || profil.role !== "enseignant") return false;
+  const ecoleEff = ecole || profil.ecoles || null;
+  if (typeof estCompteEnseignantSolo === "function" && estCompteEnseignantSolo(ecoleEff || {}, profil)) {
+    return false;
+  }
+
+  const listeClasses = Array.isArray(classes) ? classes : [];
+  const estClasseSec = (cl) => {
+    if (!cl) return false;
+    if (estCycleSecondaireOuSupSah(cl.cycle_code || cl.cycle)) return true;
+    if (estCycleSecondaireOuSupSah(cl.niveau_base || cl.nom)) return true;
+    return false;
+  };
+  const estClassePrim = (cl) => {
+    if (!cl) return false;
+    const cCode = String(cl.cycle_code || cl.cycle || "").toLowerCase().trim();
+    if (cCode === "primaire") return true;
+    if (typeof detecterTypeClasse === "function" && detecterTypeClasse(cl.niveau_base || cl.nom) === "primaire") return true;
+    return false;
+  };
+
+  // 1. Vérifier les affectations connues de cet enseignant
+  if (Array.isArray(affectations) && affectations.length > 0) {
+    const affsProf = affectations.filter(a => a && String(a.enseignant_id || "") === String(profil.id || ""));
+    if (affsProf.length > 0) {
+      const aSec = affsProf.some(a => {
+        if (estCycleSecondaireOuSupSah(a.cycle_code)) return true;
+        const cl = listeClasses.find(c => String(c.id) === String(a.classe_id));
+        if (cl && estClasseSec(cl)) return true;
+        if (a.classe_nom && estCycleSecondaireOuSupSah(a.classe_nom)) return true;
+        return false;
+      });
+      if (aSec) return true;
+      const toutPrim = affsProf.every(a => {
+        if (String(a.cycle_code || "").toLowerCase().trim() === "primaire") return true;
+        const cl = listeClasses.find(c => String(c.id) === String(a.classe_id));
+        return Boolean(cl && estClassePrim(cl));
+      });
+      if (toutPrim) return false;
+    }
+  }
+
+  // 2. Vérifier une éventuelle classe héritée sur le profil
+  if (profil.classes && estClasseSec(profil.classes)) return true;
+  if (profil.classe_id && listeClasses.length > 0) {
+    const clProfil = listeClasses.find(c => String(c.id) === String(profil.classe_id));
+    if (clProfil) {
+      if (estClasseSec(clProfil)) return true;
+      if (estClassePrim(clProfil)) return false;
+    }
+  }
+  if (profil.classes && estClassePrim(profil.classes)) return false;
+
+  // 3. Vérifier le contexte de cycles de l'établissement
+  const ctx = (typeof resoudreContexteCyclesEcoleSah === "function" && ecoleEff)
+    ? resoudreContexteCyclesEcoleSah(ecoleEff, listeClasses)
+    : null;
+  if (ctx && Array.isArray(ctx.cycles) && ctx.cycles.length > 0) {
+    const aUnSec = ctx.cycles.some(estCycleSecondaireOuSupSah);
+    const aPrimaire = ctx.cycles.includes("primaire");
+    if (aUnSec && !aPrimaire) return true;
+    // Établissement multi-cycles (primaire + collège/lycée) :
+    // sans classe primaire titulaire attachée au compte, l'enseignant relève du mode sans classe fixe.
+    if (aUnSec && aPrimaire && !profil.classe_id) return true;
+  }
+
+  const typeEtab = String(ecoleEff?.type_etablissement || "").toLowerCase().trim();
+  if (estCycleSecondaireOuSupSah(typeEtab)) return true;
+  if (!profil.classe_id && profil.matiere) return true;
+  return false;
+}
+
 if (typeof window !== "undefined") {
   window.TYPES_ETABLISSEMENT_ETENDUS = TYPES_ETABLISSEMENT_ETENDUS;
   window.TYPES_MATIERE_ETENDUE = TYPES_MATIERE_ETENDUE;
   window.SPECIALITES_TECHNIQUES_CATALOGUE = SPECIALITES_TECHNIQUES_CATALOGUE;
   window.FILIERES_PRO_CATALOGUE = FILIERES_PRO_CATALOGUE;
   window.FORMATIONS_CENTRE_CATALOGUE = FORMATIONS_CENTRE_CATALOGUE;
+  window.CYCLES_SECONDAIRE_OU_SUP_SAH = CYCLES_SECONDAIRE_OU_SUP_SAH;
   window.estTypeEtendu = estTypeEtendu;
   window.estClasseEtendue = estClasseEtendue;
+  window.estCycleSecondaireOuSupSah = estCycleSecondaireOuSupSah;
+  window.estEnseignantSecondaireOuSup = estEnseignantSecondaireOuSup;
   window.decomposerNiveauEtendu = decomposerNiveauEtendu;
   window.construireCleOrganisationEtendue = construireCleOrganisationEtendue;
   window.getAnneeScolaireActiveEcole = getAnneeScolaireActiveEcole;
