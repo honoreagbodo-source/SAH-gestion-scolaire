@@ -1729,9 +1729,15 @@ function calculerRapportClasse(eleves, notesRows, niveauBase, ecole = null, opti
 
   const matieresComposeesSet = new Set();
   const maxNoteDetecteeParMatiere = {};
+  const matiereUniqueUp = options && options.matiereUniquement
+    ? String(options.matiereUniquement).toUpperCase().trim()
+    : "";
 
   (notesRows || []).forEach(r => {
     if (r.valeur === null || r.valeur === undefined || String(r.valeur).trim() === "" || isNaN(Number(r.valeur))) {
+      return;
+    }
+    if (matiereUniqueUp && String(r.matiere || "").toUpperCase().trim() !== matiereUniqueUp) {
       return;
     }
     const item = parEleve[r.eleve_id];
@@ -2520,6 +2526,24 @@ function calculerRapportClasseEtendue(eleves, notesRows, niveauBase, ecole = nul
   const reglesMap = {};
   regles.forEach(r => { reglesMap[r.nom] = r; });
 
+  const matiereUniqueUp = options && options.matiereUniquement
+    ? String(options.matiereUniquement).toUpperCase().trim()
+    : "";
+  if (matiereUniqueUp && !reglesMap[matiereUniqueUp]) {
+    const regleFallback = normaliserRegleMatiereEtendue({
+      nom: matiereUniqueUp,
+      coefficient: 1,
+      note_max: 20,
+      obligatoire: true,
+      compte_moyenne: true,
+      compte_classement: true
+    });
+    if (regleFallback) {
+      regles = [...regles, regleFallback];
+      reglesMap[matiereUniqueUp] = regleFallback;
+    }
+  }
+
   const parEleve = {};
   (eleves || []).forEach(e => {
     parEleve[e.id] = {
@@ -2543,6 +2567,7 @@ function calculerRapportClasseEtendue(eleves, notesRows, niveauBase, ecole = nul
     const item = parEleve[r.eleve_id];
     if (!item) return;
     const mNom = String(r.matiere || "").toUpperCase().trim();
+    if (matiereUniqueUp && mNom !== matiereUniqueUp) return;
     // Respect strict de la séparation : n'inclure que les matières de la configuration active (ou snapshot)
     if (!reglesMap[mNom]) return;
     const typeNote = String(r.type_note || "COMPOSITION").toUpperCase().trim();
@@ -2613,13 +2638,21 @@ function calculerRapportClasseEtendue(eleves, notesRows, niveauBase, ecole = nul
         rang: null
       };
 
-      if (compteMoy && coeff > 0) {
-        item.totalPondere += moyCoef;
-        item.totalCoeffs += coeff;
-      }
-      if (compteMoy && compteClass && coeff > 0) {
-        item.totalPondereClassement += moyCoef;
-        item.totalCoeffsClassement += coeff;
+      if (matiereUniqueUp) {
+        const coeffEff = coeff > 0 ? coeff : 1;
+        item.totalPondere += moySur20 * coeffEff;
+        item.totalCoeffs += coeffEff;
+        item.totalPondereClassement += moySur20 * coeffEff;
+        item.totalCoeffsClassement += coeffEff;
+      } else {
+        if (compteMoy && coeff > 0) {
+          item.totalPondere += moyCoef;
+          item.totalCoeffs += coeff;
+        }
+        if (compteMoy && compteClass && coeff > 0) {
+          item.totalPondereClassement += moyCoef;
+          item.totalCoeffsClassement += coeff;
+        }
       }
     });
     item.total = Number(item.totalPondere.toFixed(2));
