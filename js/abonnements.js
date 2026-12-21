@@ -1082,13 +1082,20 @@ function estCompteEnseignantSolo(ecole, profilExplicite = null) {
     if (pe && typeof pe === "object") ecoleObj = { ...pe, ...(ecoleObj || {}) };
   }
 
-  // Un enseignant rattaché à une classe de Collège ou avec des matières n'est JAMAIS un Enseignant Solo
-  const niveauClasseProfil = profil?.classes?.niveau_base || "";
+  if (profil && profil.est_solo === true) {
+    return true;
+  }
+
+  // Un enseignant rattaché à une classe Collège / Lycée / Pro / Centre / Supérieur ou avec des matières n'est JAMAIS un Enseignant Solo
+  const niveauClasseProfil = profil?.classes?.niveau_base || profil?.classes?.nom || "";
+  const typeEtabObj = ecoleObj?.type_etablissement || "";
   const estProfCollegeProfil = Boolean(
-    profil && (
+    (typeof estCycleSecondaireOuSupSah === "function" && estCycleSecondaireOuSupSah(typeEtabObj)) ||
+    (profil && (
       (profil.matiere && String(profil.matiere).trim() !== "") ||
-      (niveauClasseProfil && typeof estCollege === "function" && estCollege(niveauClasseProfil))
-    )
+      (niveauClasseProfil && typeof estCollege === "function" && estCollege(niveauClasseProfil)) ||
+      (niveauClasseProfil && typeof estCycleSecondaireOuSupSah === "function" && estCycleSecondaireOuSupSah(niveauClasseProfil))
+    ))
   );
   if (estProfCollegeProfil) {
     return false;
@@ -1106,13 +1113,19 @@ function estCompteEnseignantSolo(ecole, profilExplicite = null) {
     return false;
   }
 
-  // Un compte enseignant du primaire rattaché à une classe isolée en mode gratuit (hors école existante)
-  if (profil && (profil.role === "enseignant" || profil.demande_role === "enseignant")) {
-    return true;
-  }
-
   const nomUp = String(ecoleObj?.nom || "").toUpperCase().trim();
   if (nomUp.startsWith("CLASSE INDÉPENDANTE") || nomUp.startsWith("CLASSE INDEPENDANTE")) {
+    return true;
+  }
+  if (nomUp && nomUp !== "ÉTABLISSEMENT SCOLAIRE") {
+    return false;
+  }
+  if (profil && profil.est_solo === false) {
+    return false;
+  }
+
+  // Un compte enseignant du primaire rattaché à une classe isolée en mode gratuit (hors école existante)
+  if (profil && (profil.role === "enseignant" || profil.demande_role === "enseignant")) {
     return true;
   }
 
