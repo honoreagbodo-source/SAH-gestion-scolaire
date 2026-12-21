@@ -41,6 +41,41 @@ async function init(){
     ECOLE_DATA = ec;
     NB_ELEVES_TOTAL = await compterElevesEcole(ECOLE_CHOISIE_ID);
   }
+  if (MON_PROFIL.role === "enseignant") {
+    const estSoloInit = typeof estCompteEnseignantSolo === "function" && estCompteEnseignantSolo(ECOLE_DATA || MON_PROFIL.ecoles, MON_PROFIL);
+    if (!estSoloInit) {
+      let classesCheck = [];
+      let affsCheck = [];
+      try {
+        if (ECOLE_CHOISIE_ID && typeof listerClasses === "function") classesCheck = await listerClasses(ECOLE_CHOISIE_ID);
+      } catch (_) {}
+      try {
+        if (ECOLE_CHOISIE_ID && typeof listerMesAffectationsEnseignant === "function") {
+          affsCheck = await listerMesAffectationsEnseignant(MON_PROFIL, ECOLE_CHOISIE_ID);
+        }
+      } catch (_) {}
+      const estEnsSec = (typeof estEnseignantSecondaireOuSup === "function" && estEnseignantSecondaireOuSup(MON_PROFIL, ECOLE_DATA, classesCheck, affsCheck)) || !MON_PROFIL.classe_id;
+      if (estEnsSec) {
+        if (typeof window.rafraichirSidebarRoleEnseignant === "function") {
+          window.rafraichirSidebarRoleEnseignant(true);
+        }
+        document.getElementById("contenuPage").innerHTML = `
+          <div class="carte" style="text-align:center;padding:34px 22px;max-width:620px;margin:20px auto;">
+            <div style="font-size:40px;margin-bottom:10px;">⛔</div>
+            <h3 style="margin:0 0 10px 0;color:var(--navy);">Inscription réservée à la secrétaire et au directeur</h3>
+            <p style="color:var(--muted);font-size:14px;line-height:1.55;margin:0 0 18px 0;">
+              À partir du Collège, les enseignants n'inscrivent pas d'élèves et ne sont rattachés à aucune classe fixe.
+              La secrétaire et le directeur gèrent les inscriptions. Vous pouvez consulter les effectifs de toute l'école en lecture seule.
+            </p>
+            <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
+              <a href="eleves.html" class="btn btn-or">👥 Voir les effectifs de l'école</a>
+              <a href="index.html?vue=dashboard" class="btn btn-fantome">🏠 Retour au tableau de bord</a>
+            </div>
+          </div>`;
+        return;
+      }
+    }
+  }
   afficherFormulaire();
   await chargerClasses();
 }
@@ -350,6 +385,11 @@ async function validerInscriptionEleve(forcerHomonyme = false) {
   try {
     if (!CLASSES.some(c => c.id === d.classeId)) {
       throw new Error("La classe sélectionnée n'appartient pas à votre établissement.");
+    }
+    const estSoloVal = typeof estCompteEnseignantSolo === "function" && estCompteEnseignantSolo(ECOLE_DATA || MON_PROFIL?.ecoles, MON_PROFIL);
+    const estEnsSecVal = MON_PROFIL?.role === "enseignant" && !estSoloVal && typeof estEnseignantSecondaireOuSup === "function" && estEnseignantSecondaireOuSup(MON_PROFIL, ECOLE_DATA, CLASSES);
+    if (estEnsSecVal) {
+      throw new Error("À partir du Collège, la secrétaire et le directeur gèrent l'inscription des élèves.");
     }
     if (MON_PROFIL?.role === "enseignant" && d.classeId !== MON_PROFIL.classe_id) {
       throw new Error("Un enseignant ne peut inscrire un élève que dans sa propre classe.");

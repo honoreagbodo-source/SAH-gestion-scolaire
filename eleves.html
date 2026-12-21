@@ -160,9 +160,11 @@ let ELEVES_ACTUELS = [];
 let MES_AFFECTATIONS_ENS = [];
 let CLASSES_AUTORISEES_ENS = [];
 let EST_ENS_MULTI_OU_COLLEGE = false;
+let EST_ENS_SECONDAIRE_SUP = false;
 
 function _estClasseSecondaireOuSupEleves(niveauBase) {
   if (!niveauBase) return false;
+  if (typeof estCycleSecondaireOuSupSah === "function" && estCycleSecondaireOuSupSah(niveauBase)) return true;
   if (typeof estCollege === "function" && estCollege(niveauBase)) return true;
   if (typeof estClasseEtendue === "function" && estClasseEtendue(niveauBase)) return true;
   if (typeof detecterTypeClasse === "function") {
@@ -177,6 +179,7 @@ function _estClasseAutoriseePourProf(classeId) {
   if (CLASSES_AUTORISEES_ENS.length > 0) {
     return CLASSES_AUTORISEES_ENS.some(c => String(c.id) === String(classeId));
   }
+  if (EST_ENS_SECONDAIRE_SUP) return false;
   return Boolean(MON_PROFIL?.classe_id && String(MON_PROFIL.classe_id) === String(classeId));
 }
 
@@ -221,6 +224,7 @@ async function init() {
     const estSolo = typeof estCompteEnseignantSolo === "function" && estCompteEnseignantSolo(ECOLE_ACTUELLE_DATA || MON_PROFIL.ecoles, MON_PROFIL);
     MES_AFFECTATIONS_ENS = [];
     CLASSES_AUTORISEES_ENS = [];
+    let toutesClassesEc = [];
     if (!estSolo && MON_PROFIL.ecole_id) {
       if (typeof listerMesAffectationsEnseignant === "function") {
         try {
@@ -230,14 +234,37 @@ async function init() {
         }
       }
       try {
-        const toutesClassesEc = await listerClasses(MON_PROFIL.ecole_id);
-        const idsAutorises = new Set();
-        MES_AFFECTATIONS_ENS.filter(a => a && a.actif !== false && a.classe_id).forEach(a => idsAutorises.add(String(a.classe_id)));
-        if (MON_PROFIL.classe_id) idsAutorises.add(String(MON_PROFIL.classe_id));
-        CLASSES_AUTORISEES_ENS = (toutesClassesEc || []).filter(c => idsAutorises.has(String(c.id)));
+        toutesClassesEc = await listerClasses(MON_PROFIL.ecole_id) || [];
       } catch (_) {
-        CLASSES_AUTORISEES_ENS = [];
+        toutesClassesEc = [];
       }
+    }
+
+    EST_ENS_SECONDAIRE_SUP = Boolean(
+      !estSolo &&
+      typeof estEnseignantSecondaireOuSup === "function" &&
+      estEnseignantSecondaireOuSup(MON_PROFIL, ECOLE_ACTUELLE_DATA, toutesClassesEc, MES_AFFECTATIONS_ENS)
+    );
+    if (EST_ENS_SECONDAIRE_SUP && typeof window.rafraichirSidebarRoleEnseignant === "function") {
+      window.rafraichirSidebarRoleEnseignant(true);
+    }
+
+    if (EST_ENS_SECONDAIRE_SUP) {
+      // À partir du Collège : l'enseignant consulte les effectifs de TOUTE l'école (en lecture seule)
+      CLASSES_AUTORISEES_ENS = typeof trierClassesOrdreScolaire === "function"
+        ? trierClassesOrdreScolaire(toutesClassesEc)
+        : toutesClassesEc;
+      EST_ENS_MULTI_OU_COLLEGE = true;
+      definirEnTete("Effectifs de toute l'école", "Consultation uniquement — la secrétaire et le directeur gèrent l'inscription des élèves");
+      await afficherSelecteurClasse();
+      return;
+    }
+
+    if (!estSolo && toutesClassesEc.length > 0) {
+      const idsAutorises = new Set();
+      MES_AFFECTATIONS_ENS.filter(a => a && a.actif !== false && a.classe_id).forEach(a => idsAutorises.add(String(a.classe_id)));
+      if (MON_PROFIL.classe_id) idsAutorises.add(String(MON_PROFIL.classe_id));
+      CLASSES_AUTORISEES_ENS = toutesClassesEc.filter(c => idsAutorises.has(String(c.id)));
     }
 
     EST_ENS_MULTI_OU_COLLEGE = Boolean(
@@ -254,7 +281,7 @@ async function init() {
         document.getElementById("contenuPage").innerHTML = '<div class="carte">⚠️ Aucune classe attribuée à votre compte. Contactez votre directeur.</div>';
         return;
       }
-      definirEnTete("Effectifs & Élèves de mes classes", "Consultez l'effectif de chaque classe où vous enseignez et changez de classe librement");
+      definirEnTete("Effectifs & Élèves de mes classes", "Consultez l'effectif de chaque classe et changez de classe librement");
       await afficherSelecteurClasse();
       return;
     }
@@ -359,9 +386,9 @@ async function onChangeEcoleSel() {
     document.getElementById("selEcole").value = MON_PROFIL.ecole_id || "";
   }
   const selClasse = document.getElementById("selClasse");
-  selClasse.innerHTML = isEnseignant
+  selClasse.innerHTML = (isEnseignant && !EST_ENS_SECONDAIRE_SUP)
     ? '<option value="">-- Vue générale : effectifs de mes classes --</option>'
-    : '<option value="">-- Vue générale : effectifs de toutes les classes --</option>';
+    : '<option value="">-- Vue générale : effectifs de toute l\'école --</option>';
   if (!ecoleId) { selClasse.disabled = true; return; }
   if (!ECOLE_ACTUELLE_DATA || String(ECOLE_ACTUELLE_DATA.id || "") !== String(ecoleId)) {
     try {
@@ -446,9 +473,9 @@ async function afficherVueEnsembleEffectifs(ecoleId, classes) {
     elevesEcole = [];
   }
 
-  const estVueEnseignant = MON_PROFIL?.role === "enseignant";
+  const estVueRestreinteProf = MON_PROFIL?.role === "enseignant" && !EST_ENS_SECONDAIRE_SUP;
   const idsClassesSet = new Set(classes.map(c => String(c.id)));
-  const elevesPerimetre = estVueEnseignant
+  const elevesPerimetre = estVueRestreinteProf
     ? elevesEcole.filter(e => e.classe_id && idsClassesSet.has(String(e.classe_id)))
     : elevesEcole;
 
@@ -469,17 +496,22 @@ async function afficherVueEnsembleEffectifs(ecoleId, classes) {
     const pctG = nb > 0 ? Math.round((nbG / nb) * 100) : 0;
     return { c, nb, nbF, nbG, nbNP, pctF, pctG };
   });
-  const sansCl = estVueEnseignant ? [] : elevesPerimetre.filter(e => !e.classe_id || !idsClassesSet.has(String(e.classe_id)));
+  const sansCl = estVueRestreinteProf ? [] : elevesPerimetre.filter(e => !e.classe_id || !idsClassesSet.has(String(e.classe_id)));
   const nbSCF = sansCl.filter(e => normaliserSexe(e.sexe) === "F").length;
   const nbSCG = sansCl.filter(e => normaliserSexe(e.sexe) === "M").length;
   const nbSCNP = Math.max(0, sansCl.length - nbSCF - nbSCG);
+
+  const estVueEnseignant = estVueRestreinteProf;
+  const sousTitreEffectifs = (MON_PROFIL?.role === "enseignant" && EST_ENS_SECONDAIRE_SUP)
+    ? `Consultation uniquement — la secrétaire et le directeur gèrent l'inscription et la modification des élèves.${nonPrecEc > 0 ? ` (${nonPrecEc} sexe non précisé)` : ""}`
+    : `Cliquez sur une classe pour ouvrir la liste des élèves et télécharger le PDF officiel.${nonPrecEc > 0 ? ` (${nonPrecEc} sexe non précisé)` : ""}`;
 
   cible.innerHTML = `
     <div class="carte">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:14px;padding-bottom:16px;border-bottom:1px solid var(--border,#E2E8F0);">
         <div>
-          <h3 style="margin:0 0 4px 0;color:var(--navy);font-size:17px;">📊 ${estVueEnseignant ? `Effectifs de mes classes (${classes.length})` : "Effectifs de toutes les classes"} — ${escapeHtml(nomEc)}</h3>
-          <p style="margin:0;color:var(--muted);font-size:12.5px;">Cliquez sur une classe pour ouvrir la liste des élèves et télécharger le PDF officiel.${nonPrecEc > 0 ? ` (${nonPrecEc} sexe non précisé)` : ""}</p>
+          <h3 style="margin:0 0 4px 0;color:var(--navy);font-size:17px;">📊 ${estVueEnseignant ? `Effectifs de mes classes (${classes.length})` : "Effectifs de toute l'école"} — ${escapeHtml(nomEc)}</h3>
+          <p style="margin:0;color:var(--muted);font-size:12.5px;">${sousTitreEffectifs}</p>
         </div>
         <div class="effectif-synthese-wrap" style="max-width:440px;">
           <div class="grille-stats">
@@ -617,7 +649,7 @@ async function rendrePage(cibleId) {
   }
   CLASSE_ACTUELLE_DATA = classeTrouvee ? { ...classeTrouvee } : { id: CLASSE_ACTUELLE, nom: "Classe" };
   
-  if (MON_PROFIL.role === "enseignant" && (!_estClasseSecondaireOuSupEleves(CLASSE_ACTUELLE_DATA.niveau_base) || !CLASSE_ACTUELLE_DATA.enseignant_nom)) {
+  if (MON_PROFIL.role === "enseignant" && !EST_ENS_SECONDAIRE_SUP && !_estClasseSecondaireOuSupEleves(CLASSE_ACTUELLE_DATA.niveau_base)) {
     CLASSE_ACTUELLE_DATA.enseignant_nom = MON_PROFIL.nom_complet;
     CLASSE_ACTUELLE_DATA.enseignant_titre = MON_PROFIL.titre || "M.";
   }
@@ -728,7 +760,7 @@ async function rendrePage(cibleId) {
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
           ${(MON_PROFIL.role !== "enseignant" || EST_ENS_MULTI_OU_COLLEGE) ? `
             <button type="button" class="btn btn-fantome" onclick="selectionnerClasseApercu('')" style="display:inline-flex;align-items:center;gap:6px;padding:9px 14px;font-weight:700;">
-              ← ${MON_PROFIL.role === "enseignant" ? "Toutes mes classes" : "Toutes les classes"}
+              ← ${(MON_PROFIL.role === "enseignant" && !EST_ENS_SECONDAIRE_SUP) ? "Toutes mes classes" : "Toutes les classes"}
             </button>
           ` : ''}
           ${["super_admin", "directeur", "secretaire"].includes(MON_PROFIL.role) ? `
@@ -775,7 +807,7 @@ async function lancerTelechargerListeClasse() {
     classeObj = classes.find(c => c.id === CLASSE_ACTUELLE) || { id: CLASSE_ACTUELLE, nom: "Classe" };
   }
 
-  if (MON_PROFIL?.role === "enseignant" && (!_estClasseSecondaireOuSupEleves(classeObj.niveau_base) || !classeObj.enseignant_nom)) {
+  if (MON_PROFIL?.role === "enseignant" && !EST_ENS_SECONDAIRE_SUP && !_estClasseSecondaireOuSupEleves(classeObj.niveau_base)) {
     classeObj.enseignant_nom = MON_PROFIL.nom_complet;
     classeObj.enseignant_titre = MON_PROFIL.titre || "M.";
   }

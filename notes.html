@@ -358,6 +358,11 @@ function _estModeAffectationsFlexiblesActif() {
   return Boolean(MON_PROFIL && MON_PROFIL.role === "enseignant" && !estSolo && Array.isArray(MES_AFFECTATIONS_ENS) && MES_AFFECTATIONS_ENS.length > 0);
 }
 
+function _estEnseignantRestreintSesClasses() {
+  const estSolo = typeof estCompteEnseignantSolo === "function" && estCompteEnseignantSolo(ECOLE_ACTUELLE || MON_PROFIL?.ecoles, MON_PROFIL);
+  return Boolean(MON_PROFIL && MON_PROFIL.role === "enseignant" && !estSolo);
+}
+
 function _getMatieresAutoriseesClassePourProf(classe, matieresBase = []) {
   if (!_estModeAffectationsFlexiblesActif() || !classe) return matieresBase;
   const affCl = MES_AFFECTATIONS_ENS.filter(a => a && a.actif !== false && String(a.classe_id) === String(classe.id) && a.peut_saisir !== false);
@@ -596,7 +601,12 @@ async function init() {
 
   // Mode Direction / Secrétariat / Super Admin OU enseignant avec affectations flexibles (ou sans classe fixe)
   if (["secretaire", "directeur", "super_admin"].includes(MON_PROFIL.role) || !MON_PROFIL.classe_id || _estModeAffectationsFlexiblesActif()) {
-    const sousTitreSel = _estModeAffectationsFlexiblesActif()
+    const estEnsRestreint = _estEnseignantRestreintSesClasses();
+    if (estEnsRestreint && typeof window.rafraichirSidebarRoleEnseignant === "function") {
+      const estSecInit = typeof estEnseignantSecondaireOuSup === "function" && estEnseignantSecondaireOuSup(MON_PROFIL, ECOLE_ACTUELLE, null, MES_AFFECTATIONS_ENS);
+      if (estSecInit) window.rafraichirSidebarRoleEnseignant(true);
+    }
+    const sousTitreSel = (_estModeAffectationsFlexiblesActif() || estEnsRestreint)
       ? "Choisissez parmi vos classes et matières attribuées"
       : "Choisissez la classe et la période d'évaluation";
     definirEnTete("Saisie des notes", sousTitreSel);
@@ -765,13 +775,21 @@ async function onChangeEcoleDirection(estInitialisation = false) {
   const brutes = await listerClasses(ECOLE_ID);
   let classesFiltrees = trierClassesOrdreScolaire(brutes);
 
-  // Restriction stricte : l'enseignant en mode affectations flexibles voit UNIQUEMENT ses classes attribuées
-  if (_estModeAffectationsFlexiblesActif()) {
+  // Restriction stricte : tout enseignant (non Solo) voit UNIQUEMENT ses classes attribuées (zéro classe si aucune affectation)
+  const estEnsRestreint = _estEnseignantRestreintSesClasses();
+  if (estEnsRestreint) {
     const idsAutorises = new Set(
-      MES_AFFECTATIONS_ENS
+      (MES_AFFECTATIONS_ENS || [])
         .filter(a => a && a.actif !== false && a.peut_saisir !== false)
         .map(a => String(a.classe_id))
     );
+    const estSec = typeof estEnseignantSecondaireOuSup === "function" && estEnseignantSecondaireOuSup(MON_PROFIL, ECOLE_ACTUELLE, brutes, MES_AFFECTATIONS_ENS);
+    if (estSec && typeof window.rafraichirSidebarRoleEnseignant === "function") {
+      window.rafraichirSidebarRoleEnseignant(true);
+    }
+    if (!estSec && MON_PROFIL?.classe_id) {
+      idsAutorises.add(String(MON_PROFIL.classe_id));
+    }
     classesFiltrees = classesFiltrees.filter(c => idsAutorises.has(String(c.id)));
   }
   CLASSES_ECOLE = classesFiltrees;
@@ -780,12 +798,12 @@ async function onChangeEcoleDirection(estInitialisation = false) {
   if (!select) return;
 
   if (CLASSES_ECOLE.length === 0) {
-    select.innerHTML = _estModeAffectationsFlexiblesActif()
+    select.innerHTML = (_estModeAffectationsFlexiblesActif() || estEnsRestreint)
       ? '<option value="">-- Aucune classe attribuée --</option>'
       : '<option value="">-- Aucune classe créée --</option>';
     CLASSE = null;
     document.getElementById("barreProgressionClasse").innerHTML = "";
-    document.getElementById("zoneSaisie").innerHTML = _estModeAffectationsFlexiblesActif()
+    document.getElementById("zoneSaisie").innerHTML = (_estModeAffectationsFlexiblesActif() || estEnsRestreint)
       ? `<div class="carte empty">⚠️ Aucune classe active avec droit de saisie n'est actuellement attribuée à votre compte. Contactez votre directeur.</div>`
       : `<div class="carte empty">
           <p style="margin-bottom:12px;">Aucune classe n'est encore créée pour cet établissement.</p>
@@ -964,11 +982,15 @@ async function chargerSaisieDirection() {
     const carteSel = document.getElementById("carteSelecteursDirection");
     if (carteSel) carteSel.style.display = "block";
     document.getElementById("barreProgressionClasse").innerHTML = "";
+    const estEnsSecNotes = typeof estEnseignantSecondaireOuSup === "function" && estEnseignantSecondaireOuSup(MON_PROFIL, ECOLE_ACTUELLE, CLASSES_ECOLE, MES_AFFECTATIONS_ENS);
     document.getElementById("zoneSaisie").innerHTML = `
       <div class="carte empty">
         <p style="margin-bottom:12px;">Aucun élève n'est inscrit dans la classe <b>${escapeHtml(CLASSE.nom)}</b>.</p>
-        <a href="inscription-eleve.html" class="btn btn-or btn-sm">📝 Inscrire un élève</a>
-        <a href="eleves.html" class="btn btn-fantome btn-sm">👥 Gérer les élèves</a>
+        ${estEnsSecNotes
+          ? `<p style="font-size:12.5px;color:var(--muted);margin-bottom:12px;">La secrétaire et le directeur gèrent l'inscription des élèves.</p>
+             <a href="eleves.html" class="btn btn-fantome btn-sm">👥 Voir les effectifs de l'école</a>`
+          : `<a href="inscription-eleve.html" class="btn btn-or btn-sm">📝 Inscrire un élève</a>
+             <a href="eleves.html" class="btn btn-fantome btn-sm">👥 Gérer les élèves</a>`}
       </div>`;
     return;
   }

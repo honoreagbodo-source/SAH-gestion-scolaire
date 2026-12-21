@@ -825,7 +825,12 @@ async function afficherAccueil(profilExplicite = null){
   const ecoleNom = (typeof extraireNomEcole === "function")
     ? extraireNomEcole(ecoleActive || profil.ecoles, "ÉTABLISSEMENT SCOLAIRE")
     : (ecoleActive?.nom || profil.ecoles?.nom || "ÉTABLISSEMENT SCOLAIRE");
-  const classeNom = profil.classes ? `Classe ${profil.classes.nom}` : "";
+  const estEnsSecSupDash = Boolean(
+    isEnseignant &&
+    typeof estEnseignantSecondaireOuSup === "function" &&
+    estEnseignantSecondaireOuSup(profil, ecoleActive || profil.ecoles)
+  );
+  const classeNom = (profil.classes && !estEnsSecSupDash) ? `Classe ${profil.classes.nom}` : "";
   const initiales = (profil.nom_complet || "U").split(" ").filter(Boolean).map(w => w[0]).join("").toUpperCase().slice(0, 2) || "SA";
 
   const maintenant = new Date();
@@ -843,7 +848,7 @@ async function afficherAccueil(profilExplicite = null){
             <h2>Bonjour, ${esc(profil.titre ? profil.titre + " " : "")}${esc(profil.nom_complet || "")}</h2>
             <div class="dashboard-header-meta">
               <span><b>${isSuperAdmin ? (estVueReseauGlobal ? "Réseau Scolaire Global (Fondateur)" : esc(ecoleNom)) : esc(ecoleNom)}</b></span>
-              ${classeNom ? `<span>· <b>${esc(classeNom)}</b></span>` : ""}
+              <span id="cockpitClasseNomMeta">${classeNom ? `· <b>${esc(classeNom)}</b>` : ""}</span>
               <span>· ${esc(roleLabel.replace(/^[^\wÀ-ÿ]+\s*/, ''))}</span>
               <span>· Année 2026-2027</span>
             </div>
@@ -1043,15 +1048,15 @@ async function afficherAccueil(profilExplicite = null){
         ` : `
           <!-- KPIS POUR ÉCOLE ACTIVE OU PROFIL ÉTABLISSEMENT -->
           ${isEnseignant ? `
-            <!-- VUE ENSEIGNANT : MISE EN VALEUR DE L'EFFECTIF DE LA CLASSE (IDENTIQUE AU DIRECTEUR) -->
-            <a href="eleves.html" class="kpi-carre-pro" id="carreElevesInscrits" title="Consulter la liste complète des élèves de mes classes" style="background:linear-gradient(135deg, #0A192F 0%, #162C4E 100%);border-color:#0A192F;color:#FFFFFF;min-height:132px;box-shadow:0 10px 24px -8px rgba(10,25,47,0.35);">
+            <!-- VUE ENSEIGNANT : MISE EN VALEUR DE L'EFFECTIF -->
+            <a href="eleves.html" class="kpi-carre-pro" id="carreElevesInscrits" title="${estEnsSecSupDash ? "Consulter les effectifs de toute l'école" : "Consulter la liste complète des élèves de mes classes"}" style="background:linear-gradient(135deg, #0A192F 0%, #162C4E 100%);border-color:#0A192F;color:#FFFFFF;min-height:132px;box-shadow:0 10px 24px -8px rgba(10,25,47,0.35);">
               <div class="kpi-carre-corps" style="width:100%;">
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-                  <span class="kpi-carre-libelle" id="kpiLibelleEffectifEns" style="color:#FDBA74;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;font-size:11.5px;">${profil.classes ? `Effectif · ${esc(profil.classes.nom)}` : "Effectif de mes classes"}</span>
+                  <span class="kpi-carre-libelle" id="kpiLibelleEffectifEns" style="color:#FDBA74;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;font-size:11.5px;">${estEnsSecSupDash ? "Effectif total de l'école" : (profil.classes ? `Effectif · ${esc(profil.classes.nom)}` : "Effectif de mes classes")}</span>
                   <span style="font-size:18px;">👥</span>
                 </div>
                 <div class="kpi-carre-valeur" id="kpiNbEleves" style="font-size:34px;line-height:1.1;font-weight:800;color:#FFFFFF;font-variant-numeric:tabular-nums;margin:8px 0 6px 0;">...</div>
-                <span class="kpi-carre-sous-titre" id="kpiSousTitreEffectifEns" style="color:#E2E8F0;font-weight:600;">Consulter la liste des élèves →</span>
+                <span class="kpi-carre-sous-titre" id="kpiSousTitreEffectifEns" style="color:#E2E8F0;font-weight:600;">${estEnsSecSupDash ? "Voir les effectifs par classe →" : "Consulter la liste des élèves →"}</span>
               </div>
             </a>
 
@@ -1498,12 +1503,21 @@ async function afficherAccueil(profilExplicite = null){
                   </span>
                   <span>→</span>
                 </a>
-                <a href="inscription-eleve.html" class="btn-action-rapide">
+                ${estEnsSecSupDash ? `
+                <a href="eleves.html" class="btn-action-rapide">
+                  <span class="btn-action-rapide-gauche">
+                    <span>👥</span> <span>Voir les effectifs de l'école</span>
+                  </span>
+                  <span>→</span>
+                </a>
+                ` : `
+                <a href="inscription-eleve.html" id="btnActionRapideInscriptionEleve" class="btn-action-rapide">
                   <span class="btn-action-rapide-gauche">
                     <span>👤</span> <span>Inscrire un nouvel élève</span>
                   </span>
                   <span>→</span>
                 </a>
+                `}
                 <a href="resultats.html" class="btn-action-rapide">
                   <span class="btn-action-rapide-gauche">
                     <span>📊</span> <span>Consulter les résultats & relevés</span>
@@ -1643,6 +1657,10 @@ async function afficherAccueil(profilExplicite = null){
         const estSoloEns = typeof estCompteEnseignantSolo === "function" && estCompteEnseignantSolo(ecoleActive || profil.ecoles, profil);
         if (profil.role === "enseignant") {
           const ecoleCibleEns = ecoleActive?.id || profil.ecole_id;
+          let classesEnsCheck = [];
+          if (ecoleCibleEns && typeof listerClasses === "function") {
+            try { classesEnsCheck = await listerClasses(ecoleCibleEns) || []; } catch (_) {}
+          }
           if (!estSoloEns && typeof listerMesAffectationsEnseignant === "function") {
             try {
               affectationsEns = await listerMesAffectationsEnseignant(profil, ecoleCibleEns) || [];
@@ -1650,16 +1668,23 @@ async function afficherAccueil(profilExplicite = null){
               affectationsEns = [];
             }
           }
-          const idsSet = new Set();
-          if (profil.classe_id) idsSet.add(String(profil.classe_id));
-          affectationsEns
-            .filter(a => a && a.classe_id && a.statut !== "inactif")
-            .forEach(a => idsSet.add(String(a.classe_id)));
-          idsClassesEns = Array.from(idsSet);
-          if (idsClassesEns.length === 1) {
-            qEleves = qEleves.eq("classe_id", idsClassesEns[0]);
-          } else if (idsClassesEns.length > 1) {
-            qEleves = qEleves.in("classe_id", idsClassesEns);
+          const estSecTop = Boolean(
+            !estSoloEns &&
+            typeof estEnseignantSecondaireOuSup === "function" &&
+            estEnseignantSecondaireOuSup(profil, ecoleActive || profil.ecoles, classesEnsCheck, affectationsEns)
+          );
+          if (!estSecTop) {
+            const idsSet = new Set();
+            if (profil.classe_id) idsSet.add(String(profil.classe_id));
+            affectationsEns
+              .filter(a => a && a.classe_id && a.statut !== "inactif")
+              .forEach(a => idsSet.add(String(a.classe_id)));
+            idsClassesEns = Array.from(idsSet);
+            if (idsClassesEns.length === 1) {
+              qEleves = qEleves.eq("classe_id", idsClassesEns[0]);
+            } else if (idsClassesEns.length > 1) {
+              qEleves = qEleves.in("classe_id", idsClassesEns);
+            }
           }
         }
 
@@ -1685,6 +1710,7 @@ async function afficherAccueil(profilExplicite = null){
         let idsClassesEns = [];
         let affectationsEns = [];
         let classesEcoleMap = new Map();
+        let classesEcoleListe = [];
         const estSoloEns = typeof estCompteEnseignantSolo === "function" && estCompteEnseignantSolo(ecoleActive || profil.ecoles, profil);
         const ecoleCibleEns = ecoleActive?.id || profil.ecole_id;
 
@@ -1697,23 +1723,41 @@ async function afficherAccueil(profilExplicite = null){
         }
         if (ecoleCibleEns && typeof listerClasses === "function") {
           try {
-            const clsListe = await listerClasses(ecoleCibleEns) || [];
-            clsListe.forEach(c => {
+            classesEcoleListe = await listerClasses(ecoleCibleEns) || [];
+            classesEcoleListe.forEach(c => {
               if (c && c.id) classesEcoleMap.set(String(c.id), c);
             });
           } catch (_) {}
         }
 
+        const estEnsSecAsync = Boolean(
+          !estSoloEns &&
+          typeof estEnseignantSecondaireOuSup === "function" &&
+          estEnseignantSecondaireOuSup(profil, ecoleActive || profil.ecoles, classesEcoleListe, affectationsEns)
+        );
+        if (estEnsSecAsync) {
+          if (typeof window.rafraichirSidebarRoleEnseignant === "function") {
+            window.rafraichirSidebarRoleEnseignant(true);
+          }
+          const cockpitMetaCl = document.getElementById("cockpitClasseNomMeta");
+          if (cockpitMetaCl) cockpitMetaCl.textContent = "";
+          const btnInscRapide = document.getElementById("btnActionRapideInscriptionEleve");
+          if (btnInscRapide) btnInscRapide.style.display = "none";
+        }
+
         const idsSet = new Set();
-        if (profil.classe_id) idsSet.add(String(profil.classe_id));
+        if (!estEnsSecAsync && profil.classe_id) idsSet.add(String(profil.classe_id));
         affectationsEns
-          .filter(a => a && a.classe_id && a.statut !== "inactif")
+          .filter(a => a && a.classe_id && a.actif !== false && a.statut !== "inactif")
           .forEach(a => idsSet.add(String(a.classe_id)));
         idsClassesEns = Array.from(idsSet).filter(id => classesEcoleMap.size === 0 || classesEcoleMap.has(String(id)) || String(id) === String(profil.classe_id || ""));
 
         const elLibelleEff = document.getElementById("kpiLibelleEffectifEns");
         const elSousTitreEff = document.getElementById("kpiSousTitreEffectifEns");
-        if (idsClassesEns.length > 1) {
+        if (estEnsSecAsync) {
+          if (elLibelleEff) elLibelleEff.textContent = "Effectif total de l'école";
+          if (elSousTitreEff) elSousTitreEff.textContent = "Voir les effectifs par classe →";
+        } else if (idsClassesEns.length > 1) {
           if (elLibelleEff) elLibelleEff.textContent = `Effectifs · ${idsClassesEns.length} classes`;
           if (elSousTitreEff) elSousTitreEff.textContent = "Voir l'effectif de chaque classe →";
         } else if (idsClassesEns.length === 1) {
@@ -1721,18 +1765,44 @@ async function afficherAccueil(profilExplicite = null){
           if (elLibelleEff && clUnique?.nom) elLibelleEff.textContent = `Effectif · ${clUnique.nom}`;
         }
 
-        if (idsClassesEns.length === 0) {
+        // Effectifs affichés : toute l'école pour Collège+ (lecture seule), classe(s) attribuée(s) pour Primaire / Solo
+        if (estEnsSecAsync && ecoleCibleEns) {
+          try {
+            const elevesEcoleAll = [];
+            let offsetEl = 0;
+            while (offsetEl < 20000) {
+              let qAll = supabaseClient.from("eleves").select("id, sexe, classe_id").eq("ecole_id", ecoleCibleEns);
+              const hasRange = typeof qAll.range === "function";
+              if (hasRange) qAll = qAll.range(offsetEl, offsetEl + 999);
+              const { data: lot, error: errLot } = await qAll;
+              if (errLot) break;
+              (lot || []).forEach(el => elevesEcoleAll.push(el));
+              if (!Array.isArray(lot) || lot.length < 1000 || !hasRange) break;
+              offsetEl += 1000;
+            }
+            const total = elevesEcoleAll.length;
+            const filles = elevesEcoleAll.filter(e => normaliserSexeEffectif(e.sexe) === "F").length;
+            const garcons = elevesEcoleAll.filter(e => normaliserSexeEffectif(e.sexe) === "M").length;
+            if (elEleves) elEleves.textContent = total;
+            const elFilles = document.getElementById("kpiFillesEleves");
+            const elGarcons = document.getElementById("kpiGarconsEleves");
+            const elFillesPct = document.getElementById("kpiFillesPctEns");
+            const elGarconsPct = document.getElementById("kpiGarconsPctEns");
+            if (elFilles) elFilles.textContent = filles;
+            if (elGarcons) elGarcons.textContent = garcons;
+            if (elFillesPct) elFillesPct.textContent = total > 0 ? `${Math.round((filles / total) * 100)}% de l'école` : "0% de l'école";
+            if (elGarconsPct) elGarconsPct.textContent = total > 0 ? `${Math.round((garcons / total) * 100)}% de l'école` : "0% de l'école";
+          } catch (_) {}
+        } else if (idsClassesEns.length === 0) {
           if (elEleves) elEleves.textContent = "0";
           const elFilles = document.getElementById("kpiFillesEleves");
           const elGarcons = document.getElementById("kpiGarconsEleves");
           const elFillesPct = document.getElementById("kpiFillesPctEns");
           const elGarconsPct = document.getElementById("kpiGarconsPctEns");
-          const elStatutEval = document.getElementById("kpiStatutEvalPassee");
           if (elFilles) elFilles.textContent = "0";
           if (elGarcons) elGarcons.textContent = "0";
           if (elFillesPct) elFillesPct.textContent = "0% de l'effectif";
           if (elGarconsPct) elGarconsPct.textContent = "0% de l'effectif";
-          if (elStatutEval) elStatutEval.textContent = "Aucune classe assignée";
         } else {
           try {
             let qElevesEns = supabaseClient.from("eleves").select("id, sexe, classe_id");
@@ -1756,7 +1826,13 @@ async function afficherAccueil(profilExplicite = null){
             if (elFillesPct) elFillesPct.textContent = total > 0 ? `${Math.round((filles / total) * 100)}% ${suffixRepart}` : `0% ${suffixRepart}`;
             if (elGarconsPct) elGarconsPct.textContent = total > 0 ? `${Math.round((garcons / total) * 100)}% ${suffixRepart}` : `0% ${suffixRepart}`;
           } catch (_) {}
+        }
 
+        // Dernière évaluation saisie : STRICTEMENT filtrée sur ses classes & matières attribuées
+        if (idsClassesEns.length === 0) {
+          const elStatutEval = document.getElementById("kpiStatutEvalPassee");
+          if (elStatutEval) elStatutEval.textContent = "Aucune classe attribuée";
+        } else {
           try {
             let qNotesEns = supabaseClient
               .from("notes")
@@ -1776,13 +1852,14 @@ async function afficherAccueil(profilExplicite = null){
               if (estSoloEns) return true;
               const cl = classesEcoleMap.get(String(n.classe_id)) || profil.classes;
               const estSecOuSup = cl && (
-                (typeof estCollege === "function" && estCollege(cl.niveau_base))
+                (typeof estCycleSecondaireOuSupSah === "function" && estCycleSecondaireOuSupSah(cl.cycle_code || cl.niveau_base))
+                || (typeof estCollege === "function" && estCollege(cl.niveau_base))
                 || (typeof estClasseEtendue === "function" && estClasseEtendue(cl.niveau_base))
               );
               if (!estSecOuSup) return true;
               const affCl = affectationsEns
-                .filter(a => a && String(a.classe_id) === String(n.classe_id) && a.statut !== "inactif" && a.matiere)
-                .map(a => String(a.matiere || "").toUpperCase().trim());
+                .filter(a => a && String(a.classe_id) === String(n.classe_id) && a.actif !== false && a.statut !== "inactif" && (a.matiere_nom || a.matiere))
+                .map(a => String(a.matiere_nom || a.matiere || "").toUpperCase().trim());
               const matsAutorisees = affCl.length > 0 ? affCl : matsProfilFallback;
               if (matsAutorisees.length === 0) return false;
               return matsAutorisees.includes(String(n.matiere || "").toUpperCase().trim());

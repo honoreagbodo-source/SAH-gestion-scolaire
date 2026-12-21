@@ -323,6 +323,7 @@ async function init() {
     const estSoloInit = typeof estCompteEnseignantSolo === "function" && estCompteEnseignantSolo(ecoleEns || MON_PROFIL.ecoles, MON_PROFIL);
     MES_AFFECTATIONS_ENS = [];
     CLASSES_AUTORISEES_ENS = [];
+    let toutesClassesEc = [];
     if (!estSoloInit && ECOLE_ACTUELLE) {
       if (typeof listerMesAffectationsEnseignant === "function") {
         try {
@@ -332,18 +333,28 @@ async function init() {
         }
       }
       try {
-        const toutesClassesEc = await listerClasses(ECOLE_ACTUELLE);
+        toutesClassesEc = await listerClasses(ECOLE_ACTUELLE) || [];
         const idsAutorises = new Set();
         MES_AFFECTATIONS_ENS.filter(a => a && a.actif !== false && a.classe_id).forEach(a => idsAutorises.add(String(a.classe_id)));
         if (MON_PROFIL.classe_id) idsAutorises.add(String(MON_PROFIL.classe_id));
-        CLASSES_AUTORISEES_ENS = (toutesClassesEc || []).filter(c => idsAutorises.has(String(c.id)));
+        CLASSES_AUTORISEES_ENS = toutesClassesEc.filter(c => idsAutorises.has(String(c.id)));
       } catch (_) {
         CLASSES_AUTORISEES_ENS = [];
       }
     }
 
+    const estSecResultats = Boolean(
+      !estSoloInit &&
+      typeof estEnseignantSecondaireOuSup === "function" &&
+      estEnseignantSecondaireOuSup(MON_PROFIL, ecoleEns, toutesClassesEc, MES_AFFECTATIONS_ENS)
+    );
+    if (estSecResultats && typeof window.rafraichirSidebarRoleEnseignant === "function") {
+      window.rafraichirSidebarRoleEnseignant(true);
+    }
+
     EST_ENS_MULTI_OU_COLLEGE = Boolean(
       !estSoloInit && (
+        estSecResultats ||
         CLASSES_AUTORISEES_ENS.length > 1 ||
         CLASSES_AUTORISEES_ENS.some(c => _estClasseSecondaireOuSup(c.niveau_base)) ||
         _estClasseSecondaireOuSup(MON_PROFIL.classes?.niveau_base) ||

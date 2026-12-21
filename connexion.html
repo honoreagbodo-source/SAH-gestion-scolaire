@@ -489,13 +489,14 @@
                         <p class="text-[10px] text-gray-500 mt-1">Seuls les enseignants et secrétaires peuvent demander à rejoindre une école existante.</p>
                     </div>
                     <div id="blocGmailRejClasse">
-                        <label class="block text-[11px] font-bold uppercase text-navy-900 mb-1">Classe disponible *</label>
+                        <label class="block text-[11px] font-bold uppercase text-navy-900 mb-1">Affectation / Classe disponible *</label>
                         <select id="gmailRejClasse" onchange="onGmailRejClasseChange()" class="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-sm font-semibold focus:border-navy-900 focus:outline-none" disabled>
                             <option value="">-- Choisissez d'abord l'établissement --</option>
                         </select>
+                        <p id="noteGmailRejSansClasse" class="hidden mt-1.5 p-2 rounded-lg bg-indigo-50 border border-indigo-200 text-[11px] text-indigo-900 leading-snug"></p>
                     </div>
                     <div id="blocGmailRejMatiere" class="hidden">
-                        <label class="block text-[11px] font-bold uppercase text-navy-900 mb-1">Matière enseignée (Collège)</label>
+                        <label class="block text-[11px] font-bold uppercase text-navy-900 mb-1">Matière / Spécialité enseignée (facultatif)</label>
                         <select id="gmailRejMatiere" class="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-sm font-semibold focus:border-navy-900 focus:outline-none"></select>
                     </div>
                 </div>
@@ -1630,11 +1631,13 @@
             const blocMat = document.getElementById('blocGmailRejMatiere');
             const selMat = document.getElementById('gmailRejMatiere');
             if (!sel || !blocMat) return;
+            const val = sel.value || '';
             const opt = sel.options[sel.selectedIndex];
             const niveau = opt?.dataset?.niveau || '';
-            if (niveau && typeof estCollege === 'function' && estCollege(niveau) && selMat) {
+            const estSec = val === '__SECOND_SUP__' || Boolean(niveau && typeof estCycleSecondaireOuSupSah === 'function' && estCycleSecondaireOuSupSah(niveau));
+            if (estSec && selMat) {
                 const mats = typeof MATIERES_COLLEGE !== 'undefined' ? MATIERES_COLLEGE : ['Mathématiques', 'Français', 'Anglais', 'SVT', 'PCT', 'Histoire-Géographie'];
-                selMat.innerHTML = mats.map(m => `<option value="${escHtmlConn(m)}">${escHtmlConn(m)}</option>`).join('');
+                selMat.innerHTML = '<option value="">-- À définir par le directeur --</option>' + mats.map(m => `<option value="${escHtmlConn(m)}">${escHtmlConn(m)}</option>`).join('');
                 blocMat.classList.remove('hidden');
             } else {
                 blocMat.classList.add('hidden');
@@ -1645,8 +1648,11 @@
             const ecoleId = document.getElementById('gmailRejEcole')?.value.trim() || '';
             const selClasse = document.getElementById('gmailRejClasse');
             const blocMat = document.getElementById('blocGmailRejMatiere');
+            const noteSansCl = document.getElementById('noteGmailRejSansClasse');
             if (!selClasse) return;
             selClasse.innerHTML = '<option value="">-- Chargement des classes... --</option>';
+            selClasse.classList.remove('hidden');
+            noteSansCl?.classList.add('hidden');
             blocMat?.classList.add('hidden');
             if (!ecoleId) {
                 selClasse.innerHTML = '<option value="">-- Choisissez d\'abord l\'établissement --</option>';
@@ -1655,6 +1661,41 @@
             }
             try {
                 const classes = typeof listerClasses === 'function' ? await listerClasses(ecoleId) : [];
+                let ecoleObj = null;
+                try {
+                    const cRaw = localStorage.getItem('SAH_ECOLE_' + ecoleId);
+                    const cAll = JSON.parse(localStorage.getItem('SAH_ECOLES_CACHE') || '[]');
+                    ecoleObj = cRaw ? JSON.parse(cRaw) : (cAll.find(e => e && String(e.id) === String(ecoleId)) || null);
+                } catch (_) {}
+                if (!ecoleObj && typeof getEcoleById === 'function') {
+                    try { ecoleObj = await getEcoleById(ecoleId); } catch (_) {}
+                }
+
+                const ctxCycles = typeof resoudreContexteCyclesEcoleSah === 'function'
+                    ? resoudreContexteCyclesEcoleSah(ecoleObj, classes)
+                    : { cycles: [] };
+                const aSecondaireOuSup = Boolean(
+                    (ctxCycles.cycles || []).some(c => typeof estCycleSecondaireOuSupSah === 'function' && estCycleSecondaireOuSupSah(c)) ||
+                    (classes || []).some(c => typeof estCycleSecondaireOuSupSah === 'function' && estCycleSecondaireOuSupSah(c.cycle_code || c.niveau_base))
+                );
+                const classesPrimaire = (classes || []).filter(c => {
+                    const estSec = typeof estCycleSecondaireOuSupSah === 'function' && estCycleSecondaireOuSupSah(c.cycle_code || c.niveau_base);
+                    return !estSec;
+                });
+
+                if (aSecondaireOuSup && classesPrimaire.length === 0) {
+                    // Établissement Collège / Lycée / Pro / Supérieur uniquement : aucune classe fixe sur le compte enseignant
+                    selClasse.innerHTML = '<option value="__SECOND_SUP__" selected>👨‍🏫 Enseignant (aucune classe fixe)</option>';
+                    selClasse.disabled = false;
+                    selClasse.classList.add('hidden');
+                    if (noteSansCl) {
+                        noteSansCl.textContent = "👨‍🏫 À partir du Collège, votre compte est créé simplement comme Enseignant (sans classe fixe). Votre directeur vous attribuera vos classes et matières après validation.";
+                        noteSansCl.classList.remove('hidden');
+                    }
+                    onGmailRejClasseChange();
+                    return;
+                }
+
                 let profilsEcole = [];
                 if (typeof listerProfilsValides === 'function') {
                     try { profilsEcole = await listerProfilsValides(ecoleId); } catch (_) {}
@@ -1667,31 +1708,36 @@
                     }
                 });
 
-                selClasse.innerHTML = '<option value="">-- Sélectionner une classe disponible --</option>';
-                if (!classes || classes.length === 0) {
+                selClasse.innerHTML = '<option value="">-- Sélectionner une option --</option>';
+                if (aSecondaireOuSup) {
+                    const optSec = document.createElement('option');
+                    optSec.value = '__SECOND_SUP__';
+                    optSec.textContent = '👨‍🏫 Enseignant Collège / Lycée / Supérieur (aucune classe fixe)';
+                    selClasse.appendChild(optSec);
+                }
+
+                if (classesPrimaire.length === 0 && !aSecondaireOuSup) {
                     selClasse.innerHTML = '<option value="">Aucune classe disponible dans cette école</option>';
                     selClasse.disabled = true;
                     return;
                 }
 
-                classes.forEach(c => {
+                classesPrimaire.forEach(c => {
                     const profs = enseignantsParClasse.get(c.id) || [];
                     const prof = profs[0] || (c.enseignant_nom ? ((c.enseignant_titre || 'M.') + ' ' + c.enseignant_nom) : '');
-                    const estClCollege = typeof estCollege === 'function' && estCollege(c.niveau_base);
                     const opt = document.createElement('option');
                     opt.value = c.id;
                     opt.dataset.niveau = c.niveau_base || '';
-                    if (prof && !estClCollege) {
+                    if (prof) {
                         opt.disabled = true;
                         opt.textContent = `🔒 ${c.nom} (Déjà occupée : ${prof})`;
-                    } else if (estClCollege && profs.length > 0) {
-                        opt.textContent = `${c.nom} (${profs.length} prof${profs.length > 1 ? 's' : ''})`;
                     } else {
-                        opt.textContent = c.nom;
+                        opt.textContent = `🏫 Titulaire Primaire · ${c.nom}`;
                     }
                     selClasse.appendChild(opt);
                 });
                 selClasse.disabled = false;
+                onGmailRejClasseChange();
             } catch (_) {
                 selClasse.innerHTML = '<option value="">-- Erreur chargement des classes --</option>';
                 selClasse.disabled = true;
@@ -1987,14 +2033,19 @@
 
                     if (roleDemande === 'enseignant') {
                         const selCl = document.getElementById('gmailRejClasse');
-                        classeIdCible = selCl?.value.trim() || '';
-                        if (!classeIdCible) {
-                            throw new Error("Veuillez choisir une classe disponible pour votre compte enseignant.");
-                        }
-                        if (typeof verifierEnseignantClasseDisponible === 'function') {
-                            const verifDispo = await verifierEnseignantClasseDisponible(ecoleIdCible, classeIdCible);
-                            if (!verifDispo.disponible) {
-                                throw new Error(`Cette classe est déjà occupée par ${verifDispo.enseignant?.titre || 'M.'} ${verifDispo.enseignant?.nom_complet || 'un enseignant'}. Veuillez choisir une autre classe libre.`);
+                        const valSelCl = selCl?.value.trim() || '';
+                        if (valSelCl === '__SECOND_SUP__') {
+                            classeIdCible = null;
+                        } else {
+                            classeIdCible = valSelCl;
+                            if (!classeIdCible) {
+                                throw new Error("Veuillez choisir votre affectation ou classe disponible pour votre compte enseignant.");
+                            }
+                            if (typeof verifierEnseignantClasseDisponible === 'function') {
+                                const verifDispo = await verifierEnseignantClasseDisponible(ecoleIdCible, classeIdCible);
+                                if (!verifDispo.disponible) {
+                                    throw new Error(`Cette classe est déjà occupée par ${verifDispo.enseignant?.titre || 'M.'} ${verifDispo.enseignant?.nom_complet || 'un enseignant'}. Veuillez choisir une autre classe libre.`);
+                                }
                             }
                         }
                         const blocMat = document.getElementById('blocGmailRejMatiere');

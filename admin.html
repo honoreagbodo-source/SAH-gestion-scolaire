@@ -2861,8 +2861,8 @@ async function onCreerAccesEnseignant() {
     }
   }
 
-  const classeId = (role === "enseignant" && classesChoisies[0]) ? classesChoisies[0].id : null;
-  const classeSelObj = classesChoisies[0] || null;
+  const classeId = (role === "enseignant" && estModePrimaire && classesChoisies[0]) ? classesChoisies[0].id : null;
+  const classeSelObj = estModePrimaire ? (classesChoisies[0] || null) : null;
   const matiere = (!estModePrimaire && toutesMatieres.length > 0)
     ? (typeof formaterMatieresProfil === "function" ? formaterMatieresProfil(toutesMatieres) : toutesMatieres.join(", "))
     : null;
@@ -3053,8 +3053,8 @@ async function onCreerAccesEnseignant() {
       }
     }
 
-    // Si rôle enseignant, propager le nom du titulaire sur la classe (ou le premier intervenant hors primaire)
-    if (role === "enseignant" && classeId && (estModePrimaire || !classeSelObj?.enseignant_id)) {
+    // Si rôle enseignant Primaire titulaire unique, propager le nom du titulaire sur la classe (jamais au Collège+)
+    if (role === "enseignant" && estModePrimaire && classeId) {
       await assignerEnseignantClasseDb(classeId, authUserId, nom, "M.");
     }
 
@@ -3065,7 +3065,7 @@ async function onCreerAccesEnseignant() {
         actionCode: "admin_creer_compte",
         actionLabel: "A créé un compte utilisateur",
         page: "admin.html",
-        details: `${nom} (${role}${classesChoisies.length ? " · " + classesChoisies.map(c => c.nom).join(", ") : ""})`,
+        details: `${nom} (${role}${estModePrimaire && classeSelObj ? " · " + classeSelObj.nom : (classesChoisies.length ? " · Interventions : " + classesChoisies.map(c => c.nom).join(", ") : "")})`,
         profil: MON_PROFIL,
         ecoleIdOverride: ecole.id
       }).catch(() => {});
@@ -3078,13 +3078,18 @@ async function onCreerAccesEnseignant() {
       }
     } catch (_) {}
 
-    const nomClasse = classesChoisies.length > 0 ? classesChoisies.map(c => c.nom).join(", ") : "Non assignée";
+    const interventionsLabel = classesChoisies.length > 0 ? classesChoisies.map(c => c.nom).join(", ") : "";
+    const nomClasse = role === "enseignant"
+      ? (estModePrimaire ? (classeSelObj?.nom || "Non assignée") : "Aucune classe fixe (Enseignant)")
+      : "—";
     const nomEcole = typeof extraireNomEcole === "function" ? extraireNomEcole(ecole, "ÉTABLISSEMENT SCOLAIRE") : (ecole.nom || "ÉTABLISSEMENT SCOLAIRE");
 
     DERNIER_COUPON_CREE = {
       nom,
       role,
-      classe: nomClasse,
+      classe: (role === "enseignant" && !estModePrimaire && interventionsLabel)
+        ? `Aucune classe fixe (Interventions : ${interventionsLabel})`
+        : nomClasse,
       matiere,
       identifiant,
       telephone: telNorm,
@@ -3107,7 +3112,7 @@ async function onCreerAccesEnseignant() {
         <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(180px, 1fr));gap:10px;font-size:13.5px;margin-bottom:14px;background:#fff;padding:12px;border-radius:8px;border:1px solid var(--border);">
           <div><span style="color:var(--muted);">Utilisateur :</span> <b>${escapeHtml(nom)}</b></div>
           <div><span style="color:var(--muted);">Rôle :</span> <b>${escapeHtml(role)}</b></div>
-          <div><span style="color:var(--muted);">Classe(s) :</span> <b>${escapeHtml(nomClasse)}</b></div>
+          ${estModePrimaire ? `<div><span style="color:var(--muted);">Classe :</span> <b>${escapeHtml(nomClasse)}</b></div>` : (role === "enseignant" && interventionsLabel ? `<div style="grid-column:1 / -1;"><span style="color:var(--muted);">Interventions :</span> <b>${escapeHtml(interventionsLabel)}</b> <small style="color:var(--muted);">(compte enseignant sans classe fixe)</small></div>` : '')}
           ${telNorm ? `<div><span style="color:var(--muted);">Téléphone :</span> <b>${escapeHtml(telNorm)}</b></div>` : ""}
           ${emailReel ? `<div><span style="color:var(--muted);">Gmail / E-mail :</span> <b>${escapeHtml(emailReel)}</b></div>` : ""}
           ${matiere ? `<div style="grid-column:1 / -1;"><span style="color:var(--muted);">Matière(s) / Module(s) :</span> <b>${escapeHtml(matiere)}</b></div>` : ""}
@@ -3306,13 +3311,31 @@ async function onChangeEcoleClasses() {
   CLASSES_ADMIN = await listerClasses(ecole.id);
   rafraichirSelectNiveauxClasses(ecole, CLASSES_ADMIN);
 
-  // Hydrater tous les enseignants assignés (1 ou plusieurs au Collège)
-  const profilsEcole = await listerProfilsValides(ecole.id);
+  // Hydrater tous les enseignants assignés (titulaire Primaire via classe_id + intervenants Collège+ via affectations_enseignants)
+  const [profilsEcole, affsEcole] = await Promise.all([
+    listerProfilsValides(ecole.id).catch(() => []),
+    (typeof listerAffectationsEnseignants === "function" ? listerAffectationsEnseignants(ecole.id).catch(() => []) : Promise.resolve([]))
+  ]);
+  const profilsById = new Map((profilsEcole || []).map(p => [String(p.id), p]));
   const enseignantsParClasse = new Map();
+  const ajouterIntervenantClasse = (cid, prof, matExtra = "") => {
+    if (!cid || !prof) return;
+    if (!enseignantsParClasse.has(cid)) enseignantsParClasse.set(cid, new Map());
+    const mapProfs = enseignantsParClasse.get(cid);
+    const pid = String(prof.id || "");
+    if (!mapProfs.has(pid)) {
+      mapProfs.set(pid, { prof, mats: new Set() });
+    }
+    if (matExtra) mapProfs.get(pid).mats.add(matExtra);
+  };
+  (affsEcole || []).forEach(a => {
+    if (!a?.classe_id || !a?.enseignant_id) return;
+    const p = profilsById.get(String(a.enseignant_id));
+    if (p && p.role === "enseignant") ajouterIntervenantClasse(a.classe_id, p, a.matiere_nom || "");
+  });
   (profilsEcole || []).forEach(p => {
     if (p.classe_id && p.role === "enseignant") {
-      if (!enseignantsParClasse.has(p.classe_id)) enseignantsParClasse.set(p.classe_id, []);
-      enseignantsParClasse.get(p.classe_id).push(p);
+      ajouterIntervenantClasse(p.classe_id, p, "");
     }
   });
 
@@ -3320,18 +3343,23 @@ async function onChangeEcoleClasses() {
   const tbody = document.querySelector("#tableClasses tbody");
   if (tbody) {
     tbody.innerHTML = CLASSES_ADMIN.length ? CLASSES_ADMIN.map(c => {
-      const profs = enseignantsParClasse.get(c.id) || [];
+      const cycCl = typeof detecterCycleClasseSah === "function" ? detecterCycleClasseSah(c, ecole) : "";
+      const estSecCl = typeof estCycleSecondaireOuSupSah === "function" ? estCycleSecondaireOuSupSah(cycCl || c.niveau_base) : estCollege(c.niveau_base);
+      const mapProfs = enseignantsParClasse.get(c.id);
+      const entrees = mapProfs ? Array.from(mapProfs.values()) : [];
       let htmlProfs = "";
-      if (profs.length > 0) {
-        htmlProfs = profs.map(p => {
-          const mats = typeof parserMatieresProfil === "function" ? parserMatieresProfil(p.matiere) : [];
-          const suffixMat = estCollege(c.niveau_base) && mats.length ? ` <small style="color:var(--muted);font-weight:600;">(${escapeHtml(mats.join(", "))})</small>` : "";
+      if (entrees.length > 0) {
+        htmlProfs = entrees.map(({ prof: p, mats: matsAff }) => {
+          const mats = matsAff.size > 0
+            ? Array.from(matsAff)
+            : (typeof parserMatieresProfil === "function" ? parserMatieresProfil(p.matiere) : []);
+          const suffixMat = estSecCl && mats.length ? ` <small style="color:var(--muted);font-weight:600;">(${escapeHtml(mats.join(", "))})</small>` : "";
           return `<div><span style="font-weight:600;color:var(--navy);">👨‍🏫 ${escapeHtml(p.titre || "M.")} ${escapeHtml(p.nom_complet || "")}</span>${suffixMat}</div>`;
         }).join("");
-      } else if (c.enseignant_nom) {
+      } else if (!estSecCl && c.enseignant_nom) {
         htmlProfs = `<span style="font-weight:600;color:var(--navy);">👨‍🏫 ${escapeHtml(c.enseignant_titre || "M.")} ${escapeHtml(c.enseignant_nom)}</span>`;
       } else {
-        htmlProfs = `<span style="color:var(--muted);font-style:italic;">— Aucun enseignant assigné</span>`;
+        htmlProfs = `<span style="color:var(--muted);font-style:italic;">— ${estSecCl ? "Aucun intervenant affecté (onglet Affectations)" : "Aucun enseignant assigné"}</span>`;
       }
       return `
         <tr>
@@ -3488,19 +3516,44 @@ function filtrerComptesAdmin(afficherTout = false) {
         <tbody>
           ${tranche.map(p => {
             const memeEcoleActive = !p.ecole_id || String(p.ecole_id) === String(ECOLE_SELECTIONNEE?.id || "");
+            const classesEcoleCible = memeEcoleActive ? CLASSES_ADMIN : [];
             const classeObj = (memeEcoleActive && p.classe_id) ? CLASSES_ADMIN.find(c => c.id === p.classe_id) : null;
-            const estProfCollege = p.role === "enseignant" && classeObj && estCollege(classeObj.niveau_base);
-            const matsProf = estProfCollege && typeof parserMatieresProfil === "function" ? parserMatieresProfil(p.matiere) : [];
+            const estEnsSec = p.role === "enseignant" && typeof estEnseignantSecondaireOuSup === "function"
+              ? estEnseignantSecondaireOuSup(p, ECOLE_SELECTIONNEE, classesEcoleCible)
+              : false;
+            const classesPrimaireDispo = classesEcoleCible.filter(c => {
+              const cyc = typeof detecterCycleClasseSah === "function" ? detecterCycleClasseSah(c, ECOLE_SELECTIONNEE) : "";
+              return !(typeof estCycleSecondaireOuSupSah === "function" ? estCycleSecondaireOuSupSah(cyc || c.niveau_base) : estCollege(c.niveau_base));
+            });
             const jsId = escapeHtml(escapeJsStr(p.id));
             const jsEcId = escapeHtml(escapeJsStr(p.ecole_id || ''));
-            const jsClId = escapeHtml(escapeJsStr(p.classe_id || ''));
+            const jsClId = escapeHtml(escapeJsStr(estEnsSec ? '' : (p.classe_id || '')));
             const jsRole = escapeHtml(escapeJsStr(p.role || ''));
             const jsNom = escapeHtml(escapeJsStr(p.nom_complet || ""));
-            const jsClasse = escapeHtml(escapeJsStr(classeObj?.nom || p.classes?.nom || ""));
             const jsMat = escapeHtml(escapeJsStr(p.matiere || ""));
             const emailBrut = String(p.email || "").trim();
             const emailReelAff = (emailBrut.includes("@") && !emailBrut.toLowerCase().endsWith("@sah-ecole.local")) ? emailBrut : "";
             const telAff = String(p.telephone || "").trim();
+            let celluleClasseHtml = "—";
+            if (p.role === "enseignant") {
+              if (memeEcoleActive && classesPrimaireDispo.length > 0 && !estEnsSec) {
+                celluleClasseHtml = `
+                  <select style="padding:4px 6px;font-size:11.5px;border:1px solid #CBD5E1;border-radius:6px;background:#fff;max-width:175px;" onchange="onChangerClasseEnseignant('${jsId}', this.value, '${jsRole}', '${jsEcId}', '${jsMat}', '${jsNom}')">
+                    <option value="">-- Sans classe (ou Collège+) --</option>
+                    ${classesPrimaireDispo.map(c => `<option value="${escapeHtml(c.id)}" ${c.id === p.classe_id ? "selected" : ""}>${escapeHtml(c.nom)}</option>`).join("")}
+                  </select>
+                `;
+              } else if (memeEcoleActive) {
+                celluleClasseHtml = `
+                  <span style="display:inline-block;font-size:11.5px;font-weight:700;color:#1E3A8A;background:#EFF6FF;border:1px solid #BFDBFE;border-radius:6px;padding:3px 8px;">👨‍🏫 Enseignant (sans classe fixe)</span>
+                  <div style="margin-top:4px;">
+                    <button type="button" class="btn btn-sm btn-fantome" style="padding:2px 7px;font-size:11px;margin:0;" onclick="changerOnglet('affectations')">📚 Gérer interventions →</button>
+                  </div>
+                `;
+              } else {
+                celluleClasseHtml = '<span style="color:var(--muted);font-style:italic;">Autre école</span>';
+              }
+            }
             return `
             <tr>
               <td>
@@ -3525,22 +3578,7 @@ function filtrerComptesAdmin(afficherTout = false) {
                 </select>
               </td>
               ${afficherColEcole ? `<td>${escapeHtml(p.ecoles?.nom || ecoleCourante?.nom || "—")}</td>` : ''}
-              <td>
-                ${p.role === "enseignant" && memeEcoleActive && CLASSES_ADMIN.length ? `
-                  <select style="padding:4px 6px;font-size:11.5px;border:1px solid #CBD5E1;border-radius:6px;background:#fff;max-width:165px;" onchange="onChangerClasseEnseignant('${jsId}', this.value, '${jsRole}', '${jsEcId}', '${jsMat}', '${jsNom}')">
-                    <option value="">-- Sans classe --</option>
-                    ${CLASSES_ADMIN.map(c => `<option value="${escapeHtml(c.id)}" ${c.id === p.classe_id ? "selected" : ""}>${escapeHtml(c.nom)}</option>`).join("")}
-                  </select>
-                  ${estProfCollege ? `
-                    <div style="margin-top:5px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                      <span style="font-size:11px;color:${matsProf.length ? 'var(--navy)' : '#B45309'};font-weight:600;">
-                        ${matsProf.length ? `📚 ${escapeHtml(matsProf.join(", "))}` : "⚠️ Aucune matière"}
-                      </span>
-                      <button type="button" class="btn btn-sm btn-fantome" style="padding:2px 7px;font-size:11px;margin:0;" onclick="ouvrirModalMatieresEnseignant('${jsId}', '${jsNom}', '${jsClasse}', '${jsEcId}', '${jsRole}', '${jsClId}', '${jsMat}')">Modifier matières</button>
-                    </div>
-                  ` : ""}
-                ` : (p.classes?.nom ? escapeHtml(p.classes.nom) : (p.role === "enseignant" ? '<span style="color:var(--muted);font-style:italic;">Autre école / Sans classe</span>' : "—"))}
-              </td>
+              <td>${celluleClasseHtml}</td>
               <td style="text-align:right;">
                 <div style="display:inline-flex;gap:6px;align-items:center;">
                   ${p.role !== "super_admin" ? `<button class="btn btn-sm btn-fantome" style="padding:4px 8px;font-size:11px;" onclick="ouvrirModalContactMembre('${jsId}')" title="Ajouter ou modifier téléphone / e-mail">✏️ Contact</button>` : ""}
@@ -3614,7 +3652,13 @@ async function chargerComptes() {
           <span class="badge badge-attente">EN ATTENTE</span>
         </div>
         <div style="font-size:12.5px;color:var(--muted);margin-top:6px;">
-          Établissement souhaité : <b>${escapeHtml(p.ecoles?.nom || ecoleCourante?.nom || "—")}</b> · Classe souhaitée : <b>${escapeHtml(p.classes?.nom || "—")}</b> ${p.matiere ? "· Matière : " + escapeHtml(p.matiere) : ""} · Rôle sollicité : <b style="text-transform:uppercase;color:var(--navy);">${escapeHtml(p.demande_role || "enseignant")}</b>
+          Établissement souhaité : <b>${escapeHtml(p.ecoles?.nom || ecoleCourante?.nom || "—")}</b>${(() => {
+            const clObjAtt = p.classe_id ? CLASSES_ADMIN.find(c => String(c.id) === String(p.classe_id)) : null;
+            const nomClAtt = clObjAtt?.nom || p.classes?.nom || "";
+            const estSecAtt = nomClAtt && typeof estCycleSecondaireOuSupSah === "function" && estCycleSecondaireOuSupSah(clObjAtt?.cycle_code || clObjAtt?.niveau_base || nomClAtt);
+            if (!nomClAtt) return "";
+            return estSecAtt ? ` · Intervention demandée : <b>${escapeHtml(nomClAtt)}</b>` : ` · Classe souhaitée : <b>${escapeHtml(nomClAtt)}</b>`;
+          })()} ${p.matiere ? "· Matière : " + escapeHtml(p.matiere) : ""} · Rôle sollicité : <b style="text-transform:uppercase;color:var(--navy);">${escapeHtml(p.demande_role || "enseignant")}</b>
         </div>
         <div class="row" style="margin-top:10px;margin-bottom:12px;">
           <div style="max-width:260px;">
@@ -3875,6 +3919,19 @@ async function onChangerClasseEnseignant(profilId, nouvelleClasseId, role, ecole
   const profilCible = _PROFILS_ADMIN_MAP.get(profilId) || {};
   const ancienneClasseId = profilCible.classe_id || null;
   const nouvelleClasseObj = nouvelleClasseId ? CLASSES_ADMIN.find(c => c.id === nouvelleClasseId) : null;
+  const cycleCiblePre = nouvelleClasseObj && typeof detecterCycleClasseSah === "function"
+    ? detecterCycleClasseSah(nouvelleClasseObj, ECOLE_SELECTIONNEE)
+    : "";
+  const estNouvSec = Boolean(nouvelleClasseObj && (
+    typeof estCycleSecondaireOuSupSah === "function"
+      ? estCycleSecondaireOuSupSah(cycleCiblePre || nouvelleClasseObj.niveau_base)
+      : !estCycleMonoTitulaireSah(cycleCiblePre)
+  ));
+  if (estNouvSec) {
+    afficherMsg("msgComptes", "error", "ℹ️ À partir du Collège, un enseignant n'a pas de classe fixe sur son compte. Utilisez l'onglet « Affectations & Permutations » pour gérer ses classes et matières.");
+    await chargerComptes();
+    return;
+  }
 
   try {
     if (nouvelleClasseId) {
@@ -3901,12 +3958,6 @@ async function onChangerClasseEnseignant(profilId, nouvelleClasseId, role, ecole
       }
     }
 
-    const cycleCible = nouvelleClasseObj && typeof detecterCycleClasseSah === "function"
-      ? detecterCycleClasseSah(nouvelleClasseObj, ECOLE_SELECTIONNEE)
-      : "";
-    const estNouvPrimaire = cycleCible === "primaire";
-    const estNouvCollege = !!(nouvelleClasseObj && estCollege(nouvelleClasseObj.niveau_base));
-
     await changerClasseEnseignantAvecSync({
       ecole_id: targetEcole,
       profil_id: profilId,
@@ -3920,10 +3971,6 @@ async function onChangerClasseEnseignant(profilId, nouvelleClasseId, role, ecole
     await chargerComptes();
     if (typeof chargerPanneauAffectations === "function" && document.getElementById("zoneListeAffectations")) {
       await chargerPanneauAffectations();
-    }
-
-    if (!estNouvPrimaire && estNouvCollege && !matiereActuelle && nomComplet && nouvelleClasseObj) {
-      ouvrirModalMatieresEnseignant(profilId, nomComplet, nouvelleClasseObj.nom, targetEcole, role, nouvelleClasseId, "");
     }
   } catch (e) {
     afficherMsg("msgComptes", "error", "❌ Erreur lors de l'affectation : " + (e.message || "Erreur"));
@@ -3999,8 +4046,15 @@ async function onChangerRoleDirect(profilId, nouveauRole, ecoleId, classeId, mat
       return;
     }
   }
-  if (nouveauRole === "enseignant" && classeId) {
-    const verifDispo = await verifierEnseignantClasseDisponible(targetEcole, classeId, profilId);
+  const classeRoleObj = classeId ? CLASSES_ADMIN.find(c => String(c.id) === String(classeId)) : null;
+  const estClasseRoleSec = Boolean(classeRoleObj && (
+    typeof estCycleSecondaireOuSupSah === "function"
+      ? estCycleSecondaireOuSupSah(classeRoleObj.cycle_code || classeRoleObj.niveau_base)
+      : estCollege(classeRoleObj.niveau_base)
+  ));
+  const classeIdEffective = (nouveauRole === "enseignant" && !estClasseRoleSec) ? (classeId || null) : null;
+  if (nouveauRole === "enseignant" && classeIdEffective) {
+    const verifDispo = await verifierEnseignantClasseDisponible(targetEcole, classeIdEffective, profilId);
     if (!verifDispo.disponible) {
       afficherMsg("msgComptes", "error", `❌ Action impossible : Cette classe a déjà un enseignant titulaire (${verifDispo.enseignant?.titre || 'M.'} ${verifDispo.enseignant?.nom_complet}).`);
       await chargerComptes();
@@ -4010,7 +4064,7 @@ async function onChangerRoleDirect(profilId, nouveauRole, ecoleId, classeId, mat
   const appliquerChangement = async () => {
     try {
       afficherMsg("msgComptes", "info", "Mise à jour du rôle...");
-      await validerProfil(profilId, nouveauRole, targetEcole, classeId, matiere);
+      await validerProfil(profilId, nouveauRole, targetEcole, classeIdEffective, matiere);
       afficherMsg("msgComptes", "success", "✅ Rôle mis à jour avec succès !");
       await onChangeEcoleClasses();
       await chargerComptes();
@@ -4067,30 +4121,46 @@ async function onValiderProfil(profilId, ecoleId, classeId, matiere) {
       return;
     }
   }
-  if (role === "enseignant" && classeId) {
-    const verifDispo = await verifierEnseignantClasseDisponible(targetEcole, classeId, profilId);
+  const classeCibleObj = classeId ? CLASSES_ADMIN.find(c => String(c.id) === String(classeId)) : null;
+  const cycleClasseDem = classeCibleObj && typeof detecterCycleClasseSah === "function"
+    ? detecterCycleClasseSah(classeCibleObj, ECOLE_SELECTIONNEE)
+    : "";
+  const estClasseSec = Boolean(classeCibleObj && (
+    typeof estCycleSecondaireOuSupSah === "function"
+      ? estCycleSecondaireOuSupSah(cycleClasseDem || classeCibleObj.niveau_base)
+      : estCollege(classeCibleObj.niveau_base)
+  ));
+  // À partir du Collège, on n'attache jamais de classe fixe (classe_id = null) sur le profil
+  const classeIdPourProfil = (role === "enseignant" && !estClasseSec) ? (classeId || null) : null;
+
+  if (role === "enseignant" && classeIdPourProfil) {
+    const verifDispo = await verifierEnseignantClasseDisponible(targetEcole, classeIdPourProfil, profilId);
     if (!verifDispo.disponible) {
       afficherMsg("msgComptes", "error", `❌ Impossible de valider : La classe demandée est déjà attribuée à ${verifDispo.enseignant?.titre || 'M.'} ${verifDispo.enseignant?.nom_complet}.`);
-      return;
-    }
-    const classeCibleObj = CLASSES_ADMIN.find(c => String(c.id) === String(classeId));
-    if (classeCibleObj && typeof estCollege === "function" && estCollege(classeCibleObj.niveau_base) && !String(matiere || "").trim()) {
-      const profilCible = _PROFILS_ADMIN_MAP.get(profilId);
-      ouvrirModalMatieresEnseignant(
-        profilId,
-        profilCible?.nom_complet || "Cet enseignant",
-        classeCibleObj.nom,
-        targetEcole,
-        role,
-        classeId,
-        ""
-      );
       return;
     }
   }
   try {
     afficherMsg("msgComptes", "info", "Validation du compte...");
-    await validerProfil(profilId, role, targetEcole, classeId, matiere);
+    await validerProfil(profilId, role, targetEcole, classeIdPourProfil, matiere);
+    // Si l'enseignant Collège+ avait demandé une classe et/ou matière à l'inscription, l'enregistrer en affectation flexible
+    if (role === "enseignant" && estClasseSec && classeCibleObj && typeof enregistrerLotAffectationsEnseignant === "function") {
+      const profilCibleAff = _PROFILS_ADMIN_MAP.get(profilId);
+      const matsAff = typeof parserMatieresProfil === "function" ? parserMatieresProfil(matiere) : [];
+      if (matsAff.length > 0) {
+        await enregistrerLotAffectationsEnseignant({
+          ecole_id: targetEcole,
+          enseignant_id: profilId,
+          enseignant_nom: [profilCibleAff?.titre || "", profilCibleAff?.nom_complet || ""].join(" ").trim(),
+          classes: [{ ...classeCibleObj, cycle_code: cycleClasseDem || "college" }],
+          matieres: matsAff,
+          annee_scolaire: typeof ANNEE_SCOLAIRE_ACTUELLE !== "undefined" ? ANNEE_SCOLAIRE_ACTUELLE : "2026-2027",
+          peut_saisir: true,
+          peut_modifier: true,
+          ecole: ECOLE_SELECTIONNEE
+        }).catch(() => {});
+      }
+    }
     afficherMsg("msgComptes", "success", "✅ Compte validé avec succès !");
     if (typeof enregistrerActiviteUtilisateur === "function") {
       enregistrerActiviteUtilisateur({
@@ -4104,6 +4174,9 @@ async function onValiderProfil(profilId, ecoleId, classeId, matiere) {
     }
     await onChangeEcoleClasses();
     await chargerComptes();
+    if (typeof chargerPanneauAffectations === "function" && document.getElementById("zoneListeAffectations")) {
+      await chargerPanneauAffectations();
+    }
   } catch (e) { afficherMsg("msgComptes", "error", "❌ Erreur : " + (e.message || "Erreur")); }
 }
 
@@ -4492,7 +4565,7 @@ function filtrerNotificationsCreateur() {
               </div>
               <div style="font-size:12.5px;color:#475569;display:flex;flex-wrap:wrap;gap:10px;">
                 <span>🏫 <b>${escapeHtml(ecNom)}</b></span>
-                ${clNom ? `<span>📚 Classe : <b>${escapeHtml(clNom)}</b></span>` : ''}
+                ${(clNom && !(typeof estCycleSecondaireOuSupSah === "function" && estCycleSecondaireOuSupSah(clNom))) ? `<span>📚 Classe : <b>${escapeHtml(clNom)}</b></span>` : ''}
                 ${idAff ? `<span>🔑 Identifiant : <code>${escapeHtml(idAff)}</code></span>` : ''}
               </div>
             </div>

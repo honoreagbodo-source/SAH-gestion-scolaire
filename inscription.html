@@ -853,15 +853,16 @@
         <select id="rejEcole" onchange="onRejEcoleChange()"><option value="">-- Choisir votre école --</option></select>
 
         <div id="zoneRejClasse">
-          <label>Classe assignée</label>
+          <label>Affectation / Classe</label>
           <select id="rejClasse" disabled><option value="">-- Choisir d'abord l'école --</option></select>
+          <p id="noteRejSansClasse" style="display:none;font-size:11.5px;color:#1E40AF;background:#EFF6FF;border:1px solid #BFDBFE;border-radius:8px;padding:7px 10px;margin:6px 0 0 0;"></p>
         </div>
 
         <div id="zoneRejMatiere" style="display:none;">
-          <label>Matière enseignée (Collège)</label>
+          <label>Matière / Spécialité enseignée (facultatif)</label>
           <select id="rejMatiere"></select>
           <p id="noteRejCollege" style="font-size:11.5px;color:#1E40AF;background:#EFF6FF;border:1px solid #BFDBFE;border-radius:8px;padding:7px 10px;margin:6px 0 0 0;">
-            📌 Au Collège, votre demande reste en attente jusqu'à ce que le directeur vous accorde l'accès (ou utilisez le coupon fourni par le directeur).
+            📌 À partir du Collège, votre demande reste en attente jusqu'à ce que le directeur valide votre compte Enseignant et vous attribue vos classes et matières.
           </p>
         </div>
 
@@ -2334,11 +2335,39 @@ async function onRejRoleChange() {
 async function onRejEcoleChange() {
   const ecoleId = document.getElementById("rejEcole").value;
   const selClasse = document.getElementById("rejClasse");
+  const noteSans = document.getElementById("noteRejSansClasse");
   selClasse.innerHTML = '<option value="">-- Choisir la classe --</option>';
+  selClasse.style.display = "block";
+  if (noteSans) noteSans.style.display = "none";
   document.getElementById("zoneRejMatiere").style.display = "none";
   if (!ecoleId) { selClasse.disabled = true; return; }
 
   const classes = await listerClasses(ecoleId);
+  const ecoleObj = (typeof ECOLES_LISTE !== "undefined" ? ECOLES_LISTE : []).find(e => String(e.id) === String(ecoleId)) || null;
+  const ctxCycles = typeof resoudreContexteCyclesEcoleSah === "function"
+    ? resoudreContexteCyclesEcoleSah(ecoleObj, classes)
+    : { cycles: [] };
+  const aSecondaireOuSup = Boolean(
+    (ctxCycles.cycles || []).some(c => typeof estCycleSecondaireOuSupSah === "function" && estCycleSecondaireOuSupSah(c)) ||
+    (classes || []).some(c => typeof estCycleSecondaireOuSupSah === "function" && estCycleSecondaireOuSupSah(c.cycle_code || c.niveau_base))
+  );
+  const classesPrimaire = (classes || []).filter(c => {
+    const estSec = typeof estCycleSecondaireOuSupSah === "function" && estCycleSecondaireOuSupSah(c.cycle_code || c.niveau_base);
+    return !estSec;
+  });
+
+  if (aSecondaireOuSup && classesPrimaire.length === 0) {
+    selClasse.innerHTML = '<option value="__SECOND_SUP__" selected>👨‍🏫 Enseignant (aucune classe fixe)</option>';
+    selClasse.disabled = false;
+    selClasse.style.display = "none";
+    if (noteSans) {
+      noteSans.textContent = "👨‍🏫 À partir du Collège, votre compte est créé simplement comme Enseignant (sans classe fixe). Le directeur vous attribuera vos classes et matières après validation.";
+      noteSans.style.display = "block";
+    }
+    selClasse.dispatchEvent(new Event("change"));
+    return;
+  }
+
   const profilsEcole = await listerProfilsValides(ecoleId);
   const enseignantsParClasse = new Map();
   (profilsEcole || []).forEach(p => {
@@ -2348,27 +2377,30 @@ async function onRejEcoleChange() {
     }
   });
 
-  classes.forEach(c => {
+  if (aSecondaireOuSup) {
+    selClasse.innerHTML += '<option value="__SECOND_SUP__">👨‍🏫 Enseignant Collège / Lycée / Supérieur (aucune classe fixe)</option>';
+  }
+  classesPrimaire.forEach(c => {
     const profs = enseignantsParClasse.get(c.id) || [];
     const prof = profs[0] || (c.enseignant_nom ? ((c.enseignant_titre || "M.") + " " + c.enseignant_nom) : "");
-    const estClCollege = typeof estCollege === "function" && estCollege(c.niveau_base);
-    if (prof && !estClCollege) {
+    if (prof) {
       selClasse.innerHTML += `<option value="${escapeHtml(c.id)}" data-niveau="${escapeHtml(c.niveau_base)}" disabled>🔒 ${escapeHtml(c.nom)} (Déjà occupée : ${escapeHtml(prof)})</option>`;
-    } else if (estClCollege && profs.length > 0) {
-      selClasse.innerHTML += `<option value="${escapeHtml(c.id)}" data-niveau="${escapeHtml(c.niveau_base)}">${escapeHtml(c.nom)} (${profs.length} prof${profs.length > 1 ? "s" : ""})</option>`;
     } else {
-      selClasse.innerHTML += `<option value="${escapeHtml(c.id)}" data-niveau="${escapeHtml(c.niveau_base)}">${escapeHtml(c.nom)}</option>`;
+      selClasse.innerHTML += `<option value="${escapeHtml(c.id)}" data-niveau="${escapeHtml(c.niveau_base)}">🏫 Titulaire Primaire · ${escapeHtml(c.nom)}</option>`;
     }
   });
   selClasse.disabled = false;
+  selClasse.dispatchEvent(new Event("change"));
 }
 
 document.getElementById("rejClasse").addEventListener("change", function() {
+  const val = this.value || "";
   const opt = this.options[this.selectedIndex];
   const niveau = opt ? opt.dataset.niveau : "";
   const zoneMat = document.getElementById("zoneRejMatiere");
-  if (niveau && estCollege(niveau)) {
-    document.getElementById("rejMatiere").innerHTML = MATIERES_COLLEGE.map(m => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`).join("");
+  const estSec = val === "__SECOND_SUP__" || Boolean(niveau && typeof estCycleSecondaireOuSupSah === "function" && estCycleSecondaireOuSupSah(niveau));
+  if (estSec) {
+    document.getElementById("rejMatiere").innerHTML = '<option value="">-- À définir par le directeur --</option>' + MATIERES_COLLEGE.map(m => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`).join("");
     zoneMat.style.display = "block";
   } else {
     zoneMat.style.display = "none";
@@ -2380,12 +2412,14 @@ async function soumettreRejoindre() {
   const titre = document.getElementById("rejTitre").value;
   const nom = document.getElementById("rejNom").value.trim();
   const ecoleId = document.getElementById("rejEcole").value;
-  const classeId = document.getElementById("rejClasse").value;
+  const classeValBrut = document.getElementById("rejClasse").value;
+  const estSansClasseSec = classeValBrut === "__SECOND_SUP__";
+  const classeId = estSansClasseSec ? null : (classeValBrut || null);
   const telBrut = document.getElementById("rejTel").value.trim();
   const tel = typeof normaliserTelephoneE164 === "function" ? (normaliserTelephoneE164(telBrut) || telBrut) : telBrut;
   const mdp = document.getElementById("rejMotDePasse").value;
   const zoneMat = document.getElementById("zoneRejMatiere");
-  const matiere = zoneMat.style.display === "block" ? document.getElementById("rejMatiere").value : null;
+  const matiere = zoneMat.style.display === "block" ? (document.getElementById("rejMatiere").value || null) : null;
   const msg = document.getElementById("msgRej");
   const btn = document.getElementById("btnRej");
 
@@ -2396,7 +2430,7 @@ async function soumettreRejoindre() {
     msg.style.display = "block";
     return;
   }
-  if (!nom || !ecoleId || (role === "enseignant" && !classeId) || !mdp) {
+  if (!nom || !ecoleId || (role === "enseignant" && !estSansClasseSec && !classeId) || !mdp) {
     msg.className = "msg msg-error";
     msg.textContent = "Veuillez remplir tous les champs obligatoires.";
     msg.style.display = "block";
