@@ -2888,6 +2888,49 @@ function estEnseignantSecondaireOuSup(profil, ecole = null, classes = null, affe
   return false;
 }
 
+function obtenirTitulairesClasse(classe) {
+  if (!classe || typeof classe !== "object") return [];
+  const res = [];
+  const normaliserNom = (v) => String(v || "").trim().replace(/\s+/g, " ");
+  const ajouter = (id, nom, titre) => {
+    const n = normaliserNom(nom);
+    if (!n) return;
+    const t = normaliserNom(titre) || "M.";
+    const cleId = id ? String(id) : "";
+    const cleNom = `${t} ${n}`.toLowerCase();
+    if (res.some(x => (cleId && x.id && String(x.id) === cleId) || x.label.toLowerCase() === cleNom)) return;
+    // Éviter de dupliquer le préfixe de titre si déjà inclus dans nom (ex: repli "Mme Marie")
+    const aDejaTitre = /^(M\.|Mme|Mlle|Dr\.?|Prof\.?|Pr\.?|Me|Sr\.?|Fr\.?|Pasteur)\s+/i.test(n);
+    const label = aDejaTitre ? n : `${t} ${n}`.trim();
+    res.push({ id: cleId || null, nom: n, titre: t, label });
+  };
+
+  const nom1Brut = normaliserNom(classe.enseignant_nom);
+  const nom2Brut = normaliserNom(classe.enseignant_2_nom);
+
+  if (nom1Brut && !nom2Brut && nom1Brut.includes(" / ")) {
+    const parts = nom1Brut.split(/\s*\/\s*/).map(s => s.trim()).filter(Boolean);
+    if (parts.length >= 1) {
+      ajouter(classe.enseignant_id || null, parts[0], classe.enseignant_titre || "M.");
+    }
+    if (parts.length >= 2) {
+      const m = parts[1].match(/^(M\.|Mme|Mlle|Dr\.?|Prof\.?|Pr\.?|Me|Sr\.?|Fr\.?|Pasteur)\s+(.+)$/i);
+      if (m) ajouter(null, m[2], m[1]);
+      else ajouter(null, parts[1], "M.");
+    }
+    return res.slice(0, 2);
+  }
+
+  if (nom1Brut) ajouter(classe.enseignant_id || null, nom1Brut, classe.enseignant_titre || "M.");
+  if (nom2Brut) ajouter(classe.enseignant_2_id || null, nom2Brut, classe.enseignant_2_titre || "M.");
+  return res.slice(0, 2);
+}
+
+function formaterTitulairesClasse(classe, sep = " / ") {
+  const liste = obtenirTitulairesClasse(classe);
+  return liste.map(t => t.label).join(sep);
+}
+
 if (typeof window !== "undefined") {
   window.TYPES_ETABLISSEMENT_ETENDUS = TYPES_ETABLISSEMENT_ETENDUS;
   window.TYPES_MATIERE_ETENDUE = TYPES_MATIERE_ETENDUE;
@@ -2899,6 +2942,8 @@ if (typeof window !== "undefined") {
   window.estClasseEtendue = estClasseEtendue;
   window.estCycleSecondaireOuSupSah = estCycleSecondaireOuSupSah;
   window.estEnseignantSecondaireOuSup = estEnseignantSecondaireOuSup;
+  window.obtenirTitulairesClasse = obtenirTitulairesClasse;
+  window.formaterTitulairesClasse = formaterTitulairesClasse;
   window.decomposerNiveauEtendu = decomposerNiveauEtendu;
   window.construireCleOrganisationEtendue = construireCleOrganisationEtendue;
   window.getAnneeScolaireActiveEcole = getAnneeScolaireActiveEcole;

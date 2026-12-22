@@ -293,9 +293,8 @@ function formaterNoteAffichage(val, maxDecimals = 2) {
 }
 
 async function getInfosPersonnelPdf(classe, ecole) {
-  let enseignant = classe.enseignant_nom 
-    ? `${classe.enseignant_titre || "M."} ${classe.enseignant_nom}`.trim() 
-    : "";
+  let enseignant = (typeof formaterTitulairesClasse === "function" ? formaterTitulairesClasse(classe, " / ") : "")
+    || (classe.enseignant_nom ? `${classe.enseignant_titre || "M."} ${classe.enseignant_nom}`.trim() : "");
   let directeur = ecole?.directeur_nom || "";
   const profsParMatiere = {};
 
@@ -1591,7 +1590,9 @@ function dessinerPageBulletinCollege(doc, classe, periode, eleve, res, nbTotal, 
 
   const infosPersonnel = contexte.infosPersonnel || {};
   const profsParMatiere = infosPersonnel.profsParMatiere || {};
-  const nomTitulaire = infosPersonnel.enseignant || (classe.enseignant_nom ? `${classe.enseignant_titre || "M."} ${classe.enseignant_nom}` : "");
+  const nomTitulaire = infosPersonnel.enseignant
+    || (typeof formaterTitulairesClasse === "function" ? formaterTitulairesClasse(classe, " / ") : "")
+    || (classe.enseignant_nom ? `${classe.enseignant_titre || "M."} ${classe.enseignant_nom}` : "");
   const nomDirecteur = infosPersonnel.directeur || ecole.directeur_nom || "La Direction";
   const statsClasse = contexte.statsClasse || {
     moyenneMax: res.moyenneGenerale !== undefined ? Number(res.moyenneGenerale).toFixed(2) : "0.00",
@@ -2375,9 +2376,11 @@ function dessinerPageBulletin(doc, classe, periode, eleve, res, nbTotal, estNouv
   doc.setFont("helvetica", "bold");
   doc.text(`Année scolaire : ${classe.annee_scolaire || "-"}  ·  Classe : ${classe.nom || "-"}`, 163, yD, { align: "center" });
   yD += 3.2;
-  if (classe.enseignant_nom) {
+  const titTxtPrim = (typeof formaterTitulairesClasse === "function" ? formaterTitulairesClasse(classe, " / ") : "")
+    || (classe.enseignant_nom ? `${classe.enseignant_titre || "M."} ${classe.enseignant_nom}` : "");
+  if (titTxtPrim) {
     doc.setFont("helvetica", "normal");
-    doc.text(`Titulaire : ${(classe.enseignant_titre || "M.")} ${classe.enseignant_nom}`, 163, yD, { align: "center" });
+    doc.text(`Titulaire${titTxtPrim.includes(" / ") ? "s" : ""} : ${titTxtPrim}`, 163, yD, { align: "center" });
     yD += 3.2;
   }
 
@@ -2492,10 +2495,12 @@ function dessinerPageBulletin(doc, classe, periode, eleve, res, nbTotal, estNouv
   doc.setFont("helvetica", "bold");
   doc.setFontSize(9);
   doc.text("L'Enseignant(e) Titulaire", 45, ySign, { align: "center" });
-  if (classe.enseignant_nom) {
+  const titTxtSign = (typeof formaterTitulairesClasse === "function" ? formaterTitulairesClasse(classe, " / ") : "")
+    || (classe.enseignant_nom ? `${classe.enseignant_titre || "M."} ${classe.enseignant_nom}` : "");
+  if (titTxtSign) {
     doc.setFont("helvetica", "normal");
     doc.setFontSize(8);
-    doc.text(`${classe.enseignant_titre || "M."} ${classe.enseignant_nom}`, 45, ySign + 4.5, { align: "center" });
+    doc.text(titTxtSign, 45, ySign + 4.5, { align: "center" });
   }
   doc.setFont("helvetica", "bold");
   doc.setFontSize(9);
@@ -3395,9 +3400,10 @@ async function telechargerPdfRapportGeneral(params = {}) {
         const cls = item.classe;
         const st = item.rapport?.stats || {};
         const estColCls = typeof estCollege === "function" ? estCollege(cls.niveau_base) : Boolean(st.estCollege);
-        const titNom = cls.enseignant_nom
-          ? `${cls.enseignant_titre || "M."} ${cls.enseignant_nom}`.trim()
-          : (titulairesMap[cls.id] || "—");
+        const titNom = (typeof formaterTitulairesClasse === "function" ? formaterTitulairesClasse(cls, " / ") : "")
+          || (cls.enseignant_nom
+            ? `${cls.enseignant_titre || "M."} ${cls.enseignant_nom}`.trim()
+            : (titulairesMap[cls.id] || "—"));
         const comp = Number(st.composants || 0);
         const colPerf = comp > 0
           ? (estColCls ? (estToutCollege ? `${st.moyenneClasse}` : `${st.moyenneClasse}/20`) : `${st.pointMoyen || "0.00"}/${st.totalMaxPoints || 0}`)
@@ -3570,9 +3576,10 @@ async function telechargerPdfRapportGeneral(params = {}) {
         const st = rap.stats || {};
         const matStats = rap.statsMatieres || [];
         const estColCls = typeof estCollege === "function" ? estCollege(cls.niveau_base) : Boolean(st.estCollege);
-        const titNom = cls.enseignant_nom
-          ? `${cls.enseignant_titre || "M."} ${cls.enseignant_nom}`.trim()
-          : (titulairesMap[cls.id] || "Enseignant non assigné");
+        const titNom = (typeof formaterTitulairesClasse === "function" ? formaterTitulairesClasse(cls, " / ") : "")
+          || (cls.enseignant_nom
+            ? `${cls.enseignant_titre || "M."} ${cls.enseignant_nom}`.trim()
+            : (titulairesMap[cls.id] || "Enseignant non assigné"));
 
         doc.addPage();
         dessinerLogoEtFiligranePdf(doc, ecole, { orientation: "portrait" });
