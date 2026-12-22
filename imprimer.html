@@ -1215,7 +1215,9 @@ function genererHtmlBulletinCollege(classe, periode, eleve, res, nbTotal, effect
   const ctx = DONNEES_IMPRESSION?.contexteCollege || {};
   const infosPers = ctx.infosPersonnel || {};
   const profsParMatiere = infosPers.profsParMatiere || {};
-  const nomTitulaire = infosPers.enseignant || (classe.enseignant_nom ? `${classe.enseignant_titre || "M."} ${classe.enseignant_nom}` : "");
+  const nomTitulaire = infosPers.enseignant
+    || (typeof formaterTitulairesClasse === "function" ? formaterTitulairesClasse(classe, " / ") : "")
+    || (classe.enseignant_nom ? `${classe.enseignant_titre || "M."} ${classe.enseignant_nom}` : "");
   const nomDirecteur = infosPers.directeur || ecole.directeur_nom || "La Direction";
   const statsClasse = ctx.statsClasse || rapport?.stats || {
     moyenneMax: res.moyenneGenerale !== undefined ? Number(res.moyenneGenerale).toFixed(2) : "0.00",
@@ -1666,7 +1668,7 @@ function genererHtmlBulletin(classe, periode, eleve, res, nbTotal, effectifClass
           ${infosEcole.telephones ? `<div style="margin-top:3px;font-size:10px;">Tél : ${esc(infosEcole.telephones)}</div>` : ""}
           ${infosEcole.email ? `<div style="margin-top:2px;font-size:10px;">Email : ${esc(infosEcole.email)}</div>` : ""}
           <div style="margin-top:4px;font-size:10.5px;"><b>Année :</b> ${esc(classe.annee_scolaire || "")} · <b>Classe :</b> ${esc(classe.nom)}</div>
-          ${classe.enseignant_nom ? `<div style="font-size:10px;"><b>Titulaire :</b> ${esc((classe.enseignant_titre || "M.") + " " + classe.enseignant_nom)}</div>` : ""}
+          ${(() => { const tTxt = (typeof formaterTitulairesClasse === "function" ? formaterTitulairesClasse(classe, " / ") : "") || (classe.enseignant_nom ? `${classe.enseignant_titre || "M."} ${classe.enseignant_nom}` : ""); return tTxt ? `<div style="font-size:10px;"><b>Titulaire${tTxt.includes(" / ") ? "s" : ""} :</b> ${esc(tTxt)}</div>` : ""; })()}
         </div>
       </div>
 
@@ -1714,9 +1716,9 @@ function genererPageListeClasse(classe, eleves) {
   const garcons = elevesTries.filter(e => e.sexe === "M").length;
   const total = elevesTries.length;
 
-  const enseignant = classe.enseignant_nom 
-    ? `${classe.enseignant_titre || "M."} ${classe.enseignant_nom}`.trim() 
-    : "Enseignant non assigné";
+  const enseignant = (typeof formaterTitulairesClasse === "function" ? formaterTitulairesClasse(classe, " / ") : "")
+    || (classe.enseignant_nom ? `${classe.enseignant_titre || "M."} ${classe.enseignant_nom}`.trim() : "")
+    || "Enseignant non assigné";
   const directeur = ecole.directeur_nom || "La Direction";
 
   const annee = classe.annee_scolaire || (typeof anneeScolaireDeDate === "function" ? anneeScolaireDeDate(new Date()) : "2025-2026");

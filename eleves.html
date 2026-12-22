@@ -536,7 +536,8 @@ async function afficherVueEnsembleEffectifs(ecoleId, classes) {
 
       <div class="grille-apercu-classes">
         ${stats.map(({ c, nb, nbF, nbG, nbNP, pctF, pctG }) => {
-          const titulaire = c.enseignant_nom ? `${c.enseignant_titre || "M."} ${c.enseignant_nom}` : "Non assigné";
+          const titulaire = (typeof formaterTitulairesClasse === "function" ? formaterTitulairesClasse(c, " / ") : "")
+            || (c.enseignant_nom ? `${c.enseignant_titre || "M."} ${c.enseignant_nom}` : "Non assigné");
           const matsCarte = estVueEnseignant ? _getMatieresProfDansClasseEleves(c) : [];
           return `
             <button type="button" class="carte-effectif-classe" onclick="selectionnerClasseApercu('${escapeHtml(escapeJsStr(c.id))}')">
@@ -727,9 +728,10 @@ async function rendrePage(cibleId) {
     }
   }
 
-  const enseignantNomAffiche = CLASSE_ACTUELLE_DATA.enseignant_nom 
-    ? `${CLASSE_ACTUELLE_DATA.enseignant_titre || "M."} ${CLASSE_ACTUELLE_DATA.enseignant_nom}` 
-    : "Non assigné";
+  const enseignantNomAffiche = (typeof formaterTitulairesClasse === "function" ? formaterTitulairesClasse(CLASSE_ACTUELLE_DATA, " / ") : "")
+    || (CLASSE_ACTUELLE_DATA.enseignant_nom
+      ? `${CLASSE_ACTUELLE_DATA.enseignant_titre || "M."} ${CLASSE_ACTUELLE_DATA.enseignant_nom}`
+      : "Non assigné");
 
   const pctF = eleves.length > 0 ? Math.round((filles / eleves.length) * 100) : 0;
   const pctG = eleves.length > 0 ? Math.max(0, 100 - pctF) : 0;

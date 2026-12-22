@@ -1315,9 +1315,9 @@ async function rendreTout() {
           <div id="blocTitulairesCollege" style="display:none;background:#F0FDF4;border:1.5px solid #86EFAC;border-radius:12px;padding:15px 16px;margin-bottom:18px;">
             <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
               <div>
-                <h4 style="margin:0 0 3px 0;color:#14532D;font-size:14.5px;">⭐ Titulaires de classe (à partir du Collège)</h4>
+                <h4 style="margin:0 0 3px 0;color:#14532D;font-size:14.5px;">⭐ Titulaires de classe (à partir du Collège — jusqu'à 2 par classe)</h4>
                 <p style="margin:0;font-size:12px;color:#166534;">
-                  Attribuez librement un enseignant titulaire (professeur principal) à chaque classe (Collège, Lycées, Professionnel, Centre de formation et Supérieur).
+                  Attribuez jusqu'à <b>2 enseignants titulaires</b> (Titulaire 1 et Titulaire 2 optionnel) à chaque classe (Collège, Lycées, Professionnel, Centre de formation et Supérieur).
                   <b>Aucune classe fixe n'est ajoutée au compte de l'enseignant</b> et il ne peut toujours pas inscrire d'élèves (réservé au directeur et à la secrétaire).
                 </p>
               </div>
@@ -1333,6 +1333,18 @@ async function rendreTout() {
             <div id="zoneListeTitulairesCollege" style="background:#fff;border:1px solid #BBF7D0;border-radius:10px;overflow-x:auto;">
               <div class="empty" style="padding:12px;">Chargement des classes...</div>
             </div>
+          </div>
+
+          <div id="blocModifierNomsEquipe" style="background:#F8FAFC;border:1.5px solid #CBD5E1;border-radius:12px;padding:14px 16px;margin-bottom:18px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+              <div>
+                <h4 style="margin:0 0 2px 0;color:var(--navy);font-size:14px;">✏️ Modifier les noms (mon compte &amp; enseignants)</h4>
+                <p style="margin:0;font-size:12px;color:#475569;">Corrigez un nom mal orthographié ou la civilité : la modification est répercutée immédiatement sur les classes, titulaires, résultats et bulletins.</p>
+              </div>
+              <button type="button" class="btn btn-sm btn-or" style="margin:0;" onclick="window.ouvrirModalModifierMonNom && window.ouvrirModalModifierMonNom()">✏️ Modifier mon nom</button>
+            </div>
+            <div id="msgModifNomsEquipe" class="msg" style="margin-bottom:8px;"></div>
+            <div id="zoneListeNomsEquipe" style="display:flex;flex-wrap:wrap;gap:8px;"></div>
           </div>
 
           <div id="blocPermutationCoursAnnee" style="background:#FFFBEB;border:1.5px solid #FCD34D;border-radius:12px;padding:15px 16px;margin-bottom:18px;">
@@ -3375,8 +3387,11 @@ async function onChangeEcoleClasses() {
       const entrees = mapProfs ? Array.from(mapProfs.values()) : [];
       let htmlProfs = "";
       if (estSecCl) {
-        const badgeTitulaire = c.enseignant_nom
-          ? `<div style="margin-bottom:4px;"><span style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:700;color:#14532D;background:#DCFCE7;border:1px solid #86EFAC;border-radius:6px;padding:2px 7px;">⭐ Titulaire : ${escapeHtml(c.enseignant_titre || "M.")} ${escapeHtml(c.enseignant_nom)}</span></div>`
+        const titsCl = typeof obtenirTitulairesClasse === "function"
+          ? obtenirTitulairesClasse(c)
+          : (c.enseignant_nom ? [{ label: `${c.enseignant_titre || "M."} ${c.enseignant_nom}`.trim() }] : []);
+        const badgeTitulaire = titsCl.length > 0
+          ? `<div style="margin-bottom:4px;display:flex;flex-wrap:wrap;gap:4px;">${titsCl.map((t, i) => `<span style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:700;color:#14532D;background:#DCFCE7;border:1px solid #86EFAC;border-radius:6px;padding:2px 7px;">⭐ ${titsCl.length > 1 ? `Titulaire ${i + 1}` : "Titulaire"} : ${escapeHtml(t.label)}</span>`).join("")}</div>`
           : `<div style="margin-bottom:4px;"><span style="font-size:11.5px;color:#64748B;font-style:italic;">⭐ Titulaire : non attribué</span></div>`;
         if (entrees.length > 0) {
           htmlProfs = badgeTitulaire + entrees.map(({ prof: p, mats: matsAff }) => {
@@ -3620,7 +3635,8 @@ function filtrerComptesAdmin(afficherTout = false) {
               ${afficherColEcole ? `<td>${escapeHtml(p.ecoles?.nom || ecoleCourante?.nom || "—")}</td>` : ''}
               <td>${celluleClasseHtml}</td>
               <td style="text-align:right;">
-                <div style="display:inline-flex;gap:6px;align-items:center;">
+                <div style="display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end;">
+                  ${(p.role !== "super_admin" || p.id === MON_PROFIL.id || MON_PROFIL.role === "super_admin") ? `<button class="btn btn-sm btn-fantome" style="padding:4px 8px;font-size:11px;" onclick="ouvrirModalModifierNomDepuisAdmin('${jsId}')" title="Modifier le nom ou la civilité">✏️ Nom</button>` : ""}
                   ${p.role !== "super_admin" ? `<button class="btn btn-sm btn-fantome" style="padding:4px 8px;font-size:11px;" onclick="ouvrirModalContactMembre('${jsId}')" title="Ajouter ou modifier téléphone / e-mail">✏️ Contact</button>` : ""}
                   <button class="btn btn-sm btn-fantome" style="padding:4px 8px;font-size:11px;" onclick="onRefuserProfil('${jsId}')" title="Détacher de l'école">Détacher</button>
                   ${(p.id !== MON_PROFIL.id && p.role !== "super_admin" && (MON_PROFIL.role === "super_admin" || p.role !== "directeur")) ? `
@@ -5787,10 +5803,132 @@ async function chargerPanneauAffectations() {
 
   afficherPillsEtClassesAff();
   rafraichirBlocTitulairesCollege();
+  rafraichirBlocModifierNomsEquipe();
   rafraichirBlocPermutationAff();
   afficherListeAffectations();
 }
 window.chargerPanneauAffectations = chargerPanneauAffectations;
+
+function _peutModifierNomProfilAdmin(cible) {
+  if (!MON_PROFIL || !cible) return false;
+  if (MON_PROFIL.role === "super_admin") return true;
+  if (String(cible.id) === String(MON_PROFIL.id)) {
+    return ["directeur", "secretaire"].includes(MON_PROFIL.role);
+  }
+  if (MON_PROFIL.role === "directeur") {
+    return (!cible.ecole_id || String(cible.ecole_id) === String(MON_PROFIL.ecole_id)) && cible.role !== "super_admin";
+  }
+  if (MON_PROFIL.role === "secretaire") {
+    return (!cible.ecole_id || String(cible.ecole_id) === String(MON_PROFIL.ecole_id)) && cible.role === "enseignant";
+  }
+  return false;
+}
+
+async function _synchroniserApresModifNomAdmin(maj) {
+  if (!maj || !maj.id) return;
+  const pid = String(maj.id);
+  const nom = maj.nom_complet || "";
+  const titre = maj.titre || "M.";
+
+  if (MON_PROFIL && String(MON_PROFIL.id) === pid) {
+    MON_PROFIL.nom_complet = nom;
+    MON_PROFIL.titre = titre;
+    if (window.MON_PROFIL_ACTIF) {
+      window.MON_PROFIL_ACTIF.nom_complet = nom;
+      window.MON_PROFIL_ACTIF.titre = titre;
+    }
+    if (typeof window.rafraichirNomProfilSidebar === "function") {
+      window.rafraichirNomProfilSidebar(nom, titre);
+    }
+  }
+
+  const pMap = _PROFILS_ADMIN_MAP.get(maj.id);
+  if (pMap) { pMap.nom_complet = nom; pMap.titre = titre; }
+
+  (_AFF_ENSEIGNANTS || []).forEach(p => {
+    if (String(p.id) === pid) { p.nom_complet = nom; p.titre = titre; }
+  });
+
+  const majClasseNom = (cl) => {
+    if (!cl) return;
+    if (String(cl.enseignant_id || "") === pid) { cl.enseignant_nom = nom; cl.enseignant_titre = titre; }
+    if (String(cl.enseignant_2_id || "") === pid) { cl.enseignant_2_nom = nom; cl.enseignant_2_titre = titre; }
+  };
+  (_AFF_CLASSES || []).forEach(majClasseNom);
+  (CLASSES_ADMIN || []).forEach(majClasseNom);
+
+  const nomAff = `${titre} ${nom}`.trim();
+  (_AFF_LISTE || []).forEach(a => {
+    if (String(a.enseignant_id || "") === pid) a.enseignant_nom = nomAff;
+  });
+
+  if (typeof rafraichirBlocTitulairesCollege === "function") rafraichirBlocTitulairesCollege();
+  if (typeof rafraichirBlocModifierNomsEquipe === "function") rafraichirBlocModifierNomsEquipe();
+  if (typeof rafraichirBlocPermutationAff === "function") rafraichirBlocPermutationAff();
+  if (typeof afficherListeAffectations === "function") afficherListeAffectations();
+  if (typeof filtrerComptesAdmin === "function" && document.getElementById("zoneComptesValides")) filtrerComptesAdmin(false);
+  const selEcCl = document.getElementById("selEcoleClasses");
+  if (typeof onChangeEcoleClasses === "function" && (!selEcCl || !document.getElementById("affEcoleSelect") || String(selEcCl.value) === String(_getAffEcoleIdActive()))) {
+    try { await onChangeEcoleClasses(); } catch (_) {}
+  }
+}
+
+function ouvrirModalModifierNomDepuisAdmin(profilId) {
+  const cible = _PROFILS_ADMIN_MAP.get(profilId)
+    || (_AFF_ENSEIGNANTS || []).find(p => String(p.id) === String(profilId))
+    || (MON_PROFIL && String(MON_PROFIL.id) === String(profilId) ? MON_PROFIL : null);
+  if (!cible) return;
+  if (!_peutModifierNomProfilAdmin(cible)) {
+    return afficherMsg("msgModifNomsEquipe", "error", "⛔ Vous n'avez pas l'autorisation de modifier ce nom.");
+  }
+  if (typeof window.ouvrirModalModifierNomProfil !== "function") return;
+  window.ouvrirModalModifierNomProfil({
+    id: cible.id,
+    nom_complet: cible.nom_complet || "",
+    titre: cible.titre || "M.",
+    role: cible.role || "",
+    onSuccess: async (maj) => {
+      await _synchroniserApresModifNomAdmin(maj);
+      afficherMsg("msgModifNomsEquipe", "success", `✅ Nom mis à jour : ${maj.titre} ${maj.nom_complet}.`);
+    }
+  });
+}
+window.ouvrirModalModifierNomDepuisAdmin = ouvrirModalModifierNomDepuisAdmin;
+window.onApresModifNomProfilGlobal = async () => {
+  if (MON_PROFIL) {
+    await _synchroniserApresModifNomAdmin({
+      id: MON_PROFIL.id,
+      nom_complet: window.MON_PROFIL_ACTIF?.nom_complet || MON_PROFIL.nom_complet,
+      titre: window.MON_PROFIL_ACTIF?.titre || MON_PROFIL.titre
+    });
+  }
+};
+
+function rafraichirBlocModifierNomsEquipe() {
+  const bloc = document.getElementById("blocModifierNomsEquipe");
+  const zone = document.getElementById("zoneListeNomsEquipe");
+  if (!bloc || !zone) return;
+  if (!["super_admin", "directeur", "secretaire"].includes(MON_PROFIL?.role)) {
+    bloc.style.display = "none";
+    return;
+  }
+  bloc.style.display = "block";
+  const ens = (_AFF_ENSEIGNANTS || []).filter(_peutModifierNomProfilAdmin);
+  if (ens.length === 0) {
+    zone.innerHTML = `<span style="font-size:12px;color:#64748B;font-style:italic;">Aucun enseignant validé dans cet établissement pour le moment.</span>`;
+    return;
+  }
+  zone.innerHTML = ens.map(p => {
+    const label = `${p.titre || "M."} ${p.nom_complet || p.identifiant || "Enseignant"}`.trim();
+    const jsId = escapeHtml(escapeJsStr(p.id));
+    return `
+      <button type="button" class="btn btn-sm btn-fantome" style="margin:0;padding:5px 10px;font-size:12px;background:#fff;border:1px solid #CBD5E1;display:inline-flex;align-items:center;gap:6px;" onclick="ouvrirModalModifierNomDepuisAdmin('${jsId}')" title="Modifier le nom de ${escapeHtml(label)}">
+        <span>👨‍🏫 ${escapeHtml(label)}</span>
+        <span style="color:#1D4ED8;font-weight:800;">✏️</span>
+      </button>`;
+  }).join("");
+}
+window.rafraichirBlocModifierNomsEquipe = rafraichirBlocModifierNomsEquipe;
 
 function _estClasseCollegeOuSupAdmin(cl) {
   if (!cl) return false;
@@ -5813,7 +5951,7 @@ async function ouvrirGestionTitulairesCollege(classeIdFocus = null) {
     if (bloc && bloc.style.display !== "none") {
       bloc.scrollIntoView({ behavior: "smooth", block: "start" });
       if (classeIdFocus) {
-        const sel = document.getElementById(`titSel_${classeIdFocus}`);
+        const sel = document.getElementById(`titSel1_${classeIdFocus}`);
         if (sel) {
           sel.focus();
           sel.style.boxShadow = "0 0 0 3px rgba(34,197,94,0.35)";
@@ -5840,7 +5978,11 @@ function rafraichirBlocTitulairesCollege() {
   }
   bloc.style.display = "block";
 
-  const nbAttribuees = classesSec.filter(c => Boolean(c.enseignant_id || (c.enseignant_nom && String(c.enseignant_nom).trim() !== ""))).length;
+  const getTits = (cl) => typeof obtenirTitulairesClasse === "function"
+    ? obtenirTitulairesClasse(cl)
+    : (cl.enseignant_nom ? [{ id: cl.enseignant_id || null, nom: cl.enseignant_nom, titre: cl.enseignant_titre || "M.", label: `${cl.enseignant_titre || "M."} ${cl.enseignant_nom}`.trim() }] : []);
+
+  const nbAttribuees = classesSec.filter(c => getTits(c).length > 0).length;
   if (badge) {
     badge.textContent = `${nbAttribuees} / ${classesSec.length} attribuée${nbAttribuees > 1 ? "s" : ""}`;
     badge.className = `badge ${nbAttribuees === classesSec.length ? "badge-vert" : "badge-or"}`;
@@ -5870,7 +6012,7 @@ function rafraichirBlocTitulairesCollege() {
     const cyc = typeof detecterCycleClasseSah === "function" ? detecterCycleClasseSah(c, _AFF_ECOLE_OBJ) : "college";
     if (filtreCycle && cyc !== filtreCycle) return false;
     if (terme) {
-      const hay = `${c.nom || ""} ${c.niveau_base || ""} ${c.enseignant_nom || ""} ${cyc}`.toLowerCase();
+      const hay = `${c.nom || ""} ${c.niveau_base || ""} ${c.enseignant_nom || ""} ${c.enseignant_2_nom || ""} ${cyc}`.toLowerCase();
       if (!hay.includes(terme)) return false;
     }
     return true;
@@ -5884,16 +6026,27 @@ function rafraichirBlocTitulairesCollege() {
   const peutModifier = ["super_admin", "directeur"].includes(MON_PROFIL?.role);
   const enseignantsListe = Array.isArray(_AFF_ENSEIGNANTS) ? _AFF_ENSEIGNANTS : [];
 
+  const construireOptions = (selectedId, selectedLabel = "") => {
+    const selNorm = selectedLabel ? selectedLabel.toLowerCase() : "";
+    return `<option value="">— Aucun —</option>` + enseignantsListe.map(p => {
+      const nomP = `${p.titre || "M."} ${p.nom_complet || p.identifiant || "Enseignant"}`.trim();
+      const matchId = selectedId && String(p.id) === String(selectedId);
+      const matchLabel = !selectedId && selNorm && nomP.toLowerCase() === selNorm;
+      return `<option value="${escapeHtml(p.id)}" ${(matchId || matchLabel) ? "selected" : ""}>${escapeHtml(nomP)}</option>`;
+    }).join("");
+  };
+
   zone.innerHTML = `
-    ${!peutModifier ? `<div style="padding:8px 12px;background:#F8FAFC;border-bottom:1px solid #E2E8F0;font-size:12px;color:#475569;">🔒 Consultation uniquement : l'attribution ou la modification du titulaire est réservée au <b>directeur</b>.</div>` : ""}
+    ${!peutModifier ? `<div style="padding:8px 12px;background:#F8FAFC;border-bottom:1px solid #E2E8F0;font-size:12px;color:#475569;">🔒 Attribution des titulaires réservée au <b>directeur</b>. Vous pouvez modifier les noms ci-dessous dans la zone <b>Modifier les noms</b>.</div>` : ""}
     ${enseignantsListe.length === 0 && peutModifier ? `<div style="padding:8px 12px;background:#FFFBEB;border-bottom:1px solid #FDE68A;font-size:12px;color:#92400E;">Aucun compte enseignant validé pour le moment. Créez ou validez d'abord des enseignants dans l'onglet <b>Créer un compte</b>.</div>` : ""}
     <table style="width:100%;border-collapse:collapse;font-size:13px;">
       <thead>
         <tr style="background:#F0FDF4;border-bottom:1.5px solid #BBF7D0;text-align:left;color:#14532D;">
           <th style="padding:9px 12px;">Classe</th>
           <th style="padding:9px 12px;">Cycle</th>
-          <th style="padding:9px 12px;">Titulaire actuel</th>
-          <th style="padding:9px 12px;min-width:220px;">Choisir l'enseignant titulaire</th>
+          <th style="padding:9px 12px;">Titulaires actuels</th>
+          <th style="padding:9px 12px;min-width:190px;">Titulaire 1 (principal)</th>
+          <th style="padding:9px 12px;min-width:190px;">Titulaire 2 (optionnel)</th>
           ${peutModifier ? `<th style="padding:9px 12px;text-align:right;white-space:nowrap;">Action</th>` : ""}
         </tr>
       </thead>
@@ -5901,31 +6054,32 @@ function rafraichirBlocTitulairesCollege() {
         ${filtrees.map(c => {
           const cyc = typeof detecterCycleClasseSah === "function" ? detecterCycleClasseSah(c, _AFF_ECOLE_OBJ) : "college";
           const lblCyc = typeof libelleCycleSah === "function" ? libelleCycleSah(cyc) : cyc;
-          const aTit = Boolean(c.enseignant_id || (c.enseignant_nom && String(c.enseignant_nom).trim() !== ""));
-          const nomTit = aTit ? `${c.enseignant_titre || "M."} ${c.enseignant_nom || ""}`.trim() : "";
-          const optionsHtml = `<option value="">— Aucun titulaire —</option>` + enseignantsListe.map(p => {
-            const nomP = `${p.titre || "M."} ${p.nom_complet || p.identifiant || "Enseignant"}`.trim();
-            const sel = String(p.id) === String(c.enseignant_id || "") ? "selected" : "";
-            return `<option value="${escapeHtml(p.id)}" ${sel}>${escapeHtml(nomP)}</option>`;
-          }).join("");
+          const tits = getTits(c);
+          const t1 = tits[0] || null;
+          const t2 = tits[1] || null;
           return `
             <tr style="border-bottom:1px solid #F1F5F9;">
               <td style="padding:9px 12px;"><b style="color:var(--navy);">${escapeHtml(c.nom)}</b>${c.annee_scolaire ? ` <small style="color:#64748B;">(${escapeHtml(c.annee_scolaire)})</small>` : ""}</td>
               <td style="padding:9px 12px;"><span style="font-size:11.5px;color:#475569;font-weight:600;">${escapeHtml(lblCyc)}</span></td>
               <td style="padding:9px 12px;">
-                ${aTit
-                  ? `<span style="display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:700;color:#14532D;background:#DCFCE7;border:1px solid #86EFAC;border-radius:6px;padding:2px 8px;">⭐ ${escapeHtml(nomTit)}</span>`
+                ${tits.length > 0
+                  ? `<div style="display:flex;flex-direction:column;gap:4px;">${tits.map((t, i) => `<span style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:700;color:#14532D;background:#DCFCE7;border:1px solid #86EFAC;border-radius:6px;padding:2px 8px;">⭐ ${tits.length > 1 ? `T${i + 1} : ` : ""}${escapeHtml(t.label)}</span>`).join("")}</div>`
                   : `<span style="font-size:12px;color:#94A3B8;font-style:italic;">Non attribué</span>`}
               </td>
               <td style="padding:9px 12px;">
-                <select id="titSel_${escapeHtml(c.id)}" ${!peutModifier ? "disabled" : ""} style="width:100%;padding:6px 9px;border:1px solid #CBD5E1;border-radius:7px;background:${peutModifier ? "#fff" : "#F8FAFC"};font-size:12.5px;">
-                  ${optionsHtml}
+                <select id="titSel1_${escapeHtml(c.id)}" ${!peutModifier ? "disabled" : ""} style="width:100%;padding:6px 9px;border:1px solid #CBD5E1;border-radius:7px;background:${peutModifier ? "#fff" : "#F8FAFC"};font-size:12.5px;">
+                  ${construireOptions(t1?.id || "", t1?.label || "")}
+                </select>
+              </td>
+              <td style="padding:9px 12px;">
+                <select id="titSel2_${escapeHtml(c.id)}" ${!peutModifier ? "disabled" : ""} style="width:100%;padding:6px 9px;border:1px solid #CBD5E1;border-radius:7px;background:${peutModifier ? "#fff" : "#F8FAFC"};font-size:12.5px;">
+                  ${construireOptions(t2?.id || "", t2?.label || "")}
                 </select>
               </td>
               ${peutModifier ? `
                 <td style="padding:9px 12px;text-align:right;white-space:nowrap;">
-                  <button type="button" class="btn btn-sm btn-green" style="margin:0;padding:5px 10px;font-size:12px;" onclick="onAttribuerTitulaireCollege('${escapeHtml(escapeJsStr(c.id))}')">💾 Attribuer</button>
-                  ${aTit ? `<button type="button" class="btn btn-sm btn-fantome" style="margin:0 0 0 4px;padding:5px 8px;font-size:12px;color:#B91C1C;" onclick="onRetirerTitulaireCollege('${escapeHtml(escapeJsStr(c.id))}')" title="Retirer le titulaire">Retirer</button>` : ""}
+                  <button type="button" class="btn btn-sm btn-green" style="margin:0;padding:5px 10px;font-size:12px;" onclick="onAttribuerTitulaireCollege('${escapeHtml(escapeJsStr(c.id))}')">💾 Enregistrer</button>
+                  ${tits.length > 0 ? `<button type="button" class="btn btn-sm btn-fantome" style="margin:0 0 0 4px;padding:5px 8px;font-size:12px;color:#B91C1C;" onclick="onRetirerTitulaireCollege('${escapeHtml(escapeJsStr(c.id))}')" title="Retirer les titulaires">Retirer</button>` : ""}
                 </td>
               ` : ""}
             </tr>`;
@@ -5951,35 +6105,47 @@ async function onAttribuerTitulaireCollege(classeId) {
       return;
     }
   }
-  const sel = document.getElementById(`titSel_${classeId}`);
-  const profId = sel ? sel.value : "";
+  const prof1Id = document.getElementById(`titSel1_${classeId}`)?.value || "";
+  const prof2Id = document.getElementById(`titSel2_${classeId}`)?.value || "";
   const cl = (_AFF_CLASSES || []).find(c => String(c.id) === String(classeId));
   if (!cl) return afficherMsg("msgTitulairesCollege", "error", "Classe introuvable.");
 
-  if (!profId) {
+  if (!prof1Id && !prof2Id) {
     return onRetirerTitulaireCollege(classeId);
   }
-  const prof = (_AFF_ENSEIGNANTS || []).find(p => String(p.id) === String(profId));
-  if (!prof) return afficherMsg("msgTitulairesCollege", "error", "Enseignant introuvable.");
+  if (prof1Id && prof2Id && String(prof1Id) === String(prof2Id)) {
+    return afficherMsg("msgTitulairesCollege", "error", "⚠️ Veuillez choisir deux enseignants différents pour Titulaire 1 et Titulaire 2.");
+  }
+
+  const idsOrdonnes = [prof1Id, prof2Id].filter(Boolean);
+  const titulaires = idsOrdonnes.map(pid => {
+    const prof = (_AFF_ENSEIGNANTS || []).find(p => String(p.id) === String(pid));
+    if (!prof) return null;
+    return {
+      id: prof.id,
+      nom: prof.nom_complet || prof.identifiant || "Enseignant",
+      titre: prof.titre || "M."
+    };
+  }).filter(Boolean);
+
+  if (titulaires.length === 0) {
+    return afficherMsg("msgTitulairesCollege", "error", "Enseignant introuvable.");
+  }
 
   try {
     // Stocké uniquement sur la table classes (ne modifie JAMAIS profiles.classe_id et ne donne pas droit d'inscrire des élèves)
-    await assignerEnseignantClasseDb(cl.id, prof.id, prof.nom_complet || prof.identifiant || "Enseignant", prof.titre || "M.");
-    cl.enseignant_id = prof.id;
-    cl.enseignant_nom = prof.nom_complet || prof.identifiant || "Enseignant";
-    cl.enseignant_titre = prof.titre || "M.";
+    const maj = await assignerTitulairesClasseDb(cl.id, titulaires);
+    Object.assign(cl, maj);
     const clAdm = (CLASSES_ADMIN || []).find(c => String(c.id) === String(cl.id));
-    if (clAdm) {
-      clAdm.enseignant_id = cl.enseignant_id;
-      clAdm.enseignant_nom = cl.enseignant_nom;
-      clAdm.enseignant_titre = cl.enseignant_titre;
-    }
+    if (clAdm) Object.assign(clAdm, maj);
+
     rafraichirBlocTitulairesCollege();
     const selEcCl = document.getElementById("selEcoleClasses");
     if (typeof onChangeEcoleClasses === "function" && (!selEcCl || String(selEcCl.value) === String(ecId))) {
       await onChangeEcoleClasses();
     }
-    afficherMsg("msgTitulairesCollege", "success", `✅ ${cl.enseignant_titre} ${cl.enseignant_nom} est maintenant titulaire de la classe ${cl.nom} (sans classe fixe sur son compte).`);
+    const resume = titulaires.map(t => `${t.titre} ${t.nom}`).join(" / ");
+    afficherMsg("msgTitulairesCollege", "success", `✅ Titulaire${titulaires.length > 1 ? "s" : ""} enregistré${titulaires.length > 1 ? "s" : ""} pour ${cl.nom} : ${resume} (sans classe fixe sur le compte).`);
   } catch (err) {
     afficherMsg("msgTitulairesCollege", "error", "Erreur : " + (err?.message || err));
   }
@@ -6007,21 +6173,19 @@ async function onRetirerTitulaireCollege(classeId) {
 
   try {
     await libererEnseignantClasseDb(cl.id);
-    cl.enseignant_id = null;
-    cl.enseignant_nom = "";
-    cl.enseignant_titre = "M.";
+    const resetObj = {
+      enseignant_id: null, enseignant_nom: "", enseignant_titre: "M.",
+      enseignant_2_id: null, enseignant_2_nom: "", enseignant_2_titre: "M."
+    };
+    Object.assign(cl, resetObj);
     const clAdm = (CLASSES_ADMIN || []).find(c => String(c.id) === String(cl.id));
-    if (clAdm) {
-      clAdm.enseignant_id = null;
-      clAdm.enseignant_nom = "";
-      clAdm.enseignant_titre = "M.";
-    }
+    if (clAdm) Object.assign(clAdm, resetObj);
     rafraichirBlocTitulairesCollege();
     const selEcCl = document.getElementById("selEcoleClasses");
     if (typeof onChangeEcoleClasses === "function" && (!selEcCl || String(selEcCl.value) === String(ecId))) {
       await onChangeEcoleClasses();
     }
-    afficherMsg("msgTitulairesCollege", "success", `ℹ️ Titulaire retiré de la classe ${cl.nom}.`);
+    afficherMsg("msgTitulairesCollege", "success", `ℹ️ Titulaires retirés de la classe ${cl.nom}.`);
   } catch (err) {
     afficherMsg("msgTitulairesCollege", "error", "Erreur : " + (err?.message || err));
   }

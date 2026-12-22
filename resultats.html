@@ -1874,9 +1874,10 @@ function genererVueRapportGeneral() {
               const st = item.rapport?.stats || {};
               const estColCls = typeof estCollege === "function" ? estCollege(cls.niveau_base) : Boolean(st.estCollege);
               const comp = Number(st.composants || 0);
-              const titNom = cls.enseignant_nom
-                ? `${cls.enseignant_titre || "M."} ${cls.enseignant_nom}`
-                : "—";
+              const titNom = (typeof formaterTitulairesClasse === "function" ? formaterTitulairesClasse(cls, " / ") : "")
+                || (cls.enseignant_nom
+                  ? `${cls.enseignant_titre || "M."} ${cls.enseignant_nom}`
+                  : "—");
               const cellPerf = comp > 0
                 ? (estColCls
                     ? `${escapeHtml(st.moyenneClasse)} / 20`
