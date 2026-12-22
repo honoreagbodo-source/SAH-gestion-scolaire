@@ -49,7 +49,7 @@ const SOUS_RUBRIQUES_ADMIN = [
   { onglet: "etablissements", icone: "🏢", titre: "Établissements & Paiements", desc: "Réseau, paiements & licences", roles: ["super_admin"], badgeId: "badgeSousMenuPaiementsAttente" },
   { onglet: "notifications",  icone: "🔔", titre: "Nouveaux comptes", desc: "Alertes d'ajouts de comptes", roles: ["super_admin"], badgeId: "badgeSousMenuNotifComptes" },
   { onglet: "classes",        icone: "📚", titre: "Classes",          desc: "Niveaux, création & titulaires", roles: ["super_admin", "directeur", "secretaire"] },
-  { onglet: "affectations",   icone: "🧑‍🏫", titre: "Affectations Enseignants", desc: "Multi-classes & multi-matières", roles: ["super_admin", "directeur", "secretaire"] },
+  { onglet: "affectations",   icone: "🧑‍🏫", titre: "Affectations & Titulaires", desc: "Titulaires, multi-classes & matières", roles: ["super_admin", "directeur", "secretaire"] },
   { onglet: "bouclage",       icone: "🔒", titre: "Boucler une composition", desc: "Verrouiller la saisie des notes", roles: ["super_admin", "directeur", "secretaire"] },
   { onglet: "creer_compte",   icone: "⚡", titre: "Créer un compte",  desc: "Accès enseignant / secrétaire", roles: ["super_admin", "directeur"] },
   { onglet: "comptes",        icone: "👥", titre: "Comptes & Rôles",  desc: "Validation, rôles & accès", roles: ["super_admin", "directeur"] },
@@ -464,7 +464,10 @@ function montageLayout(profil, pageActive) {
         </nav>
         <div class="bas">
           <div class="qui">
-            <b>${_escLayout((profil?.titre || "") + " " + (profil?.nom_complet || ""))}</b>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+              <b id="sidebarNomProfil" style="margin:0;overflow:hidden;text-overflow:ellipsis;">${_escLayout((profil?.titre || "") + " " + (profil?.nom_complet || ""))}</b>
+              ${(["super_admin", "directeur", "secretaire"].includes(profil?.role)) ? `<button type="button" onclick="window.ouvrirModalModifierMonNom && window.ouvrirModalModifierMonNom()" title="Modifier mon nom" style="background:rgba(255,255,255,0.14);border:1px solid rgba(255,255,255,0.22);color:#fff;border-radius:6px;padding:1px 6px;font-size:11px;cursor:pointer;line-height:1.4;flex-shrink:0;">✏️</button>` : ""}
+            </div>
             ${_escLayout(roleLabelAffiche)}<span id="sidebarClasseProfilSuffix">${(!estEnsSecSidebar && profil?.classes) ? " · " + _escLayout(profil.classes.nom) : ""}</span>
             ${(isSuperAdmin && !ecoleId)
               ? `<div id="badgeAbonnementSidebar" style="margin-top:4px;font-size:11px;color:var(--orange);font-weight:700;">👑 Créateur · Accès Global</div>`
@@ -2069,8 +2072,135 @@ function rafraichirSidebarRoleEnseignant(estSecondaireOuSup = false) {
   const suffix = document.getElementById("sidebarClasseProfilSuffix");
   if (suffix) suffix.textContent = "";
 }
+
+function rafraichirNomProfilSidebar(nomComplet, titre = "") {
+  if (typeof document === "undefined") return;
+  const el = document.getElementById("sidebarNomProfil");
+  if (el) {
+    el.textContent = `${titre || ""} ${nomComplet || ""}`.trim();
+  }
+}
+
+function ouvrirModalModifierNomProfil(opts = {}) {
+  if (typeof document === "undefined") return;
+  const profilId = opts.id || window.MON_PROFIL_ACTIF?.id || "";
+  if (!profilId) return;
+  const nomInit = String(opts.nom_complet || "").trim();
+  const titreInit = String(opts.titre || "M.").trim() || "M.";
+  const roleCible = String(opts.role || "");
+  const estMoi = window.MON_PROFIL_ACTIF && String(window.MON_PROFIL_ACTIF.id) === String(profilId);
+  const titres = ["M.", "Mme", "Mlle", "Dr", "Prof.", "Pr.", "Me", "Sr.", "Fr."];
+  if (!titres.includes(titreInit)) titres.unshift(titreInit);
+
+  const ancien = document.getElementById("modalSahModifierNomProfil");
+  if (ancien) ancien.remove();
+
+  const wrap = document.createElement("div");
+  wrap.id = "modalSahModifierNomProfil";
+  wrap.style.cssText = "position:fixed;inset:0;background:rgba(15,23,42,0.62);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px;";
+  const roleLabel = estMoi ? "mon nom" : (roleCible === "secretaire" ? "la secrétaire" : (roleCible === "directeur" ? "le directeur" : "l'enseignant"));
+  wrap.innerHTML = `
+    <div style="background:#fff;border-radius:14px;width:100%;max-width:440px;padding:22px;box-shadow:0 20px 50px rgba(15,23,42,0.28);font-family:inherit;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+        <h3 style="margin:0;color:#0A192F;font-size:17px;">✏️ Modifier ${estMoi ? "mon nom" : "le nom de " + _escLayout(roleLabel)}</h3>
+        <button type="button" id="btnFermerModNom" style="background:none;border:none;font-size:20px;cursor:pointer;color:#64748B;line-height:1;">×</button>
+      </div>
+      <div style="margin-bottom:12px;">
+        <label style="display:block;font-size:12.5px;font-weight:700;color:#334155;margin-bottom:4px;">Civilité / Titre</label>
+        <select id="inputModNomTitre" style="width:100%;padding:9px 10px;border:1.5px solid #CBD5E1;border-radius:8px;font-size:14px;background:#fff;box-sizing:border-box;">
+          ${titres.map(t => `<option value="${_escLayout(t)}" ${t === titreInit ? "selected" : ""}>${_escLayout(t)}</option>`).join("")}
+        </select>
+      </div>
+      <div style="margin-bottom:10px;">
+        <label style="display:block;font-size:12.5px;font-weight:700;color:#334155;margin-bottom:4px;">Nom et prénoms complets *</label>
+        <input id="inputModNomComplet" type="text" maxlength="120" value="${_escLayout(nomInit)}" placeholder="Ex: KOFFI Jean-Pierre" style="width:100%;padding:9px 12px;border:1.5px solid #CBD5E1;border-radius:8px;font-size:14px;box-sizing:border-box;">
+      </div>
+      <p style="font-size:11.5px;color:#64748B;margin:0 0 14px 0;">
+        La mise à jour s'applique immédiatement au compte, aux listes de classes (titulaires) et aux affectations.
+      </p>
+      <div id="msgModNomProfil" style="display:none;margin-bottom:10px;padding:8px 10px;border-radius:8px;font-size:12.5px;font-weight:600;"></div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;">
+        <button type="button" id="btnAnnulerModNom" style="padding:8px 14px;border:1px solid #CBD5E1;background:#fff;color:#334155;border-radius:8px;font-weight:700;cursor:pointer;">Annuler</button>
+        <button type="button" id="btnValiderModNom" style="padding:8px 16px;border:none;background:#0A192F;color:#fff;border-radius:8px;font-weight:700;cursor:pointer;">💾 Enregistrer</button>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(wrap);
+
+  const fermer = () => wrap.remove();
+  wrap.querySelector("#btnFermerModNom").onclick = fermer;
+  wrap.querySelector("#btnAnnulerModNom").onclick = fermer;
+  wrap.addEventListener("click", (ev) => { if (ev.target === wrap) fermer(); });
+
+  const inputNom = wrap.querySelector("#inputModNomComplet");
+  const inputTitre = wrap.querySelector("#inputModNomTitre");
+  const msgEl = wrap.querySelector("#msgModNomProfil");
+  const btnOk = wrap.querySelector("#btnValiderModNom");
+  setTimeout(() => { inputNom.focus(); inputNom.select(); }, 50);
+
+  const afficherErr = (t) => {
+    msgEl.style.display = "block";
+    msgEl.style.background = "#FEF2F2";
+    msgEl.style.color = "#B91C1C";
+    msgEl.style.border = "1px solid #FECACA";
+    msgEl.textContent = t;
+  };
+
+  btnOk.onclick = async () => {
+    const nouvNom = inputNom.value.trim().replace(/\s+/g, " ");
+    const nouvTitre = inputTitre.value.trim() || "M.";
+    if (nouvNom.length < 2) {
+      return afficherErr("Le nom complet doit contenir au moins 2 caractères.");
+    }
+    btnOk.disabled = true;
+    btnOk.textContent = "Enregistrement...";
+    try {
+      if (typeof modifierNomProfilDb !== "function") {
+        throw new Error("Fonction de mise à jour indisponible.");
+      }
+      await modifierNomProfilDb(profilId, nouvNom, nouvTitre);
+      if (estMoi && window.MON_PROFIL_ACTIF) {
+        window.MON_PROFIL_ACTIF.nom_complet = nouvNom;
+        window.MON_PROFIL_ACTIF.titre = nouvTitre;
+        rafraichirNomProfilSidebar(nouvNom, nouvTitre);
+      }
+      if (typeof opts.onSuccess === "function") {
+        try { await opts.onSuccess({ id: profilId, nom_complet: nouvNom, titre: nouvTitre }); } catch (_) {}
+      }
+      fermer();
+    } catch (err) {
+      afficherErr(err?.message || String(err));
+      btnOk.disabled = false;
+      btnOk.textContent = "💾 Enregistrer";
+    }
+  };
+  inputNom.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter") { ev.preventDefault(); btnOk.click(); }
+    if (ev.key === "Escape") fermer();
+  });
+}
+
+function ouvrirModalModifierMonNom() {
+  const me = window.MON_PROFIL_ACTIF;
+  if (!me || !me.id) return;
+  ouvrirModalModifierNomProfil({
+    id: me.id,
+    nom_complet: me.nom_complet || "",
+    titre: me.titre || "M.",
+    role: me.role || "",
+    onSuccess: async () => {
+      if (typeof window.onApresModifNomProfilGlobal === "function") {
+        try { await window.onApresModifNomProfilGlobal(); } catch (_) {}
+      }
+    }
+  });
+}
+
 if (typeof window !== "undefined") {
   window.rafraichirSidebarRoleEnseignant = rafraichirSidebarRoleEnseignant;
+  window.rafraichirNomProfilSidebar = rafraichirNomProfilSidebar;
+  window.ouvrirModalModifierNomProfil = ouvrirModalModifierNomProfil;
+  window.ouvrirModalModifierMonNom = ouvrirModalModifierMonNom;
 }
 
 

@@ -815,15 +815,91 @@ async function assignerEnseignantClasseDb(classeId, enseignantId, nom, titre = "
   }
 }
 
+function _estErreurColonneAbsenteTit2(err) {
+  const msg = String(err?.message || err?.details || err?.hint || "").toLowerCase();
+  const code = String(err?.code || "");
+  return (code === "42703" || code === "PGRST204" || msg.includes("enseignant_2_") || (msg.includes("column") && msg.includes("does not exist")));
+}
+
+async function assignerTitulairesClasseDb(classeId, titulaires = []) {
+  const liste = [];
+  (Array.isArray(titulaires) ? titulaires : []).forEach(t => {
+    if (!t || (!t.id && !t.nom)) return;
+    const idStr = t.id ? String(t.id) : null;
+    const nomStr = String(t.nom || "").trim();
+    const titreStr = String(t.titre || "M.").trim() || "M.";
+    if (!nomStr) return;
+    if (liste.some(x => (idStr && x.id === idStr) || (!idStr && x.nom.toLowerCase() === nomStr.toLowerCase()))) return;
+    if (liste.length < 2) liste.push({ id: idStr, nom: nomStr, titre: titreStr });
+  });
+
+  const t1 = liste[0] || null;
+  const t2 = liste[1] || null;
+  const estServeurActif = typeof supabaseClient?.estConnecteASupabase === "function" && supabaseClient.estConnecteASupabase();
+
+  const payloadComplet = {
+    enseignant_id: t1 ? t1.id : null,
+    enseignant_nom: t1 ? t1.nom : "",
+    enseignant_titre: t1 ? t1.titre : "M.",
+    enseignant_2_id: t2 ? t2.id : null,
+    enseignant_2_nom: t2 ? t2.nom : "",
+    enseignant_2_titre: t2 ? t2.titre : "M."
+  };
+
+  if (estServeurActif && typeof supabaseClient !== "undefined") {
+    const { error } = await supabaseClient.from("classes").update(payloadComplet).eq("id", classeId);
+    if (error) {
+      if (_estErreurColonneAbsenteTit2(error)) {
+        // Repli propre tant que sql/33 n'est pas encore exécuté : conserve les 2 noms formatés dans enseignant_nom
+        const nomCombine = t1
+          ? (t2 ? `${t1.nom} / ${t2.titre} ${t2.nom}`.trim() : t1.nom)
+          : "";
+        const { error: errFallback } = await supabaseClient.from("classes").update({
+          enseignant_id: t1 ? t1.id : null,
+          enseignant_nom: nomCombine,
+          enseignant_titre: t1 ? t1.titre : "M."
+        }).eq("id", classeId);
+        if (errFallback) throw errFallback;
+      } else {
+        throw error;
+      }
+    }
+  }
+
+  const store = typeof getLocalStore === "function" ? getLocalStore() : null;
+  if (store && Array.isArray(store.classes)) {
+    const cl = store.classes.find(c => String(c.id) === String(classeId));
+    if (cl) {
+      Object.assign(cl, payloadComplet);
+      if (typeof saveLocalStore === "function") saveLocalStore(store);
+    }
+  }
+  return payloadComplet;
+}
+
 async function libererEnseignantClasseDb(classeId) {
   const estServeurActif = typeof supabaseClient?.estConnecteASupabase === "function" && supabaseClient.estConnecteASupabase();
   if (estServeurActif && typeof supabaseClient !== "undefined") {
     const { error } = await supabaseClient.from("classes").update({
       enseignant_id: null,
       enseignant_nom: null,
-      enseignant_titre: null
+      enseignant_titre: null,
+      enseignant_2_id: null,
+      enseignant_2_nom: null,
+      enseignant_2_titre: null
     }).eq("id", classeId);
-    if (error) throw error;
+    if (error) {
+      if (_estErreurColonneAbsenteTit2(error)) {
+        const { error: errFb } = await supabaseClient.from("classes").update({
+          enseignant_id: null,
+          enseignant_nom: null,
+          enseignant_titre: null
+        }).eq("id", classeId);
+        if (errFb) throw errFb;
+      } else {
+        throw error;
+      }
+    }
   }
 
   const store = typeof getLocalStore === "function" ? getLocalStore() : null;
@@ -833,6 +909,9 @@ async function libererEnseignantClasseDb(classeId) {
       cl.enseignant_id = null;
       cl.enseignant_nom = null;
       cl.enseignant_titre = null;
+      cl.enseignant_2_id = null;
+      cl.enseignant_2_nom = null;
+      cl.enseignant_2_titre = null;
       if (typeof saveLocalStore === "function") saveLocalStore(store);
     }
   }
@@ -1244,6 +1323,16 @@ async function _nettoyerReferencesEnseignantDb(profilId, ecoleId = null) {
       await qCl;
     } catch (_) {}
 
+    try {
+      let qCl2 = supabaseClient.from("classes").update({
+        enseignant_2_id: null,
+        enseignant_2_nom: null,
+        enseignant_2_titre: null
+      }).eq("enseignant_2_id", profilId);
+      if (ecoleId) qCl2 = qCl2.eq("ecole_id", ecoleId);
+      await qCl2;
+    } catch (_) {}
+
     // 2. Retirer ses affectations flexibles sans toucher aux élèves/notes/bulletins
     try {
       let qAff = supabaseClient.from("affectations_enseignants").delete().eq("enseignant_id", profilId);
@@ -1261,6 +1350,12 @@ async function _nettoyerReferencesEnseignantDb(profilId, ecoleId = null) {
         cl.enseignant_id = null;
         cl.enseignant_nom = null;
         cl.enseignant_titre = null;
+        mod = true;
+      }
+      if (String(cl.enseignant_2_id || "") === String(profilId) && (!ecoleId || String(cl.ecole_id) === String(ecoleId))) {
+        cl.enseignant_2_id = null;
+        cl.enseignant_2_nom = null;
+        cl.enseignant_2_titre = null;
         mod = true;
       }
     });
@@ -3243,6 +3338,117 @@ async function permuterDeuxEnseignantsDb({
   };
 }
 
+async function modifierNomProfilDb(profilId, nouveauNom, nouveauTitre = null) {
+  const nomPropre = String(nouveauNom || "").trim().replace(/\s+/g, " ");
+  if (nomPropre.length < 2) {
+    throw new Error("Le nom complet doit contenir au moins 2 caractères.");
+  }
+  const titrePropre = nouveauTitre !== null && nouveauTitre !== undefined
+    ? (String(nouveauTitre).trim() || "M.")
+    : null;
+  const estServeurActif = typeof supabaseClient?.estConnecteASupabase === "function" && supabaseClient.estConnecteASupabase();
+
+  let resultat = { ok: true, id: profilId, nom_complet: nomPropre, titre: titrePropre };
+  if (estServeurActif && typeof supabaseClient !== "undefined") {
+    let rpcOk = false;
+    try {
+      const { data, error } = await supabaseClient.rpc("modifier_nom_profil_ecole", {
+        p_profil_id: profilId,
+        p_nouveau_nom: nomPropre,
+        p_nouveau_titre: titrePropre
+      });
+      if (!error && data && data.ok !== false) {
+        resultat = { ...resultat, ...data };
+        rpcOk = true;
+      } else if (error) {
+        const msg = String(error.message || "").toLowerCase();
+        const code = String(error.code || "");
+        const rpcAbsente = code === "42883" || code === "PGRST202" || msg.includes("could not find the function") || (msg.includes("modifier_nom_profil_ecole") && msg.includes("does not exist"));
+        if (!rpcAbsente) throw error;
+      }
+    } catch (eRpc) {
+      const msg = String(eRpc?.message || "").toLowerCase();
+      const code = String(eRpc?.code || "");
+      const rpcAbsente = code === "42883" || code === "PGRST202" || msg.includes("could not find the function") || (msg.includes("modifier_nom_profil_ecole") && msg.includes("does not exist"));
+      if (!rpcAbsente) throw eRpc;
+    }
+
+    if (!rpcOk) {
+      // Repli direct (valide pour soi-même, directeur et super_admin)
+      const me = (typeof window !== "undefined" && window.MON_PROFIL_ACTIF) ? window.MON_PROFIL_ACTIF : null;
+      if (me && me.role === "secretaire" && String(me.id) !== String(profilId)) {
+        throw new Error("Pour permettre à la secrétaire de modifier le nom d'un enseignant, exécutez d'abord sql/33_titulaires_multiples_et_edition_noms.sql dans Supabase.");
+      }
+      const maj = { nom_complet: nomPropre };
+      if (titrePropre !== null) maj.titre = titrePropre;
+      const { error: errUpd } = await supabaseClient.from("profiles").update(maj).eq("id", profilId);
+      if (errUpd) throw errUpd;
+
+      try {
+        const majCl1 = { enseignant_nom: nomPropre };
+        if (titrePropre !== null) majCl1.enseignant_titre = titrePropre;
+        await supabaseClient.from("classes").update(majCl1).eq("enseignant_id", profilId);
+      } catch (_) {}
+      try {
+        const majCl2 = { enseignant_2_nom: nomPropre };
+        if (titrePropre !== null) majCl2.enseignant_2_titre = titrePropre;
+        await supabaseClient.from("classes").update(majCl2).eq("enseignant_2_id", profilId);
+      } catch (_) {}
+      try {
+        const nomCompletAff = `${titrePropre || ""} ${nomPropre}`.trim();
+        await supabaseClient.from("affectations_enseignants").update({ enseignant_nom: nomCompletAff }).eq("enseignant_id", profilId);
+      } catch (_) {}
+    }
+  }
+
+  // Synchroniser le cache local et le profil actif en mémoire
+  const store = typeof getLocalStore === "function" ? getLocalStore() : null;
+  if (store) {
+    let mod = false;
+    if (Array.isArray(store.profiles)) {
+      const pLoc = store.profiles.find(p => String(p.id) === String(profilId));
+      if (pLoc) {
+        pLoc.nom_complet = nomPropre;
+        if (titrePropre !== null) pLoc.titre = titrePropre;
+        mod = true;
+      }
+    }
+    if (Array.isArray(store.classes)) {
+      store.classes.forEach(cl => {
+        if (String(cl.enseignant_id || "") === String(profilId)) {
+          cl.enseignant_nom = nomPropre;
+          if (titrePropre !== null) cl.enseignant_titre = titrePropre;
+          mod = true;
+        }
+        if (String(cl.enseignant_2_id || "") === String(profilId)) {
+          cl.enseignant_2_nom = nomPropre;
+          if (titrePropre !== null) cl.enseignant_2_titre = titrePropre;
+          mod = true;
+        }
+      });
+    }
+    if (Array.isArray(store.affectations_enseignants)) {
+      const nomAff = `${titrePropre || ""} ${nomPropre}`.trim();
+      store.affectations_enseignants.forEach(a => {
+        if (String(a.enseignant_id || "") === String(profilId)) {
+          a.enseignant_nom = nomAff;
+          mod = true;
+        }
+      });
+    }
+    if (mod && typeof saveLocalStore === "function") saveLocalStore(store);
+  }
+
+  if (typeof window !== "undefined" && window.MON_PROFIL_ACTIF && String(window.MON_PROFIL_ACTIF.id) === String(profilId)) {
+    window.MON_PROFIL_ACTIF.nom_complet = nomPropre;
+    if (titrePropre !== null) window.MON_PROFIL_ACTIF.titre = titrePropre;
+    if (typeof window.rafraichirNomProfilSidebar === "function") {
+      window.rafraichirNomProfilSidebar(nomPropre, titrePropre !== null ? titrePropre : window.MON_PROFIL_ACTIF.titre);
+    }
+  }
+  return resultat;
+}
+
 if (typeof window !== "undefined") {
   window.chargerCompositionsBouclees = chargerCompositionsBouclees;
   window.estCompositionBouclee = estCompositionBouclee;
@@ -3262,4 +3468,6 @@ if (typeof window !== "undefined") {
   window.verifierDroitAffectationSaisie = verifierDroitAffectationSaisie;
   window.changerClasseEnseignantAvecSync = changerClasseEnseignantAvecSync;
   window.permuterDeuxEnseignantsDb = permuterDeuxEnseignantsDb;
+  window.assignerTitulairesClasseDb = assignerTitulairesClasseDb;
+  window.modifierNomProfilDb = modifierNomProfilDb;
 }
