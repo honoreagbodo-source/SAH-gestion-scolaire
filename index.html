@@ -91,7 +91,7 @@
     </style>
 
     <!-- Tailwind CSS & Fonts -->
-    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="css/tailwind-app.css?v=20261225">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Playfair+Display:ital,wght@0,600;0,700;1,400&display=swap" rel="stylesheet">
@@ -109,71 +109,6 @@
     <script src="js/pwa.js?v=20261217"></script>
     <link rel="stylesheet" href="css/style.css?v=2.2">
 
-    <script>
-        tailwind.config = {
-            theme: {
-                extend: {
-                    fontFamily: { sans: ['"Plus Jakarta Sans"', 'sans-serif'], serif: ['"Playfair Display"', 'serif'] },
-                    colors: {
-                        primary: { 
-                            50: '#F0F4F8', 
-                            100: '#D9E2EC', 
-                            200: '#BCCCDC', 
-                            300: '#9FB3C8', 
-                            400: '#486581', 
-                            500: '#162C4E', 
-                            600: '#0A192F', 
-                            700: '#071222', 
-                            800: '#050D18', 
-                            900: '#02060D' 
-                        },
-                        accent: { 
-                            50: '#FFF7ED', 
-                            100: '#FFEDD5', 
-                            200: '#FED7AA', 
-                            300: '#FDBA74', 
-                            400: '#FB923C', 
-                            500: '#FF6B00', 
-                            600: '#EA580C', 
-                            700: '#C2410C', 
-                            800: '#9A3412', 
-                            900: '#7C2D12' 
-                        },
-                        navy: {
-                            50: '#F0F4F8',
-                            100: '#D9E2EC',
-                            500: '#162C4E',
-                            600: '#0A192F',
-                            700: '#071222',
-                            800: '#050D18',
-                            900: '#02060D'
-                        },
-                        orange: {
-                            50: '#FFF7ED',
-                            100: '#FFEDD5',
-                            200: '#FED7AA',
-                            300: '#FDBA74',
-                            400: '#FB923C',
-                            500: '#FF6B00',
-                            600: '#EA580C',
-                            700: '#C2410C'
-                        }
-                    },
-                    animation: {
-                        'float': 'float 6s ease-in-out infinite',
-                        'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
-                        'slide-up': 'slideUp 0.8s ease-out',
-                        'progress': 'progress 1.5s ease-out forwards'
-                    },
-                    keyframes: {
-                        float: { '0%, 100%': { transform: 'translateY(0px)' }, '50%': { transform: 'translateY(-20px)' } },
-                        slideUp: { '0%': { opacity: '0', transform: 'translateY(30px)' }, '100%': { opacity: '1', transform: 'translateY(0)' } },
-                        progress: { '0%': { width: '0%' }, '100%': { width: 'var(--progress)' } }
-                    }
-                }
-            }
-        }
-    </script>
     <style>
         .hero-gradient { background: linear-gradient(180deg, #FFFFFF 0%, #FFFBF5 45%, #FFF7ED 100%); }
         .feature-card:hover { transform: translateY(-8px); box-shadow: 0 25px 50px -12px rgba(10, 25, 47, 0.12); }

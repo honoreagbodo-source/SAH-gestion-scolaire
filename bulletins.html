@@ -103,13 +103,13 @@
 <script src="js/supabaseClient.js?v=20261217"></script>
 <script src="js/auth.js?v=20261217"></script>
 <script src="js/constantes.js?v=20261217"></script>
-<script src="js/db.js?v=20261217"></script>
+<script src="js/db.js?v=20261225"></script>
 <script src="js/abonnements.js?v=20261217"></script>
 <script src="js/layout.js?v=20261217"></script>
 <script src="js/pwa.js?v=20261217"></script>
 <script src="js/jspdf.umd.min.js"></script>
 <script src="js/jspdf.plugin.autotable.min.js"></script>
-<script src="js/pdfExport.js?v=20261217"></script>
+<script src="js/pdfExport.js?v=20261225"></script>
 
 <script>
 let MON_PROFIL = null;
@@ -275,7 +275,9 @@ async function onChangeEcole() {
   if (!ECOLE_ACTUELLE) { selClasse.disabled = true; return; }
   const classes = await listerClasses(ECOLE_ACTUELLE);
   classes.forEach(c => {
-    const prof = c.enseignant_nom ? ` (${c.enseignant_titre || 'M.'} ${c.enseignant_nom})` : '';
+    const titTxt = (typeof formaterTitulairesClasse === "function" ? formaterTitulairesClasse(c, " / ") : "")
+      || (c.enseignant_nom ? `${c.enseignant_titre || 'M.'} ${c.enseignant_nom}` : '');
+    const prof = titTxt ? ` (${titTxt})` : '';
     selClasse.innerHTML += `<option value="${escapeHtml(c.id)}" data-niveau="${escapeHtml(c.niveau_base)}" ${c.id === CLASSE_ACTUELLE ? 'selected' : ''}>${escapeHtml(c.nom)}${escapeHtml(prof)}</option>`;
   });
   selClasse.disabled = false;
@@ -372,7 +374,7 @@ async function chargerBulletins() {
         <span>Évaluation active</span>
         <b>${escapeHtml(PERIODE_ACTUELLE)}</b>
         <span style="color:var(--muted); font-size:13px; font-weight:normal; margin-top:2px;">
-          Classe : <strong style="color:var(--navy);">${escapeHtml(DONNEES_CLASSE.nom)}</strong> ${DONNEES_CLASSE.enseignant_nom ? '· Titulaire : <strong style="color:var(--bleu);">' + escapeHtml(DONNEES_CLASSE.enseignant_titre || 'M.') + ' ' + escapeHtml(DONNEES_CLASSE.enseignant_nom) + '</strong>' : ''} ${DONNEES_CLASSE.ecoles?.nom ? '· ' + escapeHtml(typeof extraireNomEcole === 'function' ? extraireNomEcole(DONNEES_CLASSE.ecoles) : DONNEES_CLASSE.ecoles.nom) : ''}
+          Classe : <strong style="color:var(--navy);">${escapeHtml(DONNEES_CLASSE.nom)}</strong> ${(() => { const tTxt = (typeof formaterTitulairesClasse === 'function' ? formaterTitulairesClasse(DONNEES_CLASSE, ' / ') : '') || (DONNEES_CLASSE.enseignant_nom ? (DONNEES_CLASSE.enseignant_titre || 'M.') + ' ' + DONNEES_CLASSE.enseignant_nom : ''); return tTxt ? '· Titulaire' + (tTxt.includes(' / ') ? 's' : '') + ' : <strong style="color:var(--bleu);">' + escapeHtml(tTxt) + '</strong>' : ''; })()} ${DONNEES_CLASSE.ecoles?.nom ? '· ' + escapeHtml(typeof extraireNomEcole === 'function' ? extraireNomEcole(DONNEES_CLASSE.ecoles) : DONNEES_CLASSE.ecoles.nom) : ''}
         </span>
       </div>
       <button class="btn btn-sm btn-fantome" onclick="basculerSelecteurs(true)" style="margin:0;">

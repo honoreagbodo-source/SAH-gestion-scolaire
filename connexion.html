@@ -12,66 +12,13 @@
     <meta name="apple-mobile-web-app-title" content="SAH École">
     <link rel="apple-touch-icon" href="/apple-touch-icon.png">
     <link rel="icon" type="image/svg+xml" href="/icon.svg">
-    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="css/tailwind-app.css?v=20261225">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Playfair+Display:ital,wght@0,600;0,700;0,800;1,400&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <script src="js/supabase.umd.min.js?v=20261217"></script>
     
-    <script>
-        tailwind.config = {
-            theme: {
-                extend: {
-                    fontFamily: { 
-                        sans: ['"Plus Jakarta Sans"', 'sans-serif'],
-                        serif: ['"Playfair Display"', 'serif']
-                    },
-                    colors: {
-                        navy: {
-                            50: '#f0f4f8', 100: '#d9e2ec', 200: '#bcccdc', 300: '#9fb3c8',
-                            400: '#486581', 500: '#162c4e', 600: '#0a192f', 700: '#071222',
-                            800: '#050d18', 900: '#02060d', 950: '#010307'
-                        },
-                        orange: {
-                            50: '#fff7ed', 100: '#ffedd5', 200: '#fed7aa', 300: '#fdba74',
-                            400: '#fb923c', 500: '#ff6b00', 600: '#ea580c', 700: '#c2410c',
-                            800: '#9a3412', 900: '#7c2d12'
-                        },
-                        gold: {
-                            50: '#fff7ed', 100: '#ffedd5', 200: '#fed7aa', 300: '#fdba74',
-                            400: '#fb923c', 500: '#ff6b00', 600: '#ea580c', 700: '#c2410c',
-                            800: '#9a3412', 900: '#7c2d12'
-                        },
-                        primary: { 
-                            50: '#f0f4f8', 100: '#d9e2ec', 200: '#bcccdc', 300: '#9fb3c8', 
-                            400: '#486581', 500: '#162c4e', 600: '#0a192f', 700: '#071222', 
-                            800: '#050d18', 900: '#02060d' 
-                        },
-                        accent: { 
-                            50: '#fff7ed', 100: '#ffedd5', 200: '#fed7aa', 300: '#fdba74', 
-                            400: '#fb923c', 500: '#ff6b00', 600: '#ea580c', 700: '#c2410c', 
-                            800: '#9a3412', 900: '#7c2d12' 
-                        }
-                    },
-                    animation: {
-                        'float': 'float 6s ease-in-out infinite',
-                        'slide-up': 'slideUp 0.6s cubic-bezier(0.16, 1, 0.3, 1)'
-                    },
-                    keyframes: {
-                        float: { 
-                            '0%, 100%': { transform: 'translateY(0px)' }, 
-                            '50%': { transform: 'translateY(-15px)' } 
-                        },
-                        slideUp: { 
-                            '0%': { opacity: '0', transform: 'translateY(24px)' }, 
-                            '100%': { opacity: '1', transform: 'translateY(0)' } 
-                        }
-                    }
-                }
-            }
-        }
-    </script>
     <script>
         function estIdentifiantCreateur(val) {
             var v = String(val || '').trim().toLowerCase();
@@ -99,6 +46,7 @@
         .tabular-nums { font-variant-numeric: tabular-nums; }
         .hero-gradient { background: linear-gradient(180deg, #ffffff 0%, #FAF8F4 50%, #f0f4f9 100%); }
         .blob { position: absolute; border-radius: 50%; filter: blur(65px); opacity: 0.45; z-index: 0; pointer-events: none; }
+        svg { max-width: 100%; }
     </style>
 </head>
 <body class="hero-gradient min-h-screen text-gray-800 flex flex-col justify-between relative overflow-x-hidden">
@@ -262,7 +210,7 @@
 
                             <!-- Bouton Connexion Google / Gmail -->
                             <button type="button" onclick="if (typeof connexionAvecGoogle === 'function') connexionAvecGoogle()" class="w-full py-3 bg-white hover:bg-gray-50 text-gray-700 font-semibold border-2 border-gray-200 rounded-xl transition shadow-sm flex items-center justify-center gap-2.5 text-sm">
-                                <svg class="w-5 h-5" viewBox="0 0 24 24">
+                                <svg class="w-5 h-5" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
                                     <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.66-5.17 3.66-9.17z"/>
                                     <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.19v3.15C3.17 21.36 7.23 24 12 24z"/>
                                     <path fill="#FBBC05" d="M5.28 14.27c-.25-.72-.38-1.49-.38-2.27s.13-1.55.38-2.27V6.58H1.19C.43 8.1 0 9.81 0 12s.43 3.9 1.19 5.42l4.09-3.15z"/>
@@ -384,7 +332,7 @@
             <button type="button" onclick="fermerModalGmail()" class="absolute top-4 right-4 text-gray-400 hover:text-gray-700 text-xl leading-none p-1">&times;</button>
             <div class="flex items-center gap-3 mb-4">
                 <div class="w-10 h-10 rounded-xl bg-gray-50 border border-gray-200 flex items-center justify-center shrink-0">
-                    <svg class="w-5 h-5" viewBox="0 0 24 24">
+                    <svg class="w-5 h-5" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
                         <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.66-5.17 3.66-9.17z"/>
                         <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.19v3.15C3.17 21.36 7.23 24 12 24z"/>
                         <path fill="#FBBC05" d="M5.28 14.27c-.25-.72-.38-1.49-.38-2.27s.13-1.55.38-2.27V6.58H1.19C.43 8.1 0 9.81 0 12s.43 3.9 1.19 5.42l4.09-3.15z"/>

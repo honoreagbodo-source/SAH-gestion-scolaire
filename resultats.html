@@ -177,13 +177,13 @@
 <script src="js/supabaseClient.js?v=20261217"></script>
 <script src="js/auth.js?v=20261217"></script>
 <script src="js/constantes.js?v=20261217"></script>
-<script src="js/db.js?v=20261217"></script>
+<script src="js/db.js?v=20261225"></script>
 <script src="js/abonnements.js?v=20261217"></script>
 <script src="js/layout.js?v=20261217"></script>
 <script src="js/pwa.js?v=20261217"></script>
 <script src="js/jspdf.umd.min.js"></script>
 <script src="js/jspdf.plugin.autotable.min.js"></script>
-<script src="js/pdfExport.js?v=20261217"></script>
+<script src="js/pdfExport.js?v=20261225"></script>
 <script>
 let MON_PROFIL = null;
 let CLASSE_ACTUELLE = null;
@@ -1237,12 +1237,26 @@ function genererVueReleve() {
     ? DONNEES_RAPPORT.matieresComposees 
     : getMatieresNiveau(DONNEES_CLASSE.niveau_base, DONNEES_CLASSE.ecoles);
 
+  const getDetailMatiereReleve = (resObj, matiereNom) => {
+    if (!resObj || !resObj.matieresDetails) return null;
+    if (resObj.matieresDetails[matiereNom]) return resObj.matieresDetails[matiereNom];
+    const mUp = String(matiereNom || "").toUpperCase().trim();
+    if (resObj.matieresDetails[mUp]) return resObj.matieresDetails[mUp];
+    const mNorm = typeof normaliserCleMatiereBulletin === "function" ? normaliserCleMatiereBulletin(matiereNom) : mUp;
+    for (const k of Object.keys(resObj.matieresDetails)) {
+      const kUp = String(k || "").toUpperCase().trim();
+      const kNorm = typeof normaliserCleMatiereBulletin === "function" ? normaliserCleMatiereBulletin(k) : kUp;
+      if (kUp === mUp || kNorm === mNorm) return resObj.matieresDetails[k];
+    }
+    return null;
+  };
+
   let html = `
     <div class="carte">
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;" class="no-print">
         <div>
           <h3 style="margin:0; color:var(--navy);">📋 Relevé complet des notes — ${escapeHtml(DONNEES_CLASSE.nom)}</h3>
-          <p style="margin:4px 0 0; color:var(--muted); font-size:13px;">${escapeHtml(PERIODE_ACTUELLE)} (${TOUS_LES_ELEVES.length} élèves)</p>
+          <p style="margin:4px 0 0; color:var(--muted); font-size:13px;">${escapeHtml(PERIODE_ACTUELLE)} (${TOUS_LES_ELEVES.length} élèves)${college ? ' · Moyenne coefficientée par matière, total, moyenne et rang' : ''}</p>
         </div>
         <div style="display:flex; gap:8px; align-items:center;">
           <input type="text" class="recherche-bar" placeholder="🔍 Rechercher un élève..." value="${escapeHtml(FILTRE_TEXTE)}" oninput="FILTRE_TEXTE=this.value; afficherVueComplete();" style="margin:0;">
@@ -1264,7 +1278,7 @@ function genererVueReleve() {
                 const coeff = getCoefficient(DONNEES_CLASSE.niveau_base, m, DONNEES_CLASSE.ecoles, optsExtRel);
                 const regleRel = estExtRel && typeof getRegleMatiereEtendue === "function" ? getRegleMatiereEtendue(DONNEES_CLASSE.ecoles, DONNEES_CLASSE.niveau_base, m, optsExtRel) : null;
                 const badgeExt = regleRel ? `${regleRel.obligatoire === false ? ' · Fac.' : ''}${regleRel.compte_moyenne === false ? ' · H.moy' : ''}${regleRel.compte_classement === false ? ' · H.cl' : ''}` : '';
-                return `<th>${escapeHtml(m)}<br><small style="font-weight:normal; opacity:.85;">${college ? 'Coeff. ' + escapeHtml(coeff) + (estExtRel ? ' /' + escapeHtml(max) + escapeHtml(badgeExt) : '') : '/' + escapeHtml(max)}</small></th>`;
+                return `<th>${escapeHtml(m)}<br><small style="font-weight:normal; opacity:.85;">${college ? 'Moy. coef. (×' + escapeHtml(coeff) + ')' + (estExtRel ? escapeHtml(badgeExt) : '') : '/' + escapeHtml(max)}</small></th>`;
               }).join("")}
               <th style="background:#e2ebf7; color:var(--navy);">${college ? 'Total' : 'Total<br><small style="font-weight:normal;">/ ' + escapeHtml(DONNEES_RAPPORT.stats.totalMaxPoints) + '</small>'}</th>
               <th style="background:#e2ebf7; color:var(--navy);">Moyenne</th>
@@ -1287,26 +1301,29 @@ function genererVueReleve() {
         <td>${escapeHtml(eleve.sexe || "-")}</td>
         ${matieres.map(m => {
           let noteAffichee = "-";
+          let valNum = null;
           if (res) {
             if (college) {
-              const comp = res.notes[m + "_COMPOSITION"];
-              const dev = res.notes[m + "_DEVOIR"];
-              const inter = res.notes[m + "_INTERROGATION"];
-              if (comp !== undefined || dev !== undefined || inter !== undefined) {
-                noteAffichee = comp ?? dev ?? inter;
+              const det = getDetailMatiereReleve(res, m);
+              if (det && det.moyCoef !== undefined && det.moyCoef !== null && !isNaN(Number(det.moyCoef))) {
+                valNum = Number(det.moyCoef);
+                noteAffichee = valNum.toFixed(2);
               }
             } else {
               const val = res.notes[m];
-              if (val !== undefined && val !== null) noteAffichee = val;
+              if (val !== undefined && val !== null && val !== "" && !isNaN(Number(val))) {
+                valNum = Number(val);
+                noteAffichee = val;
+              }
             }
           }
-          if (noteAffichee !== "-") {
-            sommesParMatiere[m] += Number(noteAffichee);
+          if (valNum !== null) {
+            sommesParMatiere[m] += valNum;
             nbNotesParMatiere[m]++;
           }
           return `<td>${noteAffichee}</td>`;
         }).join("")}
-        <td style="font-weight:bold; background:#f9fafb;">${res ? res.total : "-"}</td>
+        <td style="font-weight:bold; background:#f9fafb;">${res && res.total !== undefined && res.total !== null ? (college ? Number(res.total).toFixed(2) : res.total) : "-"}</td>
         <td style="font-weight:bold; background:#f9fafb;">${res ? res.moyenneGenerale.toFixed(2) : "-"}</td>
         <td style="font-weight:bold; background:#f9fafb;">${res ? escapeHtml(formatRangFr(res, "", eleve.sexe)) : "-"}</td>
       </tr>`;
@@ -1314,7 +1331,7 @@ function genererVueReleve() {
 
   html += `
       <tr class="ligne-totaux">
-        <td colspan="3" style="text-align:right;">Moyenne de la classe :</td>
+        <td colspan="3" style="text-align:right;">${college ? 'Moy. coef. de la classe :' : 'Moyenne de la classe :'}</td>
         ${matieres.map(m => {
           const nb = nbNotesParMatiere[m];
           const moy = nb > 0 ? (sommesParMatiere[m] / nb).toFixed(2) : "-";

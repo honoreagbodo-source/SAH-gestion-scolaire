@@ -137,7 +137,7 @@ export default defineConfig(({ mode }) => {
               },
             },
             {
-              urlPattern: /^https:\/\/(cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net|cdn\.tailwindcss\.com)\/.*/i,
+              urlPattern: /^https:\/\/(cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net)\/.*/i,
               handler: 'StaleWhileRevalidate',
               options: {
                 cacheName: 'cdn-assets-cache',

@@ -289,6 +289,7 @@
   }
   .college-mini-table {
     width: 100%;
+    table-layout: fixed;
     margin-top: 5px;
     border-collapse: collapse;
     border: 1.8px solid #000;
@@ -299,6 +300,8 @@
     padding: 2px 4px;
     background: transparent !important;
     font-weight: 700;
+    overflow-wrap: break-word;
+    word-wrap: break-word;
   }
   .college-banner {
     text-align: center;
@@ -332,30 +335,41 @@
   }
   .college-tbl-notes th, .college-tbl-notes td {
     border: 1px solid #000;
-    padding: 2.5px 2.5px;
+    padding: 2px 2px;
     background: transparent !important;
     color: #000;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    word-wrap: break-word;
+    vertical-align: middle;
+    line-height: 1.12;
   }
   .college-tbl-notes th {
     font-weight: 700;
-    font-size: 9.8px;
-    line-height: 1.15;
+    font-size: 9.4px;
+    line-height: 1.12;
   }
   .college-tbl-notes td {
-    font-size: 11.2px;
+    font-size: 10.6px;
   }
   .college-tbl-notes td:first-child {
-    font-size: 10.3px;
+    font-size: 9.6px;
     font-weight: 700;
   }
   .college-recap-bar {
     display: grid;
     grid-template-columns: 1.2fr 1.6fr 0.8fr;
+    gap: 6px;
     align-items: center;
     border: 2.2px solid #000;
     border-top: none;
     padding: 5px 7px;
     font-size: 11.4px;
+  }
+  .college-recap-bar > div {
+    min-width: 0;
+    overflow-wrap: break-word;
+    word-wrap: break-word;
   }
   .college-footer-grid {
     display: grid;
@@ -364,10 +378,14 @@
     margin-top: 8px;
     align-items: stretch;
   }
+  .college-footer-grid > * {
+    min-width: 0;
+  }
   .college-footer-right {
     display: flex;
     flex-direction: column;
     gap: 6px;
+    min-width: 0;
   }
   .college-trim-wrap {
     display: flex;
@@ -375,6 +393,7 @@
   }
   .college-footer-tbl {
     width: 100%;
+    table-layout: fixed;
     margin: 0;
     border-collapse: collapse;
     border: 1.8px solid #000;
@@ -384,6 +403,8 @@
     border: 1px solid #000;
     padding: 2px 4px;
     background: transparent !important;
+    overflow-wrap: break-word;
+    word-wrap: break-word;
   }
   .college-conseil-box {
     border: 2px solid #000;
@@ -391,6 +412,7 @@
     display: flex;
     flex-direction: column;
     text-align: center;
+    min-width: 0;
   }
   .college-conseil-head {
     border-bottom: 1px solid #000;
@@ -407,18 +429,23 @@
     padding: 8px;
     font-weight: 700;
     font-size: 13.5px;
+    overflow-wrap: break-word;
+    word-wrap: break-word;
   }
   .college-signatures-row {
     display: flex;
     justify-content: space-between;
     align-items: flex-start;
-    margin-top: 22px;
-    padding: 0 20px;
+    margin-top: 18px;
+    padding: 0 14px;
+    gap: 12px;
   }
   .college-sign-col {
-    width: 38%;
+    width: 44%;
     text-align: center;
     font-size: 10.6px;
+    overflow-wrap: break-word;
+    word-wrap: break-word;
   }
   .college-reclamation {
     text-align: center;
@@ -482,10 +509,10 @@
 <script src="js/auth.js?v=20261217"></script>
 <script src="js/abonnements.js?v=20261217"></script>
 <script src="js/constantes.js?v=20261217"></script>
-<script src="js/db.js?v=20261217"></script>
+<script src="js/db.js?v=20261225"></script>
 <script src="js/jspdf.umd.min.js"></script>
 <script src="js/jspdf.plugin.autotable.min.js"></script>
-<script src="js/pdfExport.js?v=20261217"></script>
+<script src="js/pdfExport.js?v=20261225"></script>
 <script>
 let DONNEES_IMPRESSION = null;
 const _escImp = (v) => (typeof escapeHtml === "function")
@@ -876,6 +903,20 @@ function genererPageReleve(classe, periode, eleves, rapport) {
   const nbNotesParMatiere = {};
   matieres.forEach(m => { sommesParMatiere[m] = 0; nbNotesParMatiere[m] = 0; });
 
+  const getDetMatImp = (resObj, matNom) => {
+    if (!resObj?.matieresDetails) return null;
+    if (resObj.matieresDetails[matNom]) return resObj.matieresDetails[matNom];
+    const mUp = String(matNom || "").toUpperCase().trim();
+    if (resObj.matieresDetails[mUp]) return resObj.matieresDetails[mUp];
+    const mNorm = typeof normaliserCleMatiereBulletin === "function" ? normaliserCleMatiereBulletin(matNom) : mUp;
+    for (const k of Object.keys(resObj.matieresDetails)) {
+      const kUp = String(k || "").toUpperCase().trim();
+      const kNorm = typeof normaliserCleMatiereBulletin === "function" ? normaliserCleMatiereBulletin(k) : kUp;
+      if (kUp === mUp || kNorm === mNorm) return resObj.matieresDetails[k];
+    }
+    return null;
+  };
+
   let lignes = "";
   elevesTries.forEach((e, idx) => {
     const res = rapport.resultats.find(r => r.id === e.id);
@@ -886,27 +927,29 @@ function genererPageReleve(classe, periode, eleves, rapport) {
         <td>${_escImp(e.sexe || "-")}</td>
         ${matieres.map(m => {
           let val = "-";
+          let valNum = null;
           if (res) {
             if (college) {
-              const mUp = String(m || "").toUpperCase().trim();
-              val = res.notes[m + "_COMPOSITION"] ?? res.notes[mUp + "_COMPOSITION"]
-                ?? res.notes[m + "_UNIQUE"] ?? res.notes[mUp + "_UNIQUE"]
-                ?? res.notes[m + "_DEVOIR"] ?? res.notes[mUp + "_DEVOIR"]
-                ?? res.notes[m + "_TP"] ?? res.notes[mUp + "_TP"]
-                ?? res.notes[m + "_INTERROGATION"] ?? res.notes[mUp + "_INTERROGATION"]
-                ?? res.matieresDetails?.[mUp]?.moyClasse
-                ?? "-";
+              const det = getDetMatImp(res, m);
+              if (det && det.moyCoef !== undefined && det.moyCoef !== null && !isNaN(Number(det.moyCoef))) {
+                valNum = Number(det.moyCoef);
+                val = valNum.toFixed(2);
+              }
             } else {
-              val = res.notes[m] ?? "-";
+              const raw = res.notes[m];
+              if (raw !== undefined && raw !== null && raw !== "" && !isNaN(Number(raw))) {
+                valNum = Number(raw);
+                val = raw;
+              }
             }
           }
-          if (val !== "-") {
-            sommesParMatiere[m] += Number(val);
+          if (valNum !== null) {
+            sommesParMatiere[m] += valNum;
             nbNotesParMatiere[m]++;
           }
           return `<td>${_escImp(val)}</td>`;
         }).join("")}
-        <td style="font-weight:bold;">${res ? _escImp(res.total) : "-"}</td>
+        <td style="font-weight:bold;">${res && res.total !== undefined && res.total !== null ? _escImp(college ? Number(res.total).toFixed(2) : res.total) : "-"}</td>
         <td style="font-weight:bold;">${res ? _escImp(res.moyenneGenerale.toFixed(2)) : "-"}</td>
         <td style="font-weight:bold;">${res ? _escImp(formatRangFr(res, "", e.sexe)) : "-"}</td>
       </tr>`;
@@ -931,7 +974,7 @@ function genererPageReleve(classe, periode, eleves, rapport) {
 
       <div class="entete-titre-doc">
         <h2>RELEVÉ DES NOTES D'ÉVALUATION</h2>
-        <p>${_escImp(periode)}</p>
+        <p>${_escImp(periode)}${college ? " · Moyennes coefficientées" : ""}</p>
       </div>
 
       <table>
@@ -940,7 +983,7 @@ function genererPageReleve(classe, periode, eleves, rapport) {
             <th style="width:28px;">N°</th>
             <th class="col-nom">Nom & Prénoms</th>
             <th style="width:30px;">Sexe</th>
-            ${matieres.map(m => `<th>${_escImp(m)}<br><small>${college ? 'Coeff.' + _escImp(getCoefficient(classe.niveau_base, m, ecole)) : '/' + _escImp(getMaxNoteDefaut(classe.niveau_base, m, ecole))}</small></th>`).join("")}
+            ${matieres.map(m => `<th>${_escImp(m)}<br><small>${college ? 'Moy. coef. (×' + _escImp(getCoefficient(classe.niveau_base, m, ecole)) + ')' : '/' + _escImp(getMaxNoteDefaut(classe.niveau_base, m, ecole))}</small></th>`).join("")}
             <th>${college ? 'Total' : 'Total<br><small>/ ' + _escImp(rapport.stats.totalMaxPoints) + '</small>'}</th>
             <th>Moy.</th>
             <th>Rang</th>
@@ -949,7 +992,7 @@ function genererPageReleve(classe, periode, eleves, rapport) {
         <tbody>
           ${lignes}
           <tr class="ligne-total">
-            <td colspan="3" style="text-align:right;">Moyenne de la classe :</td>
+            <td colspan="3" style="text-align:right;">${college ? 'Moy. coef. de la classe :' : 'Moyenne de la classe :'}</td>
             ${matieres.map(m => {
               const nb = nbNotesParMatiere[m];
               const moy = nb > 0 ? (sommesParMatiere[m] / nb).toFixed(2) : "-";
@@ -1293,19 +1336,28 @@ function genererHtmlBulletinCollege(classe, periode, eleve, res, nbTotal, effect
 
   let totalCoef = 0;
   let totalPts = 0;
+  const fsTexteAdapt = (txt, seuil1, fs1, seuil2, fs2, fsDef) => {
+    const l = String(txt || "").length;
+    if (l > seuil2) return fs2;
+    if (l > seuil1) return fs1;
+    return fsDef;
+  };
   const renderGroupe = (items, titreMoy) => {
     let sumC = 0, sumMC = 0;
     let rowsHtml = "";
     items.forEach(it => {
       const det = detailsParCle[it.cle];
       const prof = profsParMatiere[it.cle] || "";
+      const fsLbl = fsTexteAdapt(it.label, 14, "8.4px", 22, "7.4px", "9.6px");
+      const fsProf = fsTexteAdapt(prof, 16, "7.4px", 26, "6.5px", "8.3px");
       if (det) {
         sumC += det.coeff;
         sumMC += det.moyCoef;
         const app = typeof getAppreciationCollege === "function" ? getAppreciationCollege(det.moySur20) : "-";
+        const fsApp = fsTexteAdapt(app, 14, "8.1px", 22, "7.2px", "9.2px");
         const rTxt = det.rang ? (typeof formatRangCollegeFr === "function" ? formatRangCollegeFr(det.rang, det.rangLettre || "", eleve.sexe || det.sexe || "") : formatRangFr(det.rang, det.rangLettre || "", eleve.sexe || det.sexe || "")) : "-";
         rowsHtml += `<tr>
-          <td style="text-align:left;font-weight:700;">${esc(it.label)}</td>
+          <td style="text-align:left;font-weight:700;font-size:${fsLbl};">${esc(it.label)}</td>
           <td>${fmtV(det.n1, 1)}</td>
           <td>${fmtV(det.nd, 1)}</td>
           <td>${fmtV(det.moyClasse, 1)}</td>
@@ -1313,16 +1365,16 @@ function genererHtmlBulletinCollege(classe, periode, eleve, res, nbTotal, effect
           <td><b>${fmtV(det.moySur20, 2)}</b></td>
           <td>${det.coeff}</td>
           <td><b>${fmtV(det.moyCoef, 2)}</b></td>
-          <td><b>${esc(rTxt)}</b></td>
-          <td style="font-size:9.6px;">${esc(app)}</td>
-          <td style="font-size:8.6px;">${esc(prof)}</td>
+          <td style="font-size:${fsTexteAdapt(rTxt, 7, "8.8px", 11, "7.8px", "10px")};"><b>${esc(rTxt)}</b></td>
+          <td style="font-size:${fsApp};">${esc(app)}</td>
+          <td style="font-size:${fsProf};">${esc(prof)}</td>
           <td></td>
         </tr>`;
       } else {
         rowsHtml += `<tr>
-          <td style="text-align:left;font-weight:700;">${esc(it.label)}</td>
+          <td style="text-align:left;font-weight:700;font-size:${fsLbl};">${esc(it.label)}</td>
           <td>-</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td>
-          <td style="font-size:8.6px;">${esc(prof || "-")}</td><td>-</td>
+          <td style="font-size:${fsProf};">${esc(prof || "-")}</td><td>-</td>
         </tr>`;
       }
     });
@@ -1415,8 +1467,8 @@ function genererHtmlBulletinCollege(classe, periode, eleve, res, nbTotal, effect
         </colgroup>
         <thead>
           <tr>
-            <th colspan="10" style="text-align:left;padding:3.5px 6px;border-bottom:2px solid #000;">
-              <b>Nom de l'élève :</b> <span style="font-size:12px;font-weight:800;margin-left:14px;">${esc((eleve.nom || "").toUpperCase())}</span>
+            <th colspan="10" style="text-align:left;padding:3.5px 6px;border-bottom:2px solid #000;overflow-wrap:break-word;">
+              <b>Nom de l'élève :</b> <span style="font-size:${fsTexteAdapt(eleve.nom, 26, "10.3px", 40, "8.9px", "11.8px")};font-weight:800;margin-left:10px;">${esc((eleve.nom || "").toUpperCase())}</span>
             </th>
             <th style="padding:2px;border-bottom:2px solid #000;">Nouveau<br><b>${txtNouveau}</b></th>
             <th style="padding:2px;border-bottom:2px solid #000;">Ancien<br><b>${txtAncien}</b></th>
@@ -1486,11 +1538,11 @@ function genererHtmlBulletinCollege(classe, periode, eleve, res, nbTotal, effect
       <div class="college-signatures-row">
         <div class="college-sign-col">
           <div style="font-weight:700;">Nom et Signature du Titulaire</div>
-          <div style="margin-top:34px;font-weight:700;">${esc(nomTitulaire !== "Enseignant non assigné" ? nomTitulaire : "")}</div>
+          <div style="margin-top:30px;font-weight:700;font-size:${fsTexteAdapt(nomTitulaire, 24, "9.2px", 40, "8px", "10.4px")};line-height:1.2;">${esc(nomTitulaire !== "Enseignant non assigné" ? nomTitulaire : "")}</div>
         </div>
         <div class="college-sign-col">
           <div style="font-weight:700;">Le Directeur</div>
-          <div style="margin-top:34px;font-weight:700;">${esc(nomDirecteur)}</div>
+          <div style="margin-top:30px;font-weight:700;font-size:${fsTexteAdapt(nomDirecteur, 24, "9.2px", 40, "8px", "10.4px")};line-height:1.2;">${esc(nomDirecteur)}</div>
         </div>
       </div>
 
@@ -1563,10 +1615,23 @@ function genererHtmlBulletinEtendu(classe, periode, eleve, res, nbTotal, effecti
         <span><b>Rang :</b> ${esc(rangTxt)} / ${esc(nbTotal || 1)}</span>
       </div>
 
-      <table style="width:100%;border-collapse:collapse;font-size:10px;">
+      <table style="width:100%;table-layout:fixed;border-collapse:collapse;font-size:9.6px;">
+        <colgroup>
+          <col style="width:22.5%;">
+          <col style="width:8.5%;">
+          <col style="width:6.5%;">
+          <col style="width:6.5%;">
+          <col style="width:6%;">
+          <col style="width:6.5%;">
+          <col style="width:10%;">
+          <col style="width:6%;">
+          <col style="width:7.5%;">
+          <col style="width:6.5%;">
+          <col style="width:13.5%;">
+        </colgroup>
         <thead>
           <tr>
-            <th style="text-align:left;">Matière / Module</th>
+            <th style="text-align:left;overflow-wrap:break-word;">Matière / Module</th>
             <th>Type</th>
             <th>Interro</th>
             <th>Devoir</th>
@@ -1688,7 +1753,12 @@ function genererHtmlBulletin(classe, periode, eleve, res, nbTotal, effectifClass
         <span>Classe : ${esc(classe.nom)}</span>
       </div>
 
-      <table>${lignesMatieres}</table>
+      <table style="width:100%;table-layout:fixed;border-collapse:collapse;">
+        ${college
+          ? `<colgroup><col style="width:40%;"><col style="width:15%;"><col style="width:15%;"><col style="width:15%;"><col style="width:15%;"></colgroup>`
+          : `<colgroup><col style="width:58%;"><col style="width:21%;"><col style="width:21%;"></colgroup>`}
+        ${lignesMatieres}
+      </table>
 
       <div class="bulletin-recap">
         <div>${college ? `Total : <b>${esc(res.total)}</b>` : `Total : <b>${esc(res.total)} / ${esc(res.totalMax)} pts (${esc((res.pourcentage || 0).toFixed(1))}%)</b>`}</div>
