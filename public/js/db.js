@@ -2945,12 +2945,16 @@ async function modifierAffectationEnseignant(affectationId, ecoleId, patch = {})
 
   const estServeur = typeof supabaseClient?.estConnecteASupabase === "function" && supabaseClient.estConnecteASupabase();
   if (estServeur) {
-    const { error } = await supabaseClient.from("affectations_enseignants")
+    const { data: updatedRows, error } = await supabaseClient.from("affectations_enseignants")
       .update(proprePatch)
       .eq("id", affectationId)
-      .eq("ecole_id", ecoleId);
+      .eq("ecole_id", ecoleId)
+      .select("id");
     if (error && !_estErreurColonneOuTableAff(error)) {
       throw error;
+    }
+    if (!error && (!Array.isArray(updatedRows) || updatedRows.length === 0)) {
+      throw new Error("Mise à jour refusée ou affectation introuvable sur le serveur. Vérifiez vos droits et rechargez la page.");
     }
   }
 
@@ -3350,6 +3354,11 @@ async function modifierNomProfilDb(profilId, nouveauNom, nouveauTitre = null) {
 
   let resultat = { ok: true, id: profilId, nom_complet: nomPropre, titre: titrePropre };
   if (estServeurActif && typeof supabaseClient !== "undefined") {
+    // S'assurer que le jeton JWT est frais avant d'écrire dans Supabase
+    if (typeof supabaseClient.verifierOuRafraichirSession === "function") {
+      try { await supabaseClient.verifierOuRafraichirSession(); } catch (_) {}
+    }
+
     let rpcOk = false;
     try {
       const { data, error } = await supabaseClient.rpc("modifier_nom_profil_ecole", {
@@ -3381,54 +3390,81 @@ async function modifierNomProfilDb(profilId, nouveauNom, nouveauTitre = null) {
       }
       const maj = { nom_complet: nomPropre };
       if (titrePropre !== null) maj.titre = titrePropre;
-      const { error: errUpd } = await supabaseClient.from("profiles").update(maj).eq("id", profilId);
+      const { data: rowsMaj, error: errUpd } = await supabaseClient
+        .from("profiles")
+        .update(maj)
+        .eq("id", profilId)
+        .select("id, nom_complet, titre");
       if (errUpd) throw errUpd;
+      if (!Array.isArray(rowsMaj) || rowsMaj.length === 0) {
+        throw new Error(
+          "La modification n'a pas été enregistrée dans la base de données (session expirée ou droits insuffisants). " +
+          "Veuillez vous reconnecter puis réessayer, ou exécuter sql/33_titulaires_multiples_et_edition_noms.sql dans Supabase."
+        );
+      }
+      if (rowsMaj[0].nom_complet) resultat.nom_complet = rowsMaj[0].nom_complet;
+      if (rowsMaj[0].titre !== undefined && rowsMaj[0].titre !== null) resultat.titre = rowsMaj[0].titre;
 
+      const nomFinalDb = resultat.nom_complet || nomPropre;
+      const titreFinalDb = resultat.titre !== null && resultat.titre !== undefined ? resultat.titre : titrePropre;
       try {
-        const majCl1 = { enseignant_nom: nomPropre };
-        if (titrePropre !== null) majCl1.enseignant_titre = titrePropre;
+        const majCl1 = { enseignant_nom: nomFinalDb };
+        if (titreFinalDb !== null) majCl1.enseignant_titre = titreFinalDb;
         await supabaseClient.from("classes").update(majCl1).eq("enseignant_id", profilId);
       } catch (_) {}
       try {
-        const majCl2 = { enseignant_2_nom: nomPropre };
-        if (titrePropre !== null) majCl2.enseignant_2_titre = titrePropre;
+        const majCl2 = { enseignant_2_nom: nomFinalDb };
+        if (titreFinalDb !== null) majCl2.enseignant_2_titre = titreFinalDb;
         await supabaseClient.from("classes").update(majCl2).eq("enseignant_2_id", profilId);
       } catch (_) {}
       try {
-        const nomCompletAff = `${titrePropre || ""} ${nomPropre}`.trim();
+        const nomCompletAff = `${titreFinalDb || ""} ${nomFinalDb}`.trim();
         await supabaseClient.from("affectations_enseignants").update({ enseignant_nom: nomCompletAff }).eq("enseignant_id", profilId);
       } catch (_) {}
     }
+
+    // Si l'utilisateur modifie son propre compte, aligner aussi user_metadata dans Supabase Auth
+    try {
+      const meAuth = (typeof window !== "undefined" && window.MON_PROFIL_ACTIF) ? window.MON_PROFIL_ACTIF : null;
+      if (meAuth && String(meAuth.id) === String(profilId) && supabaseClient.realClient?.auth?.updateUser) {
+        const metaMaj = { nom_complet: resultat.nom_complet || nomPropre };
+        if (resultat.titre !== null && resultat.titre !== undefined) metaMaj.titre = resultat.titre;
+        supabaseClient.realClient.auth.updateUser({ data: metaMaj }).then(() => {}).catch(() => {});
+      }
+    } catch (_) {}
   }
 
-  // Synchroniser le cache local et le profil actif en mémoire
+  const nomFinal = resultat.nom_complet || nomPropre;
+  const titreFinal = (resultat.titre !== null && resultat.titre !== undefined) ? resultat.titre : titrePropre;
+
+  // Synchroniser le cache local (IndexedDB)
   const store = typeof getLocalStore === "function" ? getLocalStore() : null;
   if (store) {
     let mod = false;
     if (Array.isArray(store.profiles)) {
       const pLoc = store.profiles.find(p => String(p.id) === String(profilId));
       if (pLoc) {
-        pLoc.nom_complet = nomPropre;
-        if (titrePropre !== null) pLoc.titre = titrePropre;
+        pLoc.nom_complet = nomFinal;
+        if (titreFinal !== null) pLoc.titre = titreFinal;
         mod = true;
       }
     }
     if (Array.isArray(store.classes)) {
       store.classes.forEach(cl => {
         if (String(cl.enseignant_id || "") === String(profilId)) {
-          cl.enseignant_nom = nomPropre;
-          if (titrePropre !== null) cl.enseignant_titre = titrePropre;
+          cl.enseignant_nom = nomFinal;
+          if (titreFinal !== null) cl.enseignant_titre = titreFinal;
           mod = true;
         }
         if (String(cl.enseignant_2_id || "") === String(profilId)) {
-          cl.enseignant_2_nom = nomPropre;
-          if (titrePropre !== null) cl.enseignant_2_titre = titrePropre;
+          cl.enseignant_2_nom = nomFinal;
+          if (titreFinal !== null) cl.enseignant_2_titre = titreFinal;
           mod = true;
         }
       });
     }
     if (Array.isArray(store.affectations_enseignants)) {
-      const nomAff = `${titrePropre || ""} ${nomPropre}`.trim();
+      const nomAff = `${titreFinal || ""} ${nomFinal}`.trim();
       store.affectations_enseignants.forEach(a => {
         if (String(a.enseignant_id || "") === String(profilId)) {
           a.enseignant_nom = nomAff;
@@ -3439,14 +3475,30 @@ async function modifierNomProfilDb(profilId, nouveauNom, nouveauTitre = null) {
     if (mod && typeof saveLocalStore === "function") saveLocalStore(store);
   }
 
+  // Synchroniser la session active en localStorage pour que l'actualisation conserve immédiatement le nouveau nom
+  if (typeof localStorage !== "undefined") {
+    ["SAH_ACTIVE_USER_PROFILE", "SAH_PROFIL_SESSION"].forEach(cle => {
+      try {
+        const brut = localStorage.getItem(cle);
+        if (!brut) return;
+        const pSess = JSON.parse(brut);
+        if (pSess && String(pSess.id) === String(profilId)) {
+          pSess.nom_complet = nomFinal;
+          if (titreFinal !== null) pSess.titre = titreFinal;
+          localStorage.setItem(cle, JSON.stringify(pSess));
+        }
+      } catch (_) {}
+    });
+  }
+
   if (typeof window !== "undefined" && window.MON_PROFIL_ACTIF && String(window.MON_PROFIL_ACTIF.id) === String(profilId)) {
-    window.MON_PROFIL_ACTIF.nom_complet = nomPropre;
-    if (titrePropre !== null) window.MON_PROFIL_ACTIF.titre = titrePropre;
+    window.MON_PROFIL_ACTIF.nom_complet = nomFinal;
+    if (titreFinal !== null) window.MON_PROFIL_ACTIF.titre = titreFinal;
     if (typeof window.rafraichirNomProfilSidebar === "function") {
-      window.rafraichirNomProfilSidebar(nomPropre, titrePropre !== null ? titrePropre : window.MON_PROFIL_ACTIF.titre);
+      window.rafraichirNomProfilSidebar(nomFinal, titreFinal !== null ? titreFinal : window.MON_PROFIL_ACTIF.titre);
     }
   }
-  return resultat;
+  return { ...resultat, nom_complet: nomFinal, titre: titreFinal };
 }
 
 if (typeof window !== "undefined") {

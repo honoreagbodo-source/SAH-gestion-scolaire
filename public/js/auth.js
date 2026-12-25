@@ -414,7 +414,23 @@ async function seConnecter(emailOuIdentifiant, motDePasse, ecoleId = null) {
     throw new Error("Nom d'utilisateur ou mot de passe incorrect.");
   }
 
-  // 5. CONSTRUCTION DU PROFIL UTILISATEUR SÉCURISÉ (SANS MOT DE PASSE EN SESSION)
+  // 5. RECHARGER LE PROFIL AUTORITAIRE DEPUIS SUPABASE (après obtention du JWT)
+  //    Évite d'écraser un nom_complet / titre modifié avec des anciennes métadonnées d'inscription.
+  let profilExisteEnDb = false;
+  if (estConnecteServeur && authUser?.id) {
+    try {
+      const { data: profilAuthDb } = await supabaseClient.from("profiles")
+        .select("id, email, identifiant, nom_complet, role, demande_role, titre, telephone, ecole_id, classe_id, matiere, created_at")
+        .eq("id", authUser.id)
+        .maybeSingle();
+      if (profilAuthDb && profilAuthDb.id) {
+        profilTrouve = { ...(profilTrouve || {}), ...profilAuthDb };
+        profilExisteEnDb = true;
+      }
+    } catch (_) {}
+  }
+
+  // CONSTRUCTION DU PROFIL UTILISATEUR SÉCURISÉ (SANS MOT DE PASSE EN SESSION)
   const finalUserId = authUser?.id || profilTrouve?.id || (isSuperAdminAccount ? "a0000000-0000-4000-a000-000000000001" : (typeof genererUUID === "function" ? genererUUID() : "usr-" + Date.now()));
   const finalEmail = (authUser?.email || profilTrouve?.email || (isSuperAdminAccount ? "honoreagbodo@gmail.com" : targetEmail)).toLowerCase();
   const isFinalSuper = (finalEmail === "honoreagbodo@gmail.com");
@@ -476,7 +492,7 @@ async function seConnecter(emailOuIdentifiant, motDePasse, ecoleId = null) {
     }
   } catch (_) {}
 
-  // Synchronisation Supabase (immédiate pour le Créateur pour garantir mon_role(), en arrière-plan sinon)
+  // Synchronisation Supabase (immédiate pour le Créateur pour garantir mon_role(), uniquement si profil absent sinon afin de ne jamais écraser un nom/titre modifié en base)
   try {
     const dbPayload = {
       id: profilFinal.id,
@@ -494,8 +510,10 @@ async function seConnecter(emailOuIdentifiant, motDePasse, ecoleId = null) {
     if (mdpHacheCourant) dbPayload.mot_de_passe = mdpHacheCourant;
     if (isFinalSuper && authUser?.id) {
       await supabaseClient.from("profiles").upsert(dbPayload).catch(() => {});
-    } else {
+    } else if (!profilExisteEnDb) {
       supabaseClient.from("profiles").upsert(dbPayload).then(() => {}).catch(() => {});
+    } else if (mdpHacheCourant) {
+      supabaseClient.from("profiles").update({ mot_de_passe: mdpHacheCourant }).eq("id", profilFinal.id).then(() => {}).catch(() => {});
     }
   } catch (_) {}
 

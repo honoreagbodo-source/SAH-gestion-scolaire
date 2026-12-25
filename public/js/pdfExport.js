@@ -294,83 +294,212 @@ function formaterNoteAffichage(val, maxDecimals = 2) {
 
 async function getInfosPersonnelPdf(classe, ecole) {
   let enseignant = (typeof formaterTitulairesClasse === "function" ? formaterTitulairesClasse(classe, " / ") : "")
-    || (classe.enseignant_nom ? `${classe.enseignant_titre || "M."} ${classe.enseignant_nom}`.trim() : "");
-  let directeur = ecole?.directeur_nom || "";
+    || (classe?.enseignant_nom ? `${classe.enseignant_titre || "M."} ${classe.enseignant_nom}`.trim() : "");
+  let directeur = "";
   const profsParMatiere = {};
+  const ecoleId = ecole?.id || classe?.ecole_id || "";
+
+  const formaterNomProf = (titre, nomComplet) => {
+    const nom = String(nomComplet || "").trim();
+    if (!nom) return "";
+    if (/^(M\.|Mr\.?|Mme\.?|Mlle\.?|Dr\.?|Pr\.?)\s+/i.test(nom)) return nom;
+    return `${titre || "M."} ${nom}`.trim();
+  };
+
+  const ajouterProfPourMatieres = (nomFmt, matiereStr) => {
+    if (!nomFmt) return;
+    const mats = typeof parserMatieresProfil === "function"
+      ? parserMatieresProfil(matiereStr)
+      : (matiereStr ? String(matiereStr).split(/[,;|]+/).map(s => s.trim()).filter(Boolean) : []);
+    mats.forEach(m => {
+      const cle = typeof normaliserCleMatiereBulletin === "function"
+        ? normaliserCleMatiereBulletin(m)
+        : m.toUpperCase().trim();
+      if (!cle) return;
+      if (!profsParMatiere[cle]) {
+        profsParMatiere[cle] = nomFmt;
+      } else {
+        const existants = profsParMatiere[cle].split(/\s*\/\s*/);
+        if (!existants.includes(nomFmt)) {
+          profsParMatiere[cle] += ` / ${nomFmt}`;
+        }
+      }
+      profsParMatiere[m] = profsParMatiere[cle];
+    });
+  };
 
   const enregistrerProfs = (listeProfs) => {
     (listeProfs || []).forEach(profEns => {
       if (!profEns || !profEns.nom_complet) return;
-      const nomFmt = `${profEns.titre || "M."} ${profEns.nom_complet}`.trim();
+      const nomFmt = formaterNomProf(profEns.titre, profEns.nom_complet);
       if (!enseignant) enseignant = nomFmt;
-      const mats = typeof parserMatieresProfil === "function"
-        ? parserMatieresProfil(profEns.matiere)
-        : (profEns.matiere ? String(profEns.matiere).split(/[,;|]+/).map(s => s.trim()).filter(Boolean) : []);
-      mats.forEach(m => {
-        const cle = typeof normaliserCleMatiereBulletin === "function"
-          ? normaliserCleMatiereBulletin(m)
-          : m.toUpperCase().trim();
-        if (!profsParMatiere[cle]) {
-          profsParMatiere[cle] = nomFmt;
-        } else if (!profsParMatiere[cle].includes(nomFmt)) {
-          profsParMatiere[cle] += ` / ${nomFmt}`;
-        }
-        profsParMatiere[m] = profsParMatiere[cle];
-      });
+      ajouterProfPourMatieres(nomFmt, profEns.matiere);
     });
   };
 
-  // 1. Charger depuis le store local d'abord
-  try {
-    const store = typeof getLocalStore === "function" ? getLocalStore() : null;
-    if (store && Array.isArray(store.profiles)) {
-      if (classe.id) {
-        const profsLoc = store.profiles.filter(p => p.classe_id === classe.id && p.role === "enseignant");
-        enregistrerProfs(profsLoc);
-      }
-      if (!directeur && (ecole?.id || classe.ecole_id)) {
-        const eid = ecole?.id || classe.ecole_id;
-        const pDirLoc = store.profiles.find(p => p.ecole_id === eid && p.role === "directeur");
-        if (pDirLoc && pDirLoc.nom_complet) {
-          directeur = `${pDirLoc.titre || "M."} ${pDirLoc.nom_complet}`.trim();
-        }
-      }
+  const filtrerAffectationsActivesClasse = (rows) => {
+    const actifs = (rows || []).filter(a => a && a.actif !== false);
+    const normAn = (s) => String(s || "").replace(/\s+/g, "").trim();
+    const anneeClasse = normAn(classe?.annee_scolaire);
+    if (anneeClasse && actifs.length > 0) {
+      const exacts = actifs.filter(a => normAn(a.annee_scolaire) === anneeClasse);
+      if (exacts.length > 0) return exacts;
     }
-  } catch (_) {}
+    return actifs;
+  };
 
-  // 2. Compléter depuis Supabase
-  if (typeof supabaseClient !== "undefined") {
+  let profsChargesDepuisServeur = false;
+  let directeurChargeDepuisServeur = false;
+
+  // 1. Source prioritaire et autoritaire : Supabase (affectations_enseignants + noms live dans profiles)
+  const peutSupabase = typeof supabaseClient !== "undefined"
+    && (typeof supabaseClient.estConnecteASupabase !== "function" || supabaseClient.estConnecteASupabase());
+
+  if (peutSupabase) {
     try {
-      if (classe.id) {
-        const { data: profsEns } = await supabaseClient
-          .from("profiles")
-          .select("nom_complet, titre, matiere")
-          .eq("classe_id", classe.id)
-          .eq("role", "enseignant");
-        if (Array.isArray(profsEns) && profsEns.length > 0) {
-          enregistrerProfs(profsEns);
+      if (classe?.id) {
+        let qAff = supabaseClient
+          .from("affectations_enseignants")
+          .select("enseignant_id, enseignant_nom, matiere_nom, annee_scolaire, actif, classe_id, ecole_id")
+          .eq("classe_id", classe.id);
+        if (ecoleId) qAff = qAff.eq("ecole_id", ecoleId);
+        let { data: affData, error: affErr } = await qAff;
+
+        // Compatibilité si sql/29 n'a pas encore ajouté la colonne `actif`
+        if (affErr && String(affErr.code || "") === "42703") {
+          let qAffBase = supabaseClient
+            .from("affectations_enseignants")
+            .select("enseignant_id, enseignant_nom, matiere_nom, annee_scolaire, classe_id, ecole_id")
+            .eq("classe_id", classe.id);
+          if (ecoleId) qAffBase = qAffBase.eq("ecole_id", ecoleId);
+          const resBase = await qAffBase;
+          affData = resBase.data;
+          affErr = resBase.error;
+        }
+
+        let affectationsActivesTrouvees = false;
+
+        if (!affErr && Array.isArray(affData)) {
+          const affsClasse = filtrerAffectationsActivesClasse(affData);
+          if (affData.length > 0) {
+            // La classe utilise affectations_enseignants : source strictement autoritaire (même si toutes inactives)
+            profsChargesDepuisServeur = true;
+            affectationsActivesTrouvees = affsClasse.length > 0;
+          }
+
+          if (affsClasse.length > 0) {
+            const ensIds = Array.from(new Set(affsClasse.map(a => a.enseignant_id).filter(Boolean)));
+            const mapProfsParId = new Map();
+            if (ensIds.length > 0) {
+              try {
+                const { data: profsById, error: pIdErr } = await supabaseClient
+                  .from("profiles")
+                  .select("id, nom_complet, titre, matiere")
+                  .in("id", ensIds);
+                if (!pIdErr && Array.isArray(profsById)) {
+                  profsById.forEach(p => { if (p && p.id) mapProfsParId.set(String(p.id), p); });
+                }
+              } catch (_) {}
+            }
+
+            affsClasse.forEach(aff => {
+              const p = aff.enseignant_id ? mapProfsParId.get(String(aff.enseignant_id)) : null;
+              const nomFmt = (p && p.nom_complet)
+                ? formaterNomProf(p.titre, p.nom_complet)
+                : String(aff.enseignant_nom || "").trim();
+              if (!nomFmt) return;
+              if (!enseignant) enseignant = nomFmt;
+              const matiereStr = String(aff.matiere_nom || "").trim() || (p?.matiere || "");
+              if (matiereStr) {
+                ajouterProfPourMatieres(nomFmt, matiereStr);
+              }
+            });
+          }
+        }
+
+        // Fallback serveur uniquement si aucune ligne affectations_enseignants pour cette classe (ex: Primaire / ancien mode)
+        if (!affectationsActivesTrouvees && !profsChargesDepuisServeur) {
+          const { data: profsEns, error: pErr } = await supabaseClient
+            .from("profiles")
+            .select("nom_complet, titre, matiere")
+            .eq("classe_id", classe.id)
+            .eq("role", "enseignant");
+          if (!pErr && Array.isArray(profsEns)) {
+            profsChargesDepuisServeur = true;
+            enregistrerProfs(profsEns);
+          }
         }
       }
-      if (!directeur && (ecole?.id || classe.ecole_id)) {
-        const ecoleId = ecole?.id || classe.ecole_id;
-        const { data: profDir } = await supabaseClient
+
+      if (ecoleId) {
+        const { data: profDirs, error: dirErr } = await supabaseClient
           .from("profiles")
           .select("nom_complet, titre")
           .eq("ecole_id", ecoleId)
           .eq("role", "directeur")
-          .maybeSingle();
+          .limit(1);
+        const profDir = !dirErr && Array.isArray(profDirs) ? profDirs[0] : null;
         if (profDir && profDir.nom_complet) {
-          directeur = `${profDir.titre || "M."} ${profDir.nom_complet}`.trim();
+          directeur = formaterNomProf(profDir.titre, profDir.nom_complet);
+          directeurChargeDepuisServeur = true;
         }
       }
-    } catch(e) {
+    } catch (e) {
       console.warn("Infos personnel PDF warning:", e);
     }
   }
 
+  // 2. Fallback local UNIQUEMENT si le serveur n'a pas répondu (hors-ligne ou erreur)
+  if (!profsChargesDepuisServeur || !directeurChargeDepuisServeur) {
+    try {
+      const store = typeof getLocalStore === "function" ? getLocalStore() : null;
+      const localProfiles = (store && Array.isArray(store.profiles)) ? store.profiles : [];
+
+      if (!profsChargesDepuisServeur && classe?.id) {
+        let affsLocales = [];
+        if (ecoleId && typeof _lireAffCacheIdb === "function") {
+          try {
+            const toutesAffs = await _lireAffCacheIdb(ecoleId);
+            affsLocales = (Array.isArray(toutesAffs) ? toutesAffs : [])
+              .filter(a => a && String(a.classe_id) === String(classe.id));
+          } catch (_) {}
+        }
+
+        if (affsLocales.length > 0) {
+          const affsClasse = filtrerAffectationsActivesClasse(affsLocales);
+          affsClasse.forEach(aff => {
+            const p = aff.enseignant_id
+              ? localProfiles.find(lp => String(lp.id) === String(aff.enseignant_id))
+              : null;
+            const nomFmt = (p && p.nom_complet)
+              ? formaterNomProf(p.titre, p.nom_complet)
+              : String(aff.enseignant_nom || "").trim();
+            if (!nomFmt) return;
+            if (!enseignant) enseignant = nomFmt;
+            const matiereStr = String(aff.matiere_nom || "").trim() || (p?.matiere || "");
+            if (matiereStr) ajouterProfPourMatieres(nomFmt, matiereStr);
+          });
+        } else {
+          const profsLoc = localProfiles.filter(p => String(p.classe_id) === String(classe.id) && p.role === "enseignant");
+          enregistrerProfs(profsLoc);
+        }
+      }
+
+      if (!directeurChargeDepuisServeur) {
+        directeur = ecole?.directeur_nom || "";
+        if (!directeur && ecoleId) {
+          const pDirLoc = localProfiles.find(p => String(p.ecole_id) === String(ecoleId) && p.role === "directeur");
+          if (pDirLoc && pDirLoc.nom_complet) {
+            directeur = formaterNomProf(pDirLoc.titre, pDirLoc.nom_complet);
+          }
+        }
+      }
+    } catch (_) {}
+  }
+
   return {
-    enseignant: enseignant || (classe.enseignant_nom ? `${classe.enseignant_titre || "M."} ${classe.enseignant_nom}` : "Enseignant non assigné"),
-    directeur: directeur || "La Direction",
+    enseignant: enseignant || (classe?.enseignant_nom ? `${classe.enseignant_titre || "M."} ${classe.enseignant_nom}` : "Enseignant non assigné"),
+    directeur: directeur || ecole?.directeur_nom || "La Direction",
     profsParMatiere
   };
 }
@@ -1721,8 +1850,15 @@ function dessinerPageBulletinCollege(doc, classe, periode, eleve, res, nbTotal, 
     doc.setFontSize(8.2);
     doc.text(lbl, infoX + infoW1 / 2, ry + 3.15, { align: "center" });
     doc.setFont("times", boldVal ? "bold" : "normal");
-    doc.setFontSize(8.7);
-    doc.text(String(val), infoX + infoW1 + infoW2 / 2, ry + 3.15, { align: "center" });
+    let fsInfoVal = 8.7;
+    const valStr = String(val);
+    doc.setFontSize(fsInfoVal);
+    const wVal = doc.getTextWidth(valStr);
+    if (wVal > infoW2 - 2) {
+      fsInfoVal = Math.max(6.2, Number(((8.7 * (infoW2 - 2)) / wVal).toFixed(2)));
+      doc.setFontSize(fsInfoVal);
+    }
+    doc.text(valStr, infoX + infoW1 + infoW2 / 2, ry + 3.15, { align: "center" });
   });
   doc.setLineWidth(0.5);
   doc.rect(infoX, infoY, infoW1 + infoW2, infosDroite.length * infoH);
@@ -1773,8 +1909,24 @@ function dessinerPageBulletinCollege(doc, classe, periode, eleve, res, nbTotal, 
   doc.setFont("times", "bold");
   doc.setFontSize(9.5);
   doc.text("Nom de l'élève :", tblX + 1.8, barY + 6.3);
-  doc.setFontSize(11.4);
-  doc.text(String(eleve.nom || "").toUpperCase(), tblX + 32, barY + 6.3);
+  const nomEleveMaj = String(eleve.nom || "").toUpperCase();
+  const nomEleveX = tblX + 31.5;
+  const maxNomEleveW = colProfX - nomEleveX - 2;
+  let fsNomEleve = 11.2;
+  doc.setFontSize(fsNomEleve);
+  if (doc.getTextWidth(nomEleveMaj) > maxNomEleveW) {
+    fsNomEleve = Math.max(7.6, Number(((fsNomEleve * maxNomEleveW) / doc.getTextWidth(nomEleveMaj)).toFixed(2)));
+    doc.setFontSize(fsNomEleve);
+  }
+  const lignesNomEleve = doc.splitTextToSize(nomEleveMaj, maxNomEleveW);
+  if (lignesNomEleve.length > 1) {
+    fsNomEleve = Math.min(fsNomEleve, 8.2);
+    doc.setFontSize(fsNomEleve);
+    const lNom2 = doc.splitTextToSize(nomEleveMaj, maxNomEleveW).slice(0, 2);
+    doc.text(lNom2, nomEleveX, barY + 4.1, { lineHeightFactor: 1.15 });
+  } else {
+    doc.text(nomEleveMaj, nomEleveX, barY + 6.3);
+  }
 
   const statutEleve = typeof getStatutScolaireEleve === "function" ? getStatutScolaireEleve(eleve) : "";
   const txtNouveau = statutEleve === "Nouveau" ? "OUI" : (statutEleve === "Ancien" ? "NON" : "-");
@@ -1937,47 +2089,85 @@ function dessinerPageBulletinCollege(doc, classe, periode, eleve, res, nbTotal, 
     "Signature\ndes profs"
   ]];
 
+  const colWidthsCol = {
+    0: 28,
+    1: 12,
+    2: 13,
+    3: 13,
+    4: 13,
+    5: 14.5,
+    6: 9.5,
+    7: 14.5,
+    8: 14.5,
+    9: 23.5,
+    10: 23.5,
+    11: 18
+  };
+
   appliquerAutoTable(doc, {
     startY: barY + barH,
+    tableWidth: tblW,
     margin: { left: tblX, right: 6.5 },
     head: tableHead,
     body: bodyRows,
     theme: "grid",
     styles: {
       font: "times",
-      fontSize: 9.4,
-      cellPadding: { top: 0.95, bottom: 0.95, left: 0.45, right: 0.45 },
+      fontSize: 9.2,
+      cellPadding: { top: 0.75, bottom: 0.75, left: 0.4, right: 0.4 },
       textColor: [0, 0, 0],
       lineColor: [0, 0, 0],
       lineWidth: 0.22,
       halign: "center",
       valign: "middle",
-      fillColor: [255, 255, 255]
+      fillColor: [255, 255, 255],
+      overflow: "linebreak",
+      minCellHeight: 4.15
     },
     headStyles: {
       fillColor: [255, 255, 255],
       textColor: [0, 0, 0],
       fontStyle: "bold",
-      fontSize: 8.6,
+      fontSize: 8.3,
       halign: "center",
       valign: "middle",
       lineWidth: 0.3,
       lineColor: [0, 0, 0],
-      cellPadding: { top: 1.05, bottom: 1.05, left: 0.45, right: 0.45 }
+      cellPadding: { top: 0.9, bottom: 0.9, left: 0.4, right: 0.4 },
+      overflow: "linebreak"
     },
     columnStyles: {
-      0: { cellWidth: 28, halign: "left", fontStyle: "bold", fontSize: 8.6 },
-      1: { cellWidth: 12, fontSize: 9.4 },
-      2: { cellWidth: 13, fontSize: 9.4 },
-      3: { cellWidth: 13, fontSize: 9.4 },
-      4: { cellWidth: 13, fontSize: 9.4 },
-      5: { cellWidth: 14.5, fontStyle: "bold", fontSize: 9.6 },
-      6: { cellWidth: 9.5, fontSize: 9.4 },
-      7: { cellWidth: 14.5, fontStyle: "bold", fontSize: 9.5 },
-      8: { cellWidth: 14.5, fontStyle: "bold", fontSize: 9.0 },
-      9: { cellWidth: 23.5, fontSize: 8.1 },
-      10: { cellWidth: 23.5, fontSize: 7.7 },
-      11: { cellWidth: 18 }
+      0: { cellWidth: colWidthsCol[0], halign: "left", fontStyle: "bold", fontSize: 8.4 },
+      1: { cellWidth: colWidthsCol[1], fontSize: 9.2 },
+      2: { cellWidth: colWidthsCol[2], fontSize: 9.2 },
+      3: { cellWidth: colWidthsCol[3], fontSize: 9.2 },
+      4: { cellWidth: colWidthsCol[4], fontSize: 9.2 },
+      5: { cellWidth: colWidthsCol[5], fontStyle: "bold", fontSize: 9.4 },
+      6: { cellWidth: colWidthsCol[6], fontSize: 9.2 },
+      7: { cellWidth: colWidthsCol[7], fontStyle: "bold", fontSize: 9.3 },
+      8: { cellWidth: colWidthsCol[8], fontStyle: "bold", fontSize: 8.8 },
+      9: { cellWidth: colWidthsCol[9], fontSize: 7.9 },
+      10: { cellWidth: colWidthsCol[10], fontSize: 7.4 },
+      11: { cellWidth: colWidthsCol[11] }
+    },
+    didParseCell: (data) => {
+      if (data.section !== "body") return;
+      const rawTxt = Array.isArray(data.cell.text) ? data.cell.text.join(" ") : String(data.cell.text || "");
+      const len = rawTxt.trim().length;
+      if (data.column.index === 0 && !data.cell.raw?.colSpan) {
+        if (len > 26) data.cell.styles.fontSize = 6.2;
+        else if (len > 17) data.cell.styles.fontSize = 7.1;
+      } else if (data.column.index === 8) {
+        if (len > 10) data.cell.styles.fontSize = 7.2;
+        else if (len > 7) data.cell.styles.fontSize = 8.0;
+      } else if (data.column.index === 9) {
+        if (len > 22) data.cell.styles.fontSize = 6.2;
+        else if (len > 14) data.cell.styles.fontSize = 7.0;
+      } else if (data.column.index === 10) {
+        if (len > 36) data.cell.styles.fontSize = 5.1;
+        else if (len > 25) data.cell.styles.fontSize = 5.8;
+        else if (len > 16) data.cell.styles.fontSize = 6.5;
+      }
     }
   });
 
@@ -2006,26 +2196,38 @@ function dessinerPageBulletinCollege(doc, classe, periode, eleve, res, nbTotal, 
 
   doc.setFont("times", "bold");
   doc.setFontSize(8.4);
-  doc.text("Moyenne en lettres :", tblX + 99.5, yAfterTable + 3.8, { align: "center" });
+  doc.text("Moyenne en lettres :", tblX + 104, yAfterTable + 3.6, { align: "center" });
   doc.setFont("times", "bold");
-  doc.setFontSize(10);
-  doc.text(moyEnLettres, tblX + 99.5, yAfterTable + 8.3, { align: "center" });
+  let fsMoyLet = 9.8;
+  doc.setFontSize(fsMoyLet);
+  const maxMoyLetW = 76;
+  const wMoyLet = doc.getTextWidth(moyEnLettres);
+  if (wMoyLet > maxMoyLetW) {
+    fsMoyLet = Math.max(6.8, Number(((fsMoyLet * maxMoyLetW) / wMoyLet).toFixed(2)));
+    doc.setFontSize(fsMoyLet);
+  }
+  doc.text(moyEnLettres, tblX + 104, yAfterTable + 8.1, { align: "center" });
 
   doc.setFont("times", "bold");
   doc.setFontSize(9.5);
   doc.text("Rang :", tblX + 157, yAfterTable + 6.4);
   doc.setFont("times", "bold");
-  doc.setFontSize(11.4);
+  let fsRangEl = 11.2;
+  doc.setFontSize(fsRangEl);
+  if (doc.getTextWidth(rangEleveTxt) > 22) {
+    fsRangEl = Math.max(8, Number(((fsRangEl * 22) / doc.getTextWidth(rangEleveTxt)).toFixed(2)));
+    doc.setFontSize(fsRangEl);
+  }
   doc.text(rangEleveTxt, tblX + 193, yAfterTable + 6.4, { align: "right" });
 
-  // ── 6. SECTION BAS DE PAGE : STATS À GAUCHE + (TRIMESTRE CENTRÉ EN HAUT / APPRÉCIATION LARGE EN BAS) À DROITE ──
-  const yBas = Math.min(yAfterTable + recH + 3.5, 204);
-
-  // 6A. Colonne Gauche (x = 6.5..66.5) : Mini-tableau Stats classe & Conduite / Absences
+  // ── 6. SECTION BAS DE PAGE (positionnée STRICTEMENT sous le tableau, jamais chevauchée) ──
+  const yBas = yAfterTable + recH + 3.0;
+  const maxPageBottom = 285.0;
+  const espaceDispoBas = maxPageBottom - yBas;
+  const rowBH = espaceDispoBas >= 81 ? 4.55 : Math.max(3.15, Number(((espaceDispoBas - 22) / 12).toFixed(2)));
   const leftX = tblX;
   const leftW1 = 44;
   const leftW2 = 16;
-  const rowBH = 4.55;
   const lignesBasGauche = [
     ["Moy plus forte de la classe:", formaterVirgulePdf(statsClasse.moyenneMax, 2), true],
     ["Moy plus faible de la classe:", formaterVirgulePdf(statsClasse.moyenneMin, 2), true],
@@ -2047,19 +2249,24 @@ function dessinerPageBulletinCollege(doc, classe, periode, eleve, res, nbTotal, 
     doc.rect(leftX, ry, leftW1, rowBH);
     doc.rect(leftX + leftW1, ry, leftW2, rowBH);
     doc.setFont("times", boldVal ? "bold" : "normal");
-    doc.setFontSize(7.9);
-    doc.text(lbl, leftX + 1, ry + 3.25);
+    let fsLblG = rowBH < 3.8 ? 6.9 : 7.8;
+    doc.setFontSize(fsLblG);
+    if (doc.getTextWidth(lbl) > leftW1 - 1.8) {
+      fsLblG = Math.max(6.0, Number(((fsLblG * (leftW1 - 1.8)) / doc.getTextWidth(lbl)).toFixed(2)));
+      doc.setFontSize(fsLblG);
+    }
+    doc.text(lbl, leftX + 1, ry + rowBH * 0.72);
     if (val) {
       doc.setFont("times", boldVal ? "bold" : "normal");
-      doc.setFontSize(8.8);
-      doc.text(val, leftX + leftW1 + leftW2 / 2, ry + 3.25, { align: "center" });
+      doc.setFontSize(rowBH < 3.8 ? 7.6 : 8.7);
+      doc.text(val, leftX + leftW1 + leftW2 / 2, ry + rowBH * 0.72, { align: "center" });
     }
   });
   doc.setLineWidth(0.6);
   doc.rect(leftX, yBas, leftW1 + leftW2, lignesBasGauche.length * rowBH);
   doc.setLineWidth(0.22);
 
-  const leftTableBottom = yBas + lignesBasGauche.length * rowBH; // yBas + 54.6mm
+  const leftTableBottom = yBas + lignesBasGauche.length * rowBH;
   const rightAreaX = leftX + leftW1 + leftW2 + 5; // 71.5mm
   const rightAreaW = tblX + tblW - rightAreaX; // 132mm
 
@@ -2068,7 +2275,7 @@ function dessinerPageBulletinCollege(doc, classe, periode, eleve, res, nbTotal, 
   const midW2 = 34;
   const trimW = midW1 + midW2; // 76mm
   const midX = rightAreaX + (rightAreaW - trimW) / 2;
-  const midRowH = 4.35;
+  const midRowH = Math.min(4.35, Number((rowBH * 0.96).toFixed(2)));
 
   const valT1 = trimIdx === 1 ? formaterVirgulePdf(moyTrim, 2) : (trimData.t1 !== null && trimData.t1 !== undefined ? formaterVirgulePdf(trimData.t1, 2) : "");
   const valT2 = trimIdx === 2 ? formaterVirgulePdf(moyTrim, 2) : (trimData.t2 !== null && trimData.t2 !== undefined ? formaterVirgulePdf(trimData.t2, 2) : "");
@@ -2092,11 +2299,11 @@ function dessinerPageBulletinCollege(doc, classe, periode, eleve, res, nbTotal, 
     doc.rect(midX, ry, midW1, midRowH);
     doc.rect(midX + midW1, ry, midW2, midRowH);
     doc.setFont("times", isHead || idx >= 4 ? "bold" : "normal");
-    doc.setFontSize(isHead ? 8.5 : 8.2);
-    doc.text(c1, midX + midW1 / 2, ry + 3.15, { align: "center" });
+    doc.setFontSize(midRowH < 3.8 ? 7.3 : (isHead ? 8.5 : 8.2));
+    doc.text(c1, midX + midW1 / 2, ry + midRowH * 0.72, { align: "center" });
     doc.setFont("times", "bold");
-    doc.setFontSize(isHead ? 8.5 : 8.6);
-    doc.text(c2, midX + midW1 + midW2 / 2, ry + 3.15, { align: "center" });
+    doc.setFontSize(midRowH < 3.8 ? 7.5 : (isHead ? 8.5 : 8.6));
+    doc.text(c2, midX + midW1 + midW2 / 2, ry + midRowH * 0.72, { align: "center" });
   });
 
   doc.setLineWidth(0.55);
@@ -2107,10 +2314,10 @@ function dessinerPageBulletinCollege(doc, classe, periode, eleve, res, nbTotal, 
   const trimBottom = yBas + lignesTrim.length * midRowH;
   const boxX = rightAreaX;
   const boxW = rightAreaW;
-  const boxY = trimBottom + 2.5;
-  const boxH = leftTableBottom - boxY;
+  const boxY = trimBottom + 2.2;
+  const boxH = Math.max(12, leftTableBottom - boxY);
   const boxCenter = boxX + boxW / 2;
-  const headerBoxH = 6.8;
+  const headerBoxH = Math.min(6.8, boxH * 0.34);
 
   doc.setLineWidth(0.6);
   doc.rect(boxX, boxY, boxW, boxH);
@@ -2118,8 +2325,8 @@ function dessinerPageBulletinCollege(doc, classe, periode, eleve, res, nbTotal, 
   doc.line(boxX, boxY + headerBoxH, boxX + boxW, boxY + headerBoxH);
 
   doc.setFont("times", "bold");
-  doc.setFontSize(8.8);
-  doc.text("APPRÉCIATION ET DÉCISION DU CONSEIL DES PROFESSEURS", boxCenter, boxY + 4.7, { align: "center" });
+  doc.setFontSize(headerBoxH < 5.8 ? 7.4 : 8.6);
+  doc.text("APPRÉCIATION ET DÉCISION DU CONSEIL DES PROFESSEURS", boxCenter, boxY + headerBoxH * 0.7, { align: "center" });
 
   const moyPourConseil = (trimIdx === 3 && trimData.annuelle !== null && trimData.annuelle !== undefined)
     ? trimData.annuelle
@@ -2131,43 +2338,55 @@ function dessinerPageBulletinCollege(doc, classe, periode, eleve, res, nbTotal, 
     ? getDecisionConseilCollege(moyPourConseil)
     : "";
 
+  const innerH = boxH - headerBoxH;
   if (decisionConseil) {
     doc.setFont("times", "bold");
-    doc.setFontSize(12);
-    doc.text(appGenerale, boxCenter, boxY + headerBoxH + 6.5, { align: "center" });
+    doc.setFontSize(Math.min(11.5, innerH * 0.45));
+    doc.text(doc.splitTextToSize(appGenerale, boxW - 4).slice(0, 1), boxCenter, boxY + headerBoxH + innerH * 0.4, { align: "center" });
     doc.setFont("times", "bold");
-    doc.setFontSize(10.5);
-    doc.text(`Décision : ${decisionConseil}`, boxCenter, boxY + headerBoxH + 13.5, { align: "center" });
+    doc.setFontSize(Math.min(10, innerH * 0.38));
+    doc.text(doc.splitTextToSize(`Décision : ${decisionConseil}`, boxW - 4).slice(0, 1), boxCenter, boxY + headerBoxH + innerH * 0.78, { align: "center" });
   } else {
     doc.setFont("times", "bold");
-    doc.setFontSize(12);
-    doc.text(appGenerale, boxCenter, boxY + headerBoxH + 10, { align: "center" });
+    doc.setFontSize(Math.min(11.5, innerH * 0.55));
+    doc.text(doc.splitTextToSize(appGenerale, boxW - 4).slice(0, 2), boxCenter, boxY + headerBoxH + innerH * 0.56, { align: "center" });
   }
 
-  // ── 7. SIGNATURES EN BAS : TITULAIRE À GAUCHE & DIRECTEUR À DROITE (descendues pour occuper l'espace libre en bas) ──
-  const ySign = Math.max(leftTableBottom + 5.5, 253);
-  const yNomSign = Math.min(ySign + 18, 277.5);
-  const yFait = Math.min(yNomSign + 5.5, 283.2);
+  // ── 7. SIGNATURES EN BAS : TITULAIRE À GAUCHE & DIRECTEUR À DROITE (jamais superposées au tableau) ──
+  const ySign = Math.max(253, leftTableBottom + 3.5);
+  const yFait = Math.min(284.0, Math.max(ySign + 14.5, 283.2));
+  const yNomSign = Math.min(yFait - 5.0, ySign + 16.5);
 
-  // Bas gauche : Titulaire
-  const leftSignCenter = 38;
+  const ecrireNomSignPdf = (texte, cx, yBase, maxW) => {
+    const t = String(texte || "").trim();
+    if (!t) return;
+    doc.setFont("times", "bold");
+    let fs = 8.8;
+    doc.setFontSize(fs);
+    if (doc.getTextWidth(t) > maxW) {
+      fs = Math.max(6.8, Number(((fs * maxW) / doc.getTextWidth(t)).toFixed(2)));
+      doc.setFontSize(fs);
+    }
+    const lignes = doc.splitTextToSize(t, maxW).slice(0, 2);
+    const yStart = lignes.length > 1 ? yBase - 2.6 : yBase;
+    doc.text(lignes, cx, yStart, { align: "center", lineHeightFactor: 1.12 });
+  };
+
+  // Bas gauche : Titulaire(s)
+  const leftSignCenter = 45;
   doc.setFont("times", "bold");
   doc.setFontSize(9.2);
   doc.text("Nom et Signature du Titulaire", leftSignCenter, ySign, { align: "center" });
   if (nomTitulaire && nomTitulaire !== "Enseignant non assigné") {
-    doc.setFont("times", "bold");
-    doc.setFontSize(9);
-    doc.text(nomTitulaire, leftSignCenter, yNomSign, { align: "center" });
+    ecrireNomSignPdf(nomTitulaire, leftSignCenter, yNomSign, 72);
   }
 
   // Bas droite : Directeur
-  const rightSignCenter = 172;
+  const rightSignCenter = 165;
   doc.setFont("times", "bold");
   doc.setFontSize(9.3);
   doc.text("Le Directeur", rightSignCenter, ySign, { align: "center" });
-  doc.setFont("times", "bold");
-  doc.setFontSize(9);
-  doc.text(nomDirecteur, rightSignCenter, yNomSign, { align: "center" });
+  ecrireNomSignPdf(nomDirecteur, rightSignCenter, yNomSign, 72);
 
   // Date & lieu centrés en bas
   const lieuFait = ecole.lieu ? `Fait à ${ecole.lieu} le` : "Fait le";
@@ -2218,7 +2437,15 @@ function dessinerPageBulletinEtendu(doc, classe, periode, eleve, res, nbTotal, e
   const rangTxt = typeof formatRangFr === "function" ? formatRangFr(res, "", eleve?.sexe) : (res?.rang ? `${res.rang}e` : "-");
   doc.setFontSize(9.5);
   doc.rect(12, 46, 186, 10);
-  doc.text(`Élève : ${eleve?.nom || res?.nom || ""}`, 15, 52.2);
+  const nomEleveExt = String(eleve?.nom || res?.nom || "");
+  let fsNomExt = 9.5;
+  doc.setFontSize(fsNomExt);
+  if (doc.getTextWidth(`Élève : ${nomEleveExt}`) > 112) {
+    fsNomExt = Math.max(6.8, Number(((fsNomExt * 112) / doc.getTextWidth(`Élève : ${nomEleveExt}`)).toFixed(2)));
+    doc.setFontSize(fsNomExt);
+  }
+  doc.text(doc.splitTextToSize(`Élève : ${nomEleveExt}`, 112).slice(0, 2), 15, 52.2);
+  doc.setFontSize(9.2);
   doc.text(`Sexe : ${eleve?.sexe || res?.sexe || "-"}`, 132, 52.2);
   doc.text(`Rang : ${rangTxt} / ${nbTotal || 1}`, 195, 52.2, { align: "right" });
 
@@ -2251,18 +2478,37 @@ function dessinerPageBulletinEtendu(doc, classe, periode, eleve, res, nbTotal, e
   if (typeof doc.autoTable === "function") {
     doc.autoTable({
       startY: 60,
+      tableWidth: 186,
       margin: { left: 12, right: 12 },
       head: [["Matière / Module", "Type", "Interro", "Devoir", "TP", "Comp.", "Moy./20", "Coeff.", "Points", "Rang", "Appréciation"]],
       body: body.length ? body : [["Aucune note enregistrée pour cette période", "", "", "", "", "", "", "", "", "", ""]],
       foot: [["TOTAL (matières comptabilisées)", "", "", "", "", "", `${fmtV(res?.moyenneGenerale, 2)} / 20`, String(totalCoefMoy), fmtV(totalPtsMoy, 2), rangTxt, res?.mention || ""]],
-      styles: { fontSize: 7.4, cellPadding: 1.8, lineColor: [30, 41, 59], lineWidth: 0.15 },
-      headStyles: { fillColor: [15, 23, 42], textColor: [255, 255, 255], fontStyle: "bold" },
-      footStyles: { fillColor: [241, 245, 249], textColor: [15, 23, 42], fontStyle: "bold" },
-      columnStyles: { 0: { cellWidth: 48 } }
+      styles: { fontSize: 7.3, cellPadding: 1.5, lineColor: [30, 41, 59], lineWidth: 0.15, overflow: "linebreak", valign: "middle", halign: "center" },
+      headStyles: { fillColor: [15, 23, 42], textColor: [255, 255, 255], fontStyle: "bold", overflow: "linebreak", halign: "center" },
+      footStyles: { fillColor: [241, 245, 249], textColor: [15, 23, 42], fontStyle: "bold", overflow: "linebreak", halign: "center" },
+      columnStyles: {
+        0: { cellWidth: 42, halign: "left" },
+        1: { cellWidth: 16 },
+        2: { cellWidth: 12 },
+        3: { cellWidth: 12 },
+        4: { cellWidth: 11 },
+        5: { cellWidth: 12 },
+        6: { cellWidth: 18 },
+        7: { cellWidth: 11 },
+        8: { cellWidth: 14 },
+        9: { cellWidth: 12 },
+        10: { cellWidth: 26 }
+      },
+      didParseCell: (data) => {
+        if (data.section !== "body") return;
+        const txt = Array.isArray(data.cell.text) ? data.cell.text.join(" ") : String(data.cell.text || "");
+        if (data.column.index === 0 && txt.length > 28) data.cell.styles.fontSize = 6.2;
+        if (data.column.index === 10 && txt.length > 16) data.cell.styles.fontSize = 6.2;
+      }
     });
   }
 
-  const yFin = (doc.lastAutoTable?.finalY || 140) + 10;
+  const yFin = (doc.lastAutoTable?.finalY || 140) + 8;
   doc.setFont("helvetica", "bold");
   doc.setFontSize(9.5);
   doc.rect(12, yFin, 186, 12);
@@ -2270,13 +2516,13 @@ function dessinerPageBulletinEtendu(doc, classe, periode, eleve, res, nbTotal, e
   doc.text(`Décision : ${res?.admis ? "Admis(e)" : "Ajourné(e)"}`, 95, yFin + 7.5);
   doc.text(`Mention : ${res?.mention || "—"}`, 194, yFin + 7.5, { align: "right" });
 
-  const ySign = Math.min(260, yFin + 30);
+  const ySign = Math.max(yFin + 18, Math.min(260, yFin + 28));
   doc.setFontSize(9);
   doc.text("Le Titulaire / Formateur", 45, ySign, { align: "center" });
   doc.text("La Direction", 160, ySign, { align: "center" });
   doc.setFont("helvetica", "italic");
   doc.setFontSize(8);
-  doc.text(`Fait le ${new Date().toLocaleDateString("fr-FR")}`, 105, 282, { align: "center" });
+  doc.text(`Fait le ${new Date().toLocaleDateString("fr-FR")}`, 105, Math.min(284, Math.max(ySign + 14, 282)), { align: "center" });
 }
 
 function dessinerPageBulletin(doc, classe, periode, eleve, res, nbTotal, estNouvellePage = false, contexte = {}) {
@@ -2420,8 +2666,15 @@ function dessinerPageBulletin(doc, classe, periode, eleve, res, nbTotal, estNouv
   doc.roundedRect(12, yBoxEleve, 186, 10, 1.5, 1.5, "FD");
 
   doc.setFont("helvetica", "bold");
+  const txtNomPrim = `Nom & Prénoms : ${eleve.nom || ""}`;
+  let fsNomPrimEl = 9;
+  doc.setFontSize(fsNomPrimEl);
+  if (doc.getTextWidth(txtNomPrim) > 105) {
+    fsNomPrimEl = Math.max(6.8, Number(((fsNomPrimEl * 105) / doc.getTextWidth(txtNomPrim)).toFixed(2)));
+    doc.setFontSize(fsNomPrimEl);
+  }
+  doc.text(doc.splitTextToSize(txtNomPrim, 105).slice(0, 2), 16, yBoxEleve + 6.4);
   doc.setFontSize(9);
-  doc.text(`Nom & Prénoms : ${eleve.nom}`, 16, yBoxEleve + 6.4);
   doc.text(`Sexe : ${eleve.sexe || "-"}`, 125, yBoxEleve + 6.4);
   doc.text(`Effectif : ${nbTotal} élèves`, 165, yBoxEleve + 6.4);
 
@@ -2445,6 +2698,7 @@ function dessinerPageBulletin(doc, classe, periode, eleve, res, nbTotal, estNouv
 
   appliquerAutoTable(doc, {
     startY: yBoxEleve + 13,
+    tableWidth: 186,
     margin: { left: 12, right: 12 },
     head: tableHead,
     body: tableBody,
@@ -2455,7 +2709,8 @@ function dessinerPageBulletin(doc, classe, periode, eleve, res, nbTotal, estNouv
       textColor: [15, 23, 42],
       lineColor: [100, 116, 139],
       lineWidth: 0.15,
-      valign: "middle"
+      valign: "middle",
+      overflow: "linebreak"
     },
     headStyles: {
       fillColor: [241, 245, 249],
@@ -2463,9 +2718,16 @@ function dessinerPageBulletin(doc, classe, periode, eleve, res, nbTotal, estNouv
       fontStyle: "bold",
       halign: "center",
       lineWidth: 0.2,
-      lineColor: [71, 85, 105]
+      lineColor: [71, 85, 105],
+      overflow: "linebreak"
     },
-    columnStyles: colStyles
+    columnStyles: colStyles,
+    didParseCell: (data) => {
+      if (data.section === "body" && data.column.index === 0) {
+        const txt = Array.isArray(data.cell.text) ? data.cell.text.join(" ") : String(data.cell.text || "");
+        if (txt.length > 48) data.cell.styles.fontSize = 7.2;
+      }
+    }
   });
 
   const finalY = doc.lastAutoTable ? doc.lastAutoTable.finalY : 170;
@@ -2491,7 +2753,7 @@ function dessinerPageBulletin(doc, classe, periode, eleve, res, nbTotal, estNouv
   doc.text(texteDecision, 105, finalY + 27, { align: "center" });
 
   // Signatures
-  const ySign = Math.min(finalY + 40, 256);
+  const ySign = Math.max(finalY + 36, Math.min(finalY + 40, 256));
   doc.setFont("helvetica", "bold");
   doc.setFontSize(9);
   doc.text("L'Enseignant(e) Titulaire", 45, ySign, { align: "center" });
@@ -2499,8 +2761,13 @@ function dessinerPageBulletin(doc, classe, periode, eleve, res, nbTotal, estNouv
     || (classe.enseignant_nom ? `${classe.enseignant_titre || "M."} ${classe.enseignant_nom}` : "");
   if (titTxtSign) {
     doc.setFont("helvetica", "normal");
-    doc.setFontSize(8);
-    doc.text(titTxtSign, 45, ySign + 4.5, { align: "center" });
+    let fsTitP = 8;
+    doc.setFontSize(fsTitP);
+    if (doc.getTextWidth(titTxtSign) > 70) {
+      fsTitP = Math.max(6.5, Number(((fsTitP * 70) / doc.getTextWidth(titTxtSign)).toFixed(2)));
+      doc.setFontSize(fsTitP);
+    }
+    doc.text(doc.splitTextToSize(titTxtSign, 70).slice(0, 2), 45, ySign + 4.5, { align: "center" });
   }
   doc.setFont("helvetica", "bold");
   doc.setFontSize(9);
