@@ -567,12 +567,12 @@
 <script src="js/supabaseClient.js?v=20261217"></script>
 <script src="js/auth.js?v=20261217"></script>
 <script src="js/abonnements.js?v=20261217"></script>
-<script src="js/constantes.js?v=20261225b"></script>
+<script src="js/constantes.js?v=20261225c"></script>
 <script src="js/db.js?v=20261225b"></script>
-<script src="js/qrcodeGen.js?v=20261225b"></script>
+<script src="js/qrcodeGen.js?v=20261225c"></script>
 <script src="js/jspdf.umd.min.js"></script>
 <script src="js/jspdf.plugin.autotable.min.js"></script>
-<script src="js/pdfExport.js?v=20261225h"></script>
+<script src="js/pdfExport.js?v=20261225i"></script>
 <script>
 let DONNEES_IMPRESSION = null;
 let _TELECHARGEMENT_PDF_EN_COURS = false;
@@ -1715,7 +1715,7 @@ function genererHtmlBulletinCollege(classe, periode, eleve, res, nbTotal, effect
         <thead>
           <tr>
             <th colspan="10" style="text-align:left;padding:3.5px 6px;border-bottom:2px solid #000;overflow-wrap:break-word;">
-              <b>Nom de l'élève :</b> <span style="font-size:${fsTexteAdapt(eleve.nom, 26, "10.3px", 40, "8.9px", "11.8px")};font-weight:800;margin-left:10px;">${esc((eleve.nom || "").toUpperCase())}</span>
+              ${(() => { const nomColAff = typeof formaterNomPrenomBulletin === "function" ? formaterNomPrenomBulletin(eleve) : (eleve.nom || ""); return `<b>Nom de l'élève :</b> <span style="font-size:${fsTexteAdapt(nomColAff, 26, "10.3px", 40, "8.9px", "11.8px")};font-weight:800;margin-left:10px;">${esc(nomColAff)}</span>`; })()}
             </th>
             <th style="padding:2px;border-bottom:2px solid #000;">Nouveau<br><b>${txtNouveau}</b></th>
             <th style="padding:2px;border-bottom:2px solid #000;">Ancien<br><b>${txtAncien}</b></th>
@@ -1885,7 +1885,7 @@ function genererHtmlBulletinEtendu(classe, periode, eleve, res, nbTotal, effecti
 
       <h2 style="text-align:center;margin:4px 0 8px;font-size:14px;text-decoration:underline;">BULLETIN DE NOTES — ${esc(periode.toUpperCase())}</h2>
       <div style="display:flex;justify-content:space-between;margin:8px 0 10px;font-size:11.5px;border:1px solid #0F172A;padding:6px 10px;">
-        <span><b>Élève :</b> ${esc(eleve?.nom || res.nom || "")}</span>
+        <span><b>Élève :</b> ${esc(typeof formaterNomPrenomBulletin === "function" ? formaterNomPrenomBulletin({ nom: eleve?.nom || res.nom || "", prenom: eleve?.prenom || res?.prenom || "" }) : (eleve?.nom || res.nom || ""))}</span>
         <span><b>Sexe :</b> ${esc(eleve?.sexe || res.sexe || "-")}</span>
         <span><b>Rang :</b> ${esc(rangTxt)} / ${esc(nbTotal || 1)}</span>
       </div>
@@ -2043,7 +2043,7 @@ function genererHtmlBulletin(classe, periode, eleve, res, nbTotal, effectifClass
       </div>
 
       <div class="bulletin-eleve-infos">
-        <span>Nom & Prénoms : ${esc(eleve.nom)}</span>
+        <span>Nom & Prénoms : ${esc(typeof formaterNomPrenomBulletin === "function" ? formaterNomPrenomBulletin(eleve) : (eleve.nom || ""))}</span>
         <span>Sexe : ${esc(eleve.sexe || "-")}</span>
         <span>Classe : ${esc(classe.nom)}</span>
       </div>

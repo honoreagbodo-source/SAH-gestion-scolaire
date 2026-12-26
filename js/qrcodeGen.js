@@ -551,7 +551,9 @@
     const nomEc = (typeof extraireNomEcole === "function" ? extraireNomEcole(ecole, ecole?.nom || "Établissement") : (ecole?.nom || "Établissement")).trim();
     const annee = String(classe?.annee_scolaire || "").trim();
     const clsNom = String(classe?.nom || "").trim();
-    const nomEl = String(eleve?.nom || res?.nom || "Élève").trim();
+    const nomEl = (typeof formaterNomPrenomBulletin === "function"
+      ? formaterNomPrenomBulletin({ nom: eleve?.nom || res?.nom || "Élève", prenom: eleve?.prenom || res?.prenom || "" })
+      : String(eleve?.nom || res?.nom || "Élève")).trim();
     const sexe = String(eleve?.sexe || res?.sexe || "").trim();
     const moyVal = (moyTrim !== undefined && moyTrim !== null && !isNaN(Number(moyTrim)))
       ? Number(moyTrim)

@@ -2216,7 +2216,9 @@ function dessinerPageBulletinCollege(doc, classe, periode, eleve, res, nbTotal, 
   doc.setFont("times", "bold");
   doc.setFontSize(9.5);
   doc.text("Nom de l'élève :", tblX + 1.8, barY + 6.3);
-  const nomEleveMaj = String(eleve.nom || "").toUpperCase();
+  const nomEleveMaj = typeof formaterNomPrenomBulletin === "function"
+    ? formaterNomPrenomBulletin(eleve)
+    : String(eleve.nom || "");
   const nomEleveX = tblX + 31.5;
   const maxNomEleveW = colProfX - nomEleveX - 2;
   let fsNomEleve = 11.2;
@@ -2826,7 +2828,9 @@ function dessinerPageBulletinEtendu(doc, classe, periode, eleve, res, nbTotal, e
   const rangTxt = typeof formatRangFr === "function" ? formatRangFr(res, "", eleve?.sexe) : (res?.rang ? `${res.rang}e` : "-");
   doc.setFontSize(9.5);
   doc.rect(12, yBoxExt, 186, 10);
-  const nomEleveExt = String(eleve?.nom || res?.nom || "");
+  const nomEleveExt = typeof formaterNomPrenomBulletin === "function"
+    ? formaterNomPrenomBulletin({ nom: eleve?.nom || res?.nom || "", prenom: eleve?.prenom || res?.prenom || "" })
+    : String(eleve?.nom || res?.nom || "");
   let fsNomExt = 9.5;
   doc.setFontSize(fsNomExt);
   if (doc.getTextWidth(`Élève : ${nomEleveExt}`) > 112) {
@@ -3078,7 +3082,10 @@ function dessinerPageBulletin(doc, classe, periode, eleve, res, nbTotal, estNouv
   doc.roundedRect(12, yBoxEleve, 186, 10, 1.5, 1.5, "FD");
 
   doc.setFont("helvetica", "bold");
-  const txtNomPrim = `Nom & Prénoms : ${eleve.nom || ""}`;
+  const nomElevePrim = typeof formaterNomPrenomBulletin === "function"
+    ? formaterNomPrenomBulletin(eleve)
+    : String(eleve.nom || "");
+  const txtNomPrim = `Nom & Prénoms : ${nomElevePrim}`;
   let fsNomPrimEl = 9;
   doc.setFontSize(fsNomPrimEl);
   if (doc.getTextWidth(txtNomPrim) > 105) {

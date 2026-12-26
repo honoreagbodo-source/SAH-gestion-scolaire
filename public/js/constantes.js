@@ -3112,6 +3112,63 @@ function formaterTitulairesClasse(classe, sep = " / ") {
   return liste.map(t => t.label).join(sep);
 }
 
+function formaterNomPrenomBulletin(eleveOuNom, prenomOpt = "") {
+  let nomBrut = "";
+  let prenomBrut = String(prenomOpt || "").replace(/\s+/g, " ").trim();
+  if (eleveOuNom && typeof eleveOuNom === "object") {
+    nomBrut = String(eleveOuNom.nom || "").replace(/\s+/g, " ").trim();
+    if (!prenomBrut) {
+      prenomBrut = String(eleveOuNom.prenom || eleveOuNom.prenoms || "").replace(/\s+/g, " ").trim();
+    }
+  } else {
+    nomBrut = String(eleveOuNom || "").replace(/\s+/g, " ").trim();
+  }
+  if (!nomBrut && !prenomBrut) return "";
+
+  const capMot = (mot) => String(mot || "").split("-").map(seg =>
+    seg.split("'").map(part => {
+      if (!part) return "";
+      return part.charAt(0).toLocaleUpperCase("fr-FR") + part.slice(1).toLocaleLowerCase("fr-FR");
+    }).join("'")
+  ).join("-");
+
+  if (prenomBrut) {
+    const nomLow = nomBrut.toLocaleLowerCase("fr-FR");
+    const preLow = prenomBrut.toLocaleLowerCase("fr-FR");
+    if (!nomLow.includes(preLow)) {
+      const nomUp = nomBrut.toLocaleUpperCase("fr-FR");
+      const preCap = prenomBrut.split(/\s+/).filter(Boolean).map(capMot).join(" ");
+      return `${nomUp} ${preCap}`.trim();
+    }
+  }
+
+  const tokens = nomBrut.split(/\s+/).filter(Boolean);
+  if (tokens.length <= 1) return nomBrut.toLocaleUpperCase("fr-FR");
+
+  const hasLower = (s) => s !== s.toLocaleUpperCase("fr-FR");
+  const hasUpper = (s) => s !== s.toLocaleLowerCase("fr-FR");
+  const firstIsUpper = hasUpper(tokens[0]) && !hasLower(tokens[0]);
+  const anyRestHasLower = tokens.slice(1).some(hasLower);
+
+  if (firstIsUpper && anyRestHasLower) {
+    let dansPrenoms = false;
+    return tokens.map((tok, idx) => {
+      if (idx === 0) return tok.toLocaleUpperCase("fr-FR");
+      if (!dansPrenoms && hasUpper(tok) && !hasLower(tok)) {
+        return tok.toLocaleUpperCase("fr-FR");
+      }
+      dansPrenoms = true;
+      return capMot(tok);
+    }).join(" ");
+  }
+
+  const particules = new Set(["DE", "DU", "DES", "LA", "LE", "LES", "EL", "AL", "BEN", "SAINT", "SAINTE", "STE"]);
+  const nbNom = (tokens.length >= 3 && particules.has(tokens[0].toLocaleUpperCase("fr-FR"))) ? 2 : 1;
+  const nomPart = tokens.slice(0, nbNom).map(t => t.toLocaleUpperCase("fr-FR")).join(" ");
+  const prePart = tokens.slice(nbNom).map(capMot).join(" ");
+  return `${nomPart} ${prePart}`.trim();
+}
+
 if (typeof window !== "undefined") {
   window.TYPES_ETABLISSEMENT_ETENDUS = TYPES_ETABLISSEMENT_ETENDUS;
   window.TYPES_MATIERE_ETENDUE = TYPES_MATIERE_ETENDUE;
@@ -3125,6 +3182,7 @@ if (typeof window !== "undefined") {
   window.estEnseignantSecondaireOuSup = estEnseignantSecondaireOuSup;
   window.obtenirTitulairesClasse = obtenirTitulairesClasse;
   window.formaterTitulairesClasse = formaterTitulairesClasse;
+  window.formaterNomPrenomBulletin = formaterNomPrenomBulletin;
   window.decomposerNiveauEtendu = decomposerNiveauEtendu;
   window.construireCleOrganisationEtendue = construireCleOrganisationEtendue;
   window.getAnneeScolaireActiveEcole = getAnneeScolaireActiveEcole;
