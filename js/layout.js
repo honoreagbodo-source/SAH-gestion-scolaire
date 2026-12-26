@@ -15,9 +15,10 @@ function _escJsLayout(v) {
 }
 
 const SOUS_RUBRIQUES_RENSEIGNEMENTS = [
-  { onglet: "info",   icone: "📋", titre: "Informations sur l'école", desc: "Coordonnées & identification" },
-  { onglet: "bareme", icone: "⚖️", titre: "Barème & Coefficients",    desc: "Points max & coefficients" },
-  { onglet: "logo",   icone: "🖼️", titre: "Logo de l'école",          desc: "Blason & filigrane officiel" }
+  { onglet: "info",      icone: "📋", titre: "Informations sur l'école", desc: "Coordonnées & identification" },
+  { onglet: "bareme",    icone: "⚖️", titre: "Barème & Coefficients",    desc: "Points max & coefficients" },
+  { onglet: "logo",      icone: "🖼️", titre: "Logo de l'école",          desc: "Blason & filigrane officiel" },
+  { onglet: "signature", icone: "✍️", titre: "Signature du directeur",   desc: "Signature PNG des bulletins" }
 ];
 
 const SOUS_RUBRIQUES_RESULTATS = [
@@ -289,7 +290,7 @@ function montageLayout(profil, pageActive) {
               const hashVal = typeof window !== "undefined" && window.location.hash ? window.location.hash.replace("#", "") : "";
               const rawOnglet = urlParams?.get("onglet") || urlParams?.get("tab") || hashVal || ongletDefautRens;
               const ongletRensActuel = pageActive === "renseignementsEcole"
-                ? (["info", "bareme", "logo"].includes(rawOnglet) ? rawOnglet : ongletDefautRens)
+                ? (["info", "bareme", "logo", "signature"].includes(rawOnglet) ? rawOnglet : ongletDefautRens)
                 : "";
               const menuRensFerme = typeof localStorage !== "undefined" ? localStorage.getItem("SAH_RENS_MENU_FERME") === "true" : false;
               const menuRensVisible = pageActive === "renseignementsEcole" ? true : (estSoloSidebar ? true : !menuRensFerme);

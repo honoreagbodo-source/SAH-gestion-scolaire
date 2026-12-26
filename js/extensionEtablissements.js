@@ -940,7 +940,11 @@
     doc.text(`SAH Gestion Scolaire — Généré le ${new Date().toLocaleDateString("fr-FR")}`, w / 2, h - 8, { align: "center" });
 
     const nomFichier = `${typeDocument}_${new Date().toISOString().slice(0, 10)}.pdf`;
-    doc.save(nomFichier);
+    if (typeof sauvegarderDocumentPdf === "function") {
+      sauvegarderDocumentPdf(doc, nomFichier);
+    } else {
+      doc.save(nomFichier);
+    }
     return nomFichier;
   }
 

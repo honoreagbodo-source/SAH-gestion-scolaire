@@ -94,10 +94,11 @@ async function listerEcoles() {
     } else {
       eNorm.nom = eNorm.lieu ? `ÉTABLISSEMENT (${eNorm.lieu.toUpperCase()})` : "ÉTABLISSEMENT SCOLAIRE";
     }
-    if (!eNorm.logo_url && eNorm.devise && eNorm.devise.includes("[SAH_CONFIG]")) {
+    if (eNorm.devise && eNorm.devise.includes("[SAH_CONFIG]")) {
       try {
         const cfg = JSON.parse(eNorm.devise.split("[SAH_CONFIG]")[1] || "{}");
-        if (cfg && cfg.logo_url) eNorm.logo_url = cfg.logo_url;
+        if (!eNorm.logo_url && cfg && cfg.logo_url) eNorm.logo_url = cfg.logo_url;
+        if (!eNorm.signature_url && cfg && cfg.signature_url) eNorm.signature_url = cfg.signature_url;
       } catch (_) {}
     }
     return eNorm;
@@ -150,14 +151,23 @@ async function listerEcoles() {
       c.logo_url = "";
       c.logo = "";
     }
+    if (c.signature_url && String(c.signature_url).startsWith("data:image/") && String(c.signature_url).length > 80000) {
+      c.signature_url = "";
+    }
     if (typeof c.devise === "string" && c.devise.includes("[SAH_CONFIG]") && c.devise.length > 50000) {
       try {
         const parts = c.devise.split("[SAH_CONFIG]");
         const cfg = JSON.parse(parts[1] || "{}");
+        let mod = false;
         if (cfg && typeof cfg.logo_url === "string" && cfg.logo_url.length > 80000) {
           delete cfg.logo_url;
-          c.devise = `${(parts[0] || "").trim()} [SAH_CONFIG]${JSON.stringify(cfg)}`;
+          mod = true;
         }
+        if (cfg && typeof cfg.signature_url === "string" && cfg.signature_url.length > 80000) {
+          delete cfg.signature_url;
+          mod = true;
+        }
+        if (mod) c.devise = `${(parts[0] || "").trim()} [SAH_CONFIG]${JSON.stringify(cfg)}`;
       } catch (_) {}
     }
     return c;
@@ -193,9 +203,31 @@ async function listerEcoles() {
             try { sessionStorage.removeItem("SAH_LOGO_ECOLE_" + e.id); } catch (_) {}
           }
         }
+        if (e.signature_url && String(e.signature_url).trim().length > 0) {
+          const sigStr = String(e.signature_url);
+          if (typeof window !== "undefined" && window.SAH_STORAGE?.saveBlob) {
+            window.SAH_STORAGE.saveBlob("signature:" + e.id, sigStr).catch(() => {});
+          }
+          if (typeof localStorage !== "undefined") {
+            if (sigStr.length <= 120000) _safeSet("SAH_SIGNATURE_ECOLE_" + e.id, sigStr);
+            else { try { localStorage.removeItem("SAH_SIGNATURE_ECOLE_" + e.id); } catch (_) {} }
+          }
+        } else {
+          e.signature_url = "";
+          if (typeof window !== "undefined" && window.SAH_STORAGE?.deleteBlob) {
+            window.SAH_STORAGE.deleteBlob("signature:" + e.id).catch(() => {});
+          }
+          if (typeof localStorage !== "undefined") {
+            try { localStorage.removeItem("SAH_SIGNATURE_ECOLE_" + e.id); } catch (_) {}
+          }
+          if (typeof sessionStorage !== "undefined") {
+            try { sessionStorage.removeItem("SAH_SIGNATURE_ECOLE_" + e.id); } catch (_) {}
+          }
+        }
       }
-    } else if (typeof enrichirEcoleAvecLogo === "function") {
-      enrichirEcoleAvecLogo(e, e.id);
+    } else {
+      if (typeof enrichirEcoleAvecLogo === "function") enrichirEcoleAvecLogo(e, e.id);
+      if (typeof enrichirEcoleAvecSignature === "function") enrichirEcoleAvecSignature(e, e.id);
     }
   });
 
@@ -352,12 +384,15 @@ async function getEcoleById(ecoleId) {
     if (!error && data) {
       ecoleTrouvee = data;
       depuisServeur = true;
-      // Extraire logo_url et bareme_config depuis devise [SAH_CONFIG] si absents
+      // Extraire logo_url, signature_url et bareme_config depuis devise [SAH_CONFIG] si absents
       if (ecoleTrouvee.devise && ecoleTrouvee.devise.includes("[SAH_CONFIG]")) {
         try {
           const cfg = JSON.parse(ecoleTrouvee.devise.split("[SAH_CONFIG]")[1] || "{}");
           if (!ecoleTrouvee.logo_url && cfg && cfg.logo_url && String(cfg.logo_url).trim().length > 20) {
             ecoleTrouvee.logo_url = cfg.logo_url;
+          }
+          if (!ecoleTrouvee.signature_url && cfg && cfg.signature_url && String(cfg.signature_url).trim().length > 20) {
+            ecoleTrouvee.signature_url = cfg.signature_url;
           }
           if (!ecoleTrouvee.bareme_config && cfg && cfg.bareme_config && typeof cfg.bareme_config === "object") {
             ecoleTrouvee.bareme_config = cfg.bareme_config;
@@ -401,8 +436,9 @@ async function getEcoleById(ecoleId) {
     }
   }
 
-  if (ecoleTrouvee && !depuisServeur && typeof enrichirEcoleAvecLogo === "function") {
-    enrichirEcoleAvecLogo(ecoleTrouvee, ecoleId);
+  if (ecoleTrouvee && !depuisServeur) {
+    if (typeof enrichirEcoleAvecLogo === "function") enrichirEcoleAvecLogo(ecoleTrouvee, ecoleId);
+    if (typeof enrichirEcoleAvecSignature === "function") enrichirEcoleAvecSignature(ecoleTrouvee, ecoleId);
   }
 
   if (ecoleTrouvee && depuisServeur) {
@@ -430,20 +466,48 @@ async function getEcoleById(ecoleId) {
         }
         if (typeof sessionStorage !== "undefined") sessionStorage.removeItem("SAH_LOGO_ECOLE_" + ecoleId);
       }
+      if (ecoleTrouvee.signature_url && String(ecoleTrouvee.signature_url).trim().length > 0) {
+        const sigStr = String(ecoleTrouvee.signature_url);
+        if (typeof window !== "undefined" && window.SAH_STORAGE?.saveBlob) {
+          window.SAH_STORAGE.saveBlob("signature:" + ecoleId, sigStr).catch(() => {});
+        }
+        if (typeof localStorage !== "undefined") {
+          if (sigStr.length <= 120000) _safeSet("SAH_SIGNATURE_ECOLE_" + ecoleId, sigStr);
+          else { try { localStorage.removeItem("SAH_SIGNATURE_ECOLE_" + ecoleId); } catch (_) {} }
+        }
+      } else {
+        ecoleTrouvee.signature_url = "";
+        if (typeof window !== "undefined" && window.SAH_STORAGE?.deleteBlob) {
+          window.SAH_STORAGE.deleteBlob("signature:" + ecoleId).catch(() => {});
+        }
+        if (typeof localStorage !== "undefined") {
+          localStorage.removeItem("SAH_SIGNATURE_ECOLE_" + ecoleId);
+        }
+        if (typeof sessionStorage !== "undefined") sessionStorage.removeItem("SAH_SIGNATURE_ECOLE_" + ecoleId);
+      }
       if (typeof localStorage !== "undefined") {
         const ecCache = { ...ecoleTrouvee };
         if (ecCache.logo_url && String(ecCache.logo_url).startsWith("data:image/") && String(ecCache.logo_url).length > 80000) {
           ecCache.logo_url = "";
           ecCache.logo = "";
         }
+        if (ecCache.signature_url && String(ecCache.signature_url).startsWith("data:image/") && String(ecCache.signature_url).length > 80000) {
+          ecCache.signature_url = "";
+        }
         if (typeof ecCache.devise === "string" && ecCache.devise.includes("[SAH_CONFIG]") && ecCache.devise.length > 50000) {
           try {
             const parts = ecCache.devise.split("[SAH_CONFIG]");
             const cfg = JSON.parse(parts[1] || "{}");
+            let mod = false;
             if (cfg && typeof cfg.logo_url === "string" && cfg.logo_url.length > 80000) {
               delete cfg.logo_url;
-              ecCache.devise = `${(parts[0] || "").trim()} [SAH_CONFIG]${JSON.stringify(cfg)}`;
+              mod = true;
             }
+            if (cfg && typeof cfg.signature_url === "string" && cfg.signature_url.length > 80000) {
+              delete cfg.signature_url;
+              mod = true;
+            }
+            if (mod) ecCache.devise = `${(parts[0] || "").trim()} [SAH_CONFIG]${JSON.stringify(cfg)}`;
           } catch (_) {}
         }
         _safeSet("SAH_ECOLE_" + ecoleId, JSON.stringify(ecCache));
@@ -538,6 +602,23 @@ async function enregistrerRenseignementsEcole(ecoleId, champs) {
     }
   }
 
+  const nouvelleSignature = champsFiltres.signature_url;
+  if (nouvelleSignature !== undefined) {
+    if (nouvelleSignature && String(nouvelleSignature).trim().length > 0) {
+      if (typeof enregistrerSignatureDirecteurLocal === "function") {
+        enregistrerSignatureDirecteurLocal(ecoleId, nouvelleSignature);
+      } else if (typeof localStorage !== "undefined") {
+        localStorage.setItem("SAH_SIGNATURE_ECOLE_" + ecoleId, nouvelleSignature);
+      }
+    } else {
+      if (typeof supprimerSignatureDirecteurLocal === "function") {
+        supprimerSignatureDirecteurLocal(ecoleId);
+      } else if (typeof localStorage !== "undefined") {
+        localStorage.removeItem("SAH_SIGNATURE_ECOLE_" + ecoleId);
+      }
+    }
+  }
+
   const store = typeof getLocalStore === "function" ? getLocalStore() : null;
   let ecoleLocale = null;
   if (store && Array.isArray(store.ecoles)) {
@@ -571,7 +652,8 @@ async function enregistrerRenseignementsEcole(ecoleId, champs) {
   const aChampsEtendus = ["pays", "region", "adresse", "email", "telephones", "type_etablissement", "mode_organisation_pedagogique", "regles_calcul", "config_extension"].some(k => champsFiltres[k] !== undefined);
   const aBaremeConfig = champsFiltres.bareme_config !== undefined;
   const aChangementLogo = nouveauLogo !== undefined;
-  if (aChampsEtendus || aBaremeConfig || aChangementLogo) {
+  const aChangementSignature = nouvelleSignature !== undefined;
+  if (aChampsEtendus || aBaremeConfig || aChangementLogo || aChangementSignature) {
     let baseDev = deviseEnrichie !== undefined
       ? deviseEnrichie
       : (ecoleLocale?.devise || (typeof window !== "undefined" && window.ECOLE_ACTIVE_CONFIG?.id === ecoleId ? window.ECOLE_ACTIVE_CONFIG.devise : "") || "");
@@ -615,6 +697,13 @@ async function enregistrerRenseignementsEcole(ecoleId, champs) {
         delete cfg.logo_url;
       }
     }
+    if (aChangementSignature) {
+      if (nouvelleSignature && String(nouvelleSignature).trim().length > 20) {
+        cfg.signature_url = nouvelleSignature;
+      } else {
+        delete cfg.signature_url;
+      }
+    }
     deviseEnrichie = `${partiePropre} [SAH_CONFIG]${JSON.stringify(cfg)}`;
   }
 
@@ -644,12 +733,15 @@ async function enregistrerRenseignementsEcole(ecoleId, champs) {
   } catch (_) {}
 
   const payloadSupabase = {};
-  const colonnesValides = ["nom", "lieu", "telephone", "iepp", "devise", "dre", "pays", "region", "adresse", "email", "telephones", "bareme_config", "logo_url", "type_etablissement", "mode_organisation_pedagogique", "regles_calcul", "config_extension"];
+  const colonnesValides = ["nom", "lieu", "telephone", "iepp", "devise", "dre", "pays", "region", "adresse", "email", "telephones", "bareme_config", "logo_url", "signature_url", "type_etablissement", "mode_organisation_pedagogique", "regles_calcul", "config_extension"];
   colonnesValides.forEach(k => {
     if (champsAvecBackup[k] !== undefined) payloadSupabase[k] = champsAvecBackup[k];
   });
   if (nouveauLogo !== undefined) {
     payloadSupabase.logo_url = nouveauLogo || "";
+  }
+  if (nouvelleSignature !== undefined) {
+    payloadSupabase.signature_url = nouvelleSignature || "";
   }
 
   let dataSupabase = null;
@@ -671,16 +763,25 @@ async function enregistrerRenseignementsEcole(ecoleId, champs) {
       if (!deviseAvecLogo && ecoleLocale && ecoleLocale.devise) {
         deviseAvecLogo = ecoleLocale.devise;
       }
-      if (nouveauLogo !== undefined) {
+      if (nouveauLogo !== undefined || nouvelleSignature !== undefined) {
         const partieDevisePropre = (deviseAvecLogo.split("[SAH_CONFIG]")[0] || "Discipline - Travail - Succès").trim();
         let cfgExistant = {};
         if (deviseAvecLogo.includes("[SAH_CONFIG]")) {
           try { cfgExistant = JSON.parse(deviseAvecLogo.split("[SAH_CONFIG]")[1] || "{}"); } catch (_) {}
         }
-        if (nouveauLogo && String(nouveauLogo).trim().length > 20) {
-          cfgExistant.logo_url = nouveauLogo;
-        } else {
-          delete cfgExistant.logo_url;
+        if (nouveauLogo !== undefined) {
+          if (nouveauLogo && String(nouveauLogo).trim().length > 20) {
+            cfgExistant.logo_url = nouveauLogo;
+          } else {
+            delete cfgExistant.logo_url;
+          }
+        }
+        if (nouvelleSignature !== undefined) {
+          if (nouvelleSignature && String(nouvelleSignature).trim().length > 20) {
+            cfgExistant.signature_url = nouvelleSignature;
+          } else {
+            delete cfgExistant.signature_url;
+          }
         }
         deviseAvecLogo = `${partieDevisePropre} [SAH_CONFIG]${JSON.stringify(cfgExistant)}`;
       }

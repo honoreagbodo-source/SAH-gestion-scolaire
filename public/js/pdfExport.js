@@ -53,37 +53,40 @@ function appliquerAutoTable(doc, options) {
   throw new Error("Le module tableau autoTable n'est pas disponible");
 }
 
+let _SAH_LAST_PDF_DL = { nom: "", ts: 0 };
+
 function sauvegarderDocumentPdf(doc, nomFichier) {
   if (!doc) return { success: false };
+  const maintenant = Date.now();
+  const cleNom = String(nomFichier || "document.pdf");
+  if (_SAH_LAST_PDF_DL.nom === cleNom && (maintenant - _SAH_LAST_PDF_DL.ts) < 1500) {
+    return { success: true, deduplique: true, nomFichier: cleNom };
+  }
+  _SAH_LAST_PDF_DL = { nom: cleNom, ts: maintenant };
+
   let blobUrl = null;
   let blob = null;
+  let declenche = false;
 
   try {
     blob = doc.output("blob");
-    if (blob) {
+    if (blob && typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
       blobUrl = URL.createObjectURL(blob);
     }
   } catch (eBlob) {
     console.warn("Échec génération Blob :", eBlob);
   }
 
-  // 1. Déclenchement standard jsPDF doc.save
-  try {
-    if (typeof doc.save === "function") {
-      doc.save(nomFichier);
-    }
-  } catch (eSave) {
-    console.warn("doc.save() notice :", eSave);
-  }
-
-  // 2. Déclenchement direct par ancre HTML pour les navigateurs mobiles et desktop
-  if (blobUrl) {
+  // Déclenchement UNIQUE : ancre HTML (fiable mobile & desktop), repli doc.save() uniquement si échec
+  if (blobUrl && typeof document !== "undefined") {
     try {
       const a = document.createElement("a");
       a.href = blobUrl;
-      a.download = nomFichier;
+      a.download = cleNom;
+      a.style.display = "none";
       document.body.appendChild(a);
       a.click();
+      declenche = true;
       setTimeout(() => {
         try { document.body.removeChild(a); } catch (_) {}
       }, 1000);
@@ -92,8 +95,19 @@ function sauvegarderDocumentPdf(doc, nomFichier) {
     }
   }
 
-  // 3. Afficher la notification avec boutons d'accès direct et téléchargement manuel de secours
-  afficherNotificationSuccesPdf(nomFichier, blobUrl);
+  if (!declenche) {
+    try {
+      if (typeof doc.save === "function") {
+        doc.save(cleNom);
+        declenche = true;
+      }
+    } catch (eSave) {
+      console.warn("doc.save() notice :", eSave);
+    }
+  }
+
+  // Afficher la notification avec boutons d'accès direct et téléchargement manuel de secours
+  afficherNotificationSuccesPdf(cleNom, blobUrl);
 
   if (typeof enregistrerActiviteUtilisateur === "function") {
     const fLow = String(nomFichier || "").toLowerCase();
@@ -674,6 +688,305 @@ async function preparerEcoleLogoPourPdf(ecole) {
   ecole._pdfLogoDataUrl = logo;
   if (aLogoPerso) { ecole.logo_url = logo; ecole.logo = logo; }
   return logo;
+}
+
+function recupererSignatureDirecteurPdf(ecole) {
+  let sig = ecole?._pdfSignatureDataUrl || ecole?.signature_url;
+  if (!sig && typeof recupererSignatureDirecteur === "function") {
+    sig = recupererSignatureDirecteur(ecole);
+  }
+  if (!sig && ecole?.id && typeof localStorage !== "undefined") {
+    try {
+      const spec = localStorage.getItem("SAH_SIGNATURE_ECOLE_" + ecole.id);
+      if (spec && spec.trim().length > 20 && spec !== "null" && spec !== "undefined") {
+        sig = spec;
+      }
+    } catch (_) {}
+  }
+  return (sig && String(sig).trim().length > 20 && sig !== "null" && sig !== "undefined") ? sig : null;
+}
+
+async function optimiserVisibiliteSignaturePng(srcDataUrl, maxOutW = 680, maxOutH = 260) {
+  if (!srcDataUrl || typeof srcDataUrl !== "string") return srcDataUrl || null;
+  if (typeof Image === "undefined" || typeof document === "undefined") return srcDataUrl;
+  return await new Promise((resolve) => {
+    try {
+      const img = new Image();
+      img.crossOrigin = "Anonymous";
+      img.onload = () => {
+        try {
+          const origW = img.naturalWidth || img.width || 360;
+          const origH = img.naturalHeight || img.height || 140;
+          if (!origW || !origH) { resolve(srcDataUrl); return; }
+
+          const scanScale = origW > 960 ? (960 / origW) : 1;
+          const sw = Math.max(1, Math.round(origW * scanScale));
+          const sh = Math.max(1, Math.round(origH * scanScale));
+          const cScan = document.createElement("canvas");
+          cScan.width = sw;
+          cScan.height = sh;
+          const ctxS = cScan.getContext("2d");
+          ctxS.drawImage(img, 0, 0, sw, sh);
+
+          const imgData = ctxS.getImageData(0, 0, sw, sh);
+          const d = imgData.data;
+          let transparentPx = 0;
+          const totalPx = sw * sh;
+          for (let i = 3; i < d.length; i += 4) {
+            if (d[i] < 40) transparentPx++;
+          }
+          const aFondsTransparent = transparentPx > totalPx * 0.05;
+
+          let minX = sw, minY = sh, maxX = -1, maxY = -1;
+          for (let y = 0; y < sh; y++) {
+            for (let x = 0; x < sw; x++) {
+              const i = (y * sw + x) * 4;
+              let r = d[i], g = d[i + 1], b = d[i + 2], a = d[i + 3];
+              if (a <= 14) {
+                d[i + 3] = 0;
+                continue;
+              }
+              const mx = Math.max(r, g, b);
+              const mn = Math.min(r, g, b);
+              const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+              const sat = mx - mn;
+
+              // Supprimer un éventuel fond blanc/papier gris clair sur photo/scan
+              if ((!aFondsTransparent || lum > 224) && lum >= 198 && sat <= 38) {
+                if (lum >= 224) {
+                  d[i + 3] = 0;
+                  continue;
+                }
+                const fade = (224 - lum) / 26;
+                a = Math.round(a * fade);
+              }
+              if (a <= 14) {
+                d[i + 3] = 0;
+                continue;
+              }
+
+              // Netteté propre et modérée sans épaissir excessivement les traits
+              const boostA = Math.min(255, Math.round(a * 1.18));
+              const darkMul = lum > 150 ? 0.80 : 0.94;
+              d[i] = Math.max(0, Math.round(r * darkMul));
+              d[i + 1] = Math.max(0, Math.round(g * darkMul));
+              d[i + 2] = Math.max(0, Math.round(b * darkMul));
+              d[i + 3] = boostA;
+
+              if (x < minX) minX = x;
+              if (x > maxX) maxX = x;
+              if (y < minY) minY = y;
+              if (y > maxY) maxY = y;
+            }
+          }
+
+          if (maxX < minX || maxY < minY) {
+            resolve(srcDataUrl);
+            return;
+          }
+          ctxS.putImageData(imgData, 0, 0);
+
+          const pad = 4;
+          const cx0 = Math.max(0, minX - pad);
+          const cy0 = Math.max(0, minY - pad);
+          const cropW = Math.min(sw - cx0, (maxX - minX + 1) + pad * 2);
+          const cropH = Math.min(sh - cy0, (maxY - minY + 1) + pad * 2);
+
+          const outRatio = Math.min(maxOutW / cropW, maxOutH / cropH, 1.5);
+          const ow = Math.max(24, Math.round(cropW * outRatio));
+          const oh = Math.max(16, Math.round(cropH * outRatio));
+
+          const cOut = document.createElement("canvas");
+          cOut.width = ow + 4;
+          cOut.height = oh + 4;
+          const ctxO = cOut.getContext("2d");
+          ctxO.imageSmoothingEnabled = true;
+          ctxO.imageSmoothingQuality = "high";
+          ctxO.drawImage(cScan, cx0, cy0, cropW, cropH, 2, 2, ow, oh);
+
+          resolve(cOut.toDataURL("image/png"));
+        } catch (_) {
+          resolve(srcDataUrl);
+        }
+      };
+      img.onerror = () => resolve(srcDataUrl);
+      img.src = srcDataUrl;
+    } catch (_) {
+      resolve(srcDataUrl);
+    }
+  });
+}
+
+async function preparerEcoleSignaturePourPdf(ecole) {
+  if (!ecole) return null;
+  if (typeof enrichirEcoleAvecSignature === "function" && ecole.id) {
+    try { enrichirEcoleAvecSignature(ecole, ecole.id); } catch (_) {}
+  }
+  const sig = recupererSignatureDirecteurPdf(ecole);
+  if (!sig) return null;
+  if (ecole._pdfSignatureSrc === sig && ecole._pdfSignatureDataUrl) {
+    return ecole._pdfSignatureDataUrl;
+  }
+  const pngOptimise = await optimiserVisibiliteSignaturePng(sig, 680, 260);
+  ecole._pdfSignatureSrc = sig;
+  ecole._pdfSignatureDataUrl = pngOptimise || sig;
+  return ecole._pdfSignatureDataUrl;
+}
+
+function dessinerZoneSignatureDirecteurEtTamponPdf(doc, ecole, zoneX, yTop, zoneW, zoneH) {
+  const sigUrl = recupererSignatureDirecteurPdf(ecole);
+  // Signature centrée à taille équilibrée directement sous « Le Directeur »
+  const sigW = Math.max(24, Math.min(zoneW - 2, 44));
+  const sigX = zoneX + (zoneW - sigW) / 2;
+
+  if (sigUrl && zoneH >= 6) {
+    try {
+      const fmt = String(sigUrl).startsWith("data:image/jpeg") ? "JPEG" : "PNG";
+      const dim = calculerDimensionsProportionnellesPdf(doc, sigUrl, sigX, yTop, sigW, zoneH);
+      doc.addImage(sigUrl, fmt, dim.x, dim.y, dim.w, dim.h, undefined, "FAST");
+    } catch (eSig) {
+      console.warn("Signature PNG PDF notice :", eSig);
+    }
+  }
+}
+
+function dessinerQrBulletinCentrePdf(doc, params, centerX, yTop, maxBottomY) {
+  if (typeof construirePayloadQrBulletin !== "function" || typeof dessinerQrSurPdf !== "function") {
+    return null;
+  }
+  const dispoH = maxBottomY - yTop;
+  const qrSize = Math.max(13.5, Math.min(20.5, dispoH - 0.5));
+  if (qrSize < 12) return null;
+  try {
+    const payload = construirePayloadQrBulletin(params);
+    const qrX = centerX - qrSize / 2;
+    dessinerQrSurPdf(doc, payload.texte, qrX, yTop, qrSize, { ecc: "L", margin: 2 });
+    return payload;
+  } catch (eQr) {
+    console.warn("QR Code PDF notice :", eQr);
+    return null;
+  }
+}
+
+/**
+ * Segmente le nom d'un établissement caractère par caractère sur une courbe
+ * symétrique continue GRAND -> MINCE -> GRAND (enveloppe concave institutionnelle),
+ * tout en préservant strictement chaque lettre, accent, apostrophe et espace.
+ */
+function segmenterNomEcoleProgressif(nomBrut) {
+  const nom = String(nomBrut || "").replace(/\s+/g, " ").trim().toUpperCase() || "ÉTABLISSEMENT SCOLAIRE";
+  const chars = Array.from(nom);
+  const L = chars.length;
+  if (L <= 3) {
+    return chars.map(ch => ({
+      text: ch,
+      relScale: 1.0,
+      pdfStyle: "bold",
+      htmlWeight: 800,
+      isSpace: ch === " "
+    }));
+  }
+
+  return chars.map((ch, idx) => {
+    const t = idx / (L - 1); // 0 -> 1
+    const u = Math.abs(2 * t - 1); // 1 aux extrémités, 0 au centre exact
+    const relScale = Number((0.48 + 0.52 * Math.pow(u, 1.95)).toFixed(3));
+    const isSpace = (ch === " ");
+    const htmlWeight = isSpace ? 400 : (u >= 0.52 ? 800 : (u >= 0.26 ? 700 : 600));
+    return {
+      text: ch,
+      relScale,
+      pdfStyle: "bold",
+      htmlWeight,
+      isSpace
+    };
+  });
+}
+
+/**
+ * Dessine un nom d'établissement centré en police institutionnelle Serif (Times Bold)
+ * avec progression continue GRAND -> MINCE -> GRAND alignée sur l'axe médian optique
+ * et adaptation automatique anti-débordement.
+ */
+function dessinerNomEcoleMajestueuxPdf(doc, nomBrut, centerX, yBase, maxW, baseFs = 40, minBaseFs = 16, yTopMin = null) {
+  const segs = segmenterNomEcoleProgressif(nomBrut);
+  const mesurerLigne = (liste, fsRef) => {
+    let wTot = 0;
+    liste.forEach(s => {
+      doc.setFont("times", s.pdfStyle);
+      doc.setFontSize(fsRef * s.relScale);
+      wTot += doc.getTextWidth(s.text);
+    });
+    return wTot;
+  };
+  const calculerYBottom = (fsRef) => {
+    const maxCapH = fsRef * 0.3528 * 0.68;
+    return (yTopMin !== null && yTopMin !== undefined) ? Math.max(yBase, yTopMin + maxCapH) : yBase;
+  };
+  const dessinerLigne = (liste, fsRef, yBottomLine) => {
+    const wTot = mesurerLigne(liste, fsRef);
+    const maxCapH = fsRef * 0.3528 * 0.68;
+    const yMid = yBottomLine - maxCapH / 2;
+    let curX = centerX - wTot / 2;
+    doc.setTextColor(0, 0, 0);
+    liste.forEach(s => {
+      const fs = fsRef * s.relScale;
+      const capH = fs * 0.3528 * 0.68;
+      const yChar = yMid + capH / 2;
+      doc.setFont("times", s.pdfStyle);
+      doc.setFontSize(fs);
+      doc.text(s.text, curX, yChar);
+      curX += doc.getTextWidth(s.text);
+    });
+  };
+
+  const wIni = mesurerLigne(segs, baseFs);
+  if (wIni <= maxW) {
+    const yb = calculerYBottom(baseFs);
+    dessinerLigne(segs, baseFs, yb);
+    return { yBottom: yb, lines: 1, fsBase: baseFs };
+  }
+
+  const fsAjuste = baseFs * (maxW / Math.max(wIni, 1));
+  if (fsAjuste >= minBaseFs) {
+    const yb = calculerYBottom(fsAjuste);
+    dessinerLigne(segs, fsAjuste, yb);
+    return { yBottom: yb, lines: 1, fsBase: fsAjuste };
+  }
+
+  // Nom exceptionnellement long : découpe propre sur 2 lignes centrées aux espaces
+  const spaceIndices = [];
+  segs.forEach((s, idx) => { if (s.isSpace) spaceIndices.push(idx); });
+  if (spaceIndices.length > 0) {
+    let bestIdx = spaceIndices[0];
+    let bestDiff = Infinity;
+    const halfW = wIni / 2;
+    spaceIndices.forEach(idx => {
+      const wLeft = mesurerLigne(segs.slice(0, idx), baseFs);
+      const diff = Math.abs(wLeft - halfW);
+      if (diff < bestDiff) {
+        bestDiff = diff;
+        bestIdx = idx;
+      }
+    });
+    const l1 = segs.slice(0, bestIdx);
+    const l2 = segs.slice(bestIdx + 1);
+    if (l1.length > 0 && l2.length > 0) {
+      const w1 = mesurerLigne(l1, minBaseFs);
+      const w2 = mesurerLigne(l2, minBaseFs);
+      const fsMax2 = Math.max(w1, w2) > maxW ? Math.max(10.5, minBaseFs * (maxW / Math.max(w1, w2))) : minBaseFs;
+      const lineStep = Math.max(5.0, fsMax2 * 0.40);
+      const yb1 = calculerYBottom(fsMax2);
+      dessinerLigne(l1, fsMax2, yb1);
+      dessinerLigne(l2, fsMax2, yb1 + lineStep);
+      return { yBottom: yb1 + lineStep, lines: 2, fsBase: fsMax2 };
+    }
+  }
+
+  const fsFloor = Math.max(10.5, fsAjuste);
+  const yb = calculerYBottom(fsFloor);
+  dessinerLigne(segs, fsFloor, yb);
+  return { yBottom: yb, lines: 1, fsBase: fsFloor };
 }
 
 /**
@@ -1599,6 +1912,7 @@ function getTrimestreIndexDePeriode(periode) {
 async function chargerContexteBulletinCollegePdf({ classe, periode, eleves = null, rapport = null, effectifClasse = null }) {
   const ecole = classe?.ecoles || {};
   await preparerEcoleLogoPourPdf(ecole);
+  await preparerEcoleSignaturePourPdf(ecole);
   const infosPersonnel = await getInfosPersonnelPdf(classe, ecole);
 
   let elevesListe = Array.isArray(eleves) && eleves.length > 0 ? eleves : null;
@@ -1864,23 +2178,16 @@ function dessinerPageBulletinCollege(doc, classe, periode, eleve, res, nbTotal, 
   doc.rect(infoX, infoY, infoW1 + infoW2, infosDroite.length * infoH);
   const yRightEnd = infoY + infosDroite.length * infoH;
 
-  // ── 2. GRAND TITRE ÉCOLE + DEVISE + TITRE BULLETIN (descendus proprement sous les 3 blocs) ──
+  // ── 2. GRAND TITRE ÉCOLE (GRAND -> MINCE -> GRAND) + DEVISE + TITRE BULLETIN ──
   const yHeaderBottom = Math.max(yLeft - 0.5, yRightEnd, 34.5);
-  const yNomEcole = yHeaderBottom + 7.5;
+  const yNomEcole = yHeaderBottom + 10.0;
 
   const nomEcole = (infosEcole.nom || "ÉTABLISSEMENT SCOLAIRE").toUpperCase();
-  doc.setFont("times", "bold");
-  let fontSizeNom = 25.5;
-  doc.setFontSize(fontSizeNom);
-  const wNom = doc.getTextWidth(nomEcole);
-  if (wNom > 196) {
-    fontSizeNom = Math.max(15, Math.floor((25.5 * 196) / wNom));
-    doc.setFontSize(fontSizeNom);
-  }
-  doc.text(nomEcole, 105, yNomEcole, { align: "center" });
+  const baseFsCollege = Array.from(nomEcole).length >= 16 ? 44 : 38;
+  const resNomCol = dessinerNomEcoleMajestueuxPdf(doc, nomEcole, 105, yNomEcole, 196, baseFsCollege, 17, yHeaderBottom + 1.5);
 
   const deviseAffichee = infosEcole.devise || "Travail - Discipline - Succès";
-  const yDevise = yNomEcole + 4.8;
+  const yDevise = resNomCol.yBottom + 4.3;
   doc.setFont("times", "bold");
   doc.setFontSize(9.2);
   doc.text(deviseAffichee, 105, yDevise, { align: "center" });
@@ -2352,91 +2659,173 @@ function dessinerPageBulletinCollege(doc, classe, periode, eleve, res, nbTotal, 
     doc.text(doc.splitTextToSize(appGenerale, boxW - 4).slice(0, 2), boxCenter, boxY + headerBoxH + innerH * 0.56, { align: "center" });
   }
 
-  // ── 7. SIGNATURES EN BAS : TITULAIRE À GAUCHE & DIRECTEUR À DROITE (jamais superposées au tableau) ──
-  const ySign = Math.max(253, leftTableBottom + 3.5);
-  const yFait = Math.min(284.0, Math.max(ySign + 14.5, 283.2));
-  const yNomSign = Math.min(yFait - 5.0, ySign + 16.5);
+  // ── 7. SIGNATURES, TAMPON & CODE QR EN BAS (jamais superposés au tableau) ──
+  const ySign = Math.max(252.0, leftTableBottom + 3.0);
+  const yFait = Math.min(284.2, Math.max(ySign + 21.5, 283.2));
+  const yNomSign = Math.min(yFait - 3.6, ySign + 18.2);
+  const sigZoneH = Math.max(11.0, Math.min(14.5, (yNomSign - 2.0) - (ySign + 1.0)));
 
   const ecrireNomSignPdf = (texte, cx, yBase, maxW) => {
     const t = String(texte || "").trim();
     if (!t) return;
     doc.setFont("times", "bold");
-    let fs = 8.8;
+    let fs = 8.4;
     doc.setFontSize(fs);
     if (doc.getTextWidth(t) > maxW) {
-      fs = Math.max(6.8, Number(((fs * maxW) / doc.getTextWidth(t)).toFixed(2)));
+      fs = Math.max(6.4, Number(((fs * maxW) / doc.getTextWidth(t)).toFixed(2)));
       doc.setFontSize(fs);
     }
     const lignes = doc.splitTextToSize(t, maxW).slice(0, 2);
-    const yStart = lignes.length > 1 ? yBase - 2.6 : yBase;
+    const yStart = lignes.length > 1 ? yBase - 2.4 : yBase;
     doc.text(lignes, cx, yStart, { align: "center", lineHeightFactor: 1.12 });
   };
 
   // Bas gauche : Titulaire(s)
   const leftSignCenter = 45;
   doc.setFont("times", "bold");
-  doc.setFontSize(9.2);
+  doc.setFontSize(9.0);
   doc.text("Nom et Signature du Titulaire", leftSignCenter, ySign, { align: "center" });
   if (nomTitulaire && nomTitulaire !== "Enseignant non assigné") {
     ecrireNomSignPdf(nomTitulaire, leftSignCenter, yNomSign, 72);
   }
 
-  // Bas droite : Directeur
-  const rightSignCenter = 165;
+  // Bas milieu : Code QR de vérification complet du bulletin
+  dessinerQrBulletinCentrePdf(doc, {
+    classe,
+    ecole,
+    periode,
+    eleve,
+    res,
+    nbTotal,
+    effectif,
+    nomDirecteur,
+    nomTitulaire,
+    moyTrim,
+    rangTxt: rangEleveTxt,
+    decisionTxt: decisionConseil || appGenerale,
+    totalCoef: totalCoeffsDefinitif,
+    totalPts: totalPointsDefinitif
+  }, 105, ySign - 1.2, yFait - 1.6);
+
+  // Bas droite : Directeur (Signature PNG centrée à taille raisonnable sous « Le Directeur »)
+  const rightSignCenter = 162;
   doc.setFont("times", "bold");
-  doc.setFontSize(9.3);
+  doc.setFontSize(9.1);
   doc.text("Le Directeur", rightSignCenter, ySign, { align: "center" });
-  ecrireNomSignPdf(nomDirecteur, rightSignCenter, yNomSign, 72);
+  dessinerZoneSignatureDirecteurEtTamponPdf(doc, ecole, rightSignCenter - 24, ySign + 1.0, 48, sigZoneH);
+  ecrireNomSignPdf(nomDirecteur, rightSignCenter, yNomSign, 78);
 
   // Date & lieu centrés en bas
   const lieuFait = ecole.lieu ? `Fait à ${ecole.lieu} le` : "Fait le";
   const dateFmt = new Date().toLocaleDateString("fr-FR");
   doc.setFont("times", "bold");
-  doc.setFontSize(8.5);
+  doc.setFontSize(8.2);
   doc.text(`${lieuFait}  ${dateFmt}`, 105, yFait, { align: "center" });
 
   // ── 8. PIED DE PAGE OFFICIEL ──
   doc.setFont("times", "bolditalic");
-  doc.setFontSize(8.5);
-  doc.text("Aucune réclamation ne sera acceptée un (1) mois après la remise des bulletins", 105, 288.5, { align: "center" });
+  doc.setFontSize(7.6);
+  doc.text("Toute reproduction ou falsification de ce bulletin est interdite — Aucune réclamation ne sera acceptée un (1) mois après sa remise", 105, 288.5, { align: "center" });
 }
 
-function dessinerPageBulletinEtendu(doc, classe, periode, eleve, res, nbTotal, estNouvellePage = false) {
+function dessinerPageBulletinEtendu(doc, classe, periode, eleve, res, nbTotal, estNouvellePage = false, contexte = {}) {
   if (estNouvellePage) doc.addPage();
-  const ecole = classe?.ecoles || {};
+  if (!classe) classe = {};
+  if (!classe.ecoles) classe.ecoles = {};
+  if (typeof enrichirEcoleAvecLogo === "function") enrichirEcoleAvecLogo(classe.ecoles, classe.ecole_id);
+  const ecole = classe.ecoles || {};
   const decomp = typeof decomposerNiveauEtendu === "function" ? decomposerNiveauEtendu(classe?.niveau_base) : { type: "lycee_general", classe: classe?.niveau_base || "", serie: "" };
   const infoType = typeof getInfoTypeEtablissement === "function" ? getInfoTypeEtablissement(decomp.type) : { label: "Établissement" };
-  const infosEcole = typeof extraireInfosCompletesEcole === "function" ? extraireInfosCompletesEcole(ecole) : { nom: ecole.nom || "ÉTABLISSEMENT" };
+  const infosEcole = typeof extraireInfosCompletesEcole === "function"
+    ? extraireInfosCompletesEcole(ecole)
+    : {
+        nom: ecole.nom || "ÉTABLISSEMENT",
+        pays: ecole.pays || "",
+        region: ecole.region || "",
+        dre: ecole.dre || "",
+        iepp: ecole.iepp || "",
+        devise: typeof extraireDevisePropre === "function" ? extraireDevisePropre(ecole.devise, "") : "",
+        email: ecole.email || "",
+        adresse: ecole.adresse || ecole.lieu || "",
+        telephones: ecole.telephone || ""
+      };
   if (typeof dessinerLogoEtFiligranePdf === "function") dessinerLogoEtFiligranePdf(doc, ecole, { orientation: "portrait" });
 
   doc.setDrawColor(15, 23, 42);
   doc.setLineWidth(0.5);
   doc.rect(8, 8, 194, 281);
 
+  const logoExt = recupererLogoOuSceauPdf(ecole);
+  if (logoExt) {
+    dessinerImagePdfSecurisee(doc, logoExt, 93, 10.5, 24, 22);
+  }
+
   doc.setTextColor(15, 23, 42);
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(12);
-  doc.text(String(infosEcole.nom || "ÉTABLISSEMENT").toUpperCase(), 14, 17);
+  let yGExt = 14.5;
   doc.setFont("helvetica", "normal");
-  doc.setFontSize(8.5);
-  doc.text(`${infoType.label}${decomp.serie ? " · Série/Filière : " + decomp.serie : ""}`, 14, 22);
-  if (infosEcole.adresse) doc.text(String(infosEcole.adresse), 14, 26.5);
-  if (infosEcole.telephones) doc.text(`Tél : ${infosEcole.telephones}`, 14, 31);
+  doc.setFontSize(7.6);
+  const typeTxtExt = `${infoType.label}${decomp.serie ? " · Série/Filière : " + decomp.serie : ""}`;
+  const lTypeExt = doc.splitTextToSize(typeTxtExt, 78).slice(0, 2);
+  doc.text(lTypeExt, 12, yGExt);
+  yGExt += lTypeExt.length * 3.3;
+  const tutelleExt = [infosEcole.region, infosEcole.dre, infosEcole.iepp].filter(Boolean).join(" · ");
+  if (tutelleExt) {
+    const lTutExt = doc.splitTextToSize(tutelleExt, 78).slice(0, 2);
+    doc.text(lTutExt, 12, yGExt);
+    yGExt += lTutExt.length * 3.1;
+  }
+  if (infosEcole.adresse) {
+    const lAdrExt = doc.splitTextToSize(`Adresse : ${infosEcole.adresse}`, 78).slice(0, 2);
+    doc.text(lAdrExt, 12, yGExt);
+    yGExt += lAdrExt.length * 3.1;
+  }
+  if (infosEcole.telephones) {
+    doc.text(doc.splitTextToSize(`Tél : ${infosEcole.telephones}`, 78).slice(0, 1), 12, yGExt);
+    yGExt += 3.1;
+  }
+  if (infosEcole.email) {
+    doc.text(doc.splitTextToSize(`Email : ${infosEcole.email}`, 78).slice(0, 1), 12, yGExt);
+    yGExt += 3.1;
+  }
 
+  let yDExt = 14.5;
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(8.5);
-  doc.text(`Année : ${classe?.annee_scolaire || ""}`, 196, 17, { align: "right" });
-  doc.text(`Classe : ${classe?.nom || ""}`, 196, 22, { align: "right" });
-  doc.text(`Effectif : ${nbTotal || 1}`, 196, 26.5, { align: "right" });
+  doc.setFontSize(8.0);
+  if (infosEcole.pays) {
+    doc.text(String(infosEcole.pays).toUpperCase(), 198, yDExt, { align: "right" });
+    yDExt += 3.6;
+  }
+  doc.setFontSize(8.2);
+  doc.text(`Année : ${classe?.annee_scolaire || ""}`, 198, yDExt, { align: "right" });
+  yDExt += 3.8;
+  doc.text(`Classe : ${classe?.nom || ""}`, 198, yDExt, { align: "right" });
+  yDExt += 3.8;
+  doc.text(`Effectif : ${nbTotal || 1}`, 198, yDExt, { align: "right" });
+  yDExt += 3.8;
 
+  const yHeaderExt = Math.max(yGExt, yDExt, 32);
+  const yNomExt = yHeaderExt + 7.5;
+  const nomExtTxt = String(infosEcole.nom || "ÉTABLISSEMENT").toUpperCase();
+  const baseFsExt = Array.from(nomExtTxt).length >= 16 ? 34 : 29;
+  const resNomExt = dessinerNomEcoleMajestueuxPdf(doc, nomExtTxt, 105, yNomExt, 186, baseFsExt, 14, yHeaderExt + 1.2);
+  let yApresNomExt = resNomExt.yBottom + 3.8;
+  if (infosEcole.devise) {
+    doc.setFont("times", "bolditalic");
+    doc.setFontSize(8.6);
+    doc.text(`« ${infosEcole.devise} »`, 105, yApresNomExt, { align: "center" });
+    yApresNomExt += 4.2;
+  }
+
+  const yTitreExt = yApresNomExt + 0.6;
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(13);
-  doc.text(`BULLETIN DE NOTES — ${String(periode || "").toUpperCase()}`, 105, 41, { align: "center" });
+  doc.setFontSize(12.2);
+  doc.text(`BULLETIN DE NOTES — ${String(periode || "").toUpperCase()}`, 105, yTitreExt, { align: "center" });
 
+  const yBoxExt = yTitreExt + 3.8;
   const fmtV = (v, d = 2) => (v === undefined || v === null || v === "" || isNaN(Number(v))) ? "-" : Number(v).toFixed(d).replace(".", ",");
   const rangTxt = typeof formatRangFr === "function" ? formatRangFr(res, "", eleve?.sexe) : (res?.rang ? `${res.rang}e` : "-");
   doc.setFontSize(9.5);
-  doc.rect(12, 46, 186, 10);
+  doc.rect(12, yBoxExt, 186, 10);
   const nomEleveExt = String(eleve?.nom || res?.nom || "");
   let fsNomExt = 9.5;
   doc.setFontSize(fsNomExt);
@@ -2444,10 +2833,10 @@ function dessinerPageBulletinEtendu(doc, classe, periode, eleve, res, nbTotal, e
     fsNomExt = Math.max(6.8, Number(((fsNomExt * 112) / doc.getTextWidth(`Élève : ${nomEleveExt}`)).toFixed(2)));
     doc.setFontSize(fsNomExt);
   }
-  doc.text(doc.splitTextToSize(`Élève : ${nomEleveExt}`, 112).slice(0, 2), 15, 52.2);
+  doc.text(doc.splitTextToSize(`Élève : ${nomEleveExt}`, 112).slice(0, 2), 15, yBoxExt + 6.2);
   doc.setFontSize(9.2);
-  doc.text(`Sexe : ${eleve?.sexe || res?.sexe || "-"}`, 132, 52.2);
-  doc.text(`Rang : ${rangTxt} / ${nbTotal || 1}`, 195, 52.2, { align: "right" });
+  doc.text(`Sexe : ${eleve?.sexe || res?.sexe || "-"}`, 132, yBoxExt + 6.2);
+  doc.text(`Rang : ${rangTxt} / ${nbTotal || 1}`, 195, yBoxExt + 6.2, { align: "right" });
 
   const details = Object.values(res?.matieresDetails || {});
   const totalCoefMoy = details.filter(d => d.compte_moyenne !== false && d.coeff > 0).reduce((s, d) => s + Number(d.coeff || 0), 0);
@@ -2477,7 +2866,7 @@ function dessinerPageBulletinEtendu(doc, classe, periode, eleve, res, nbTotal, e
 
   if (typeof doc.autoTable === "function") {
     doc.autoTable({
-      startY: 60,
+      startY: yBoxExt + 14,
       tableWidth: 186,
       margin: { left: 12, right: 12 },
       head: [["Matière / Module", "Type", "Interro", "Devoir", "TP", "Comp.", "Moy./20", "Coeff.", "Points", "Rang", "Appréciation"]],
@@ -2516,18 +2905,46 @@ function dessinerPageBulletinEtendu(doc, classe, periode, eleve, res, nbTotal, e
   doc.text(`Décision : ${res?.admis ? "Admis(e)" : "Ajourné(e)"}`, 95, yFin + 7.5);
   doc.text(`Mention : ${res?.mention || "—"}`, 194, yFin + 7.5, { align: "right" });
 
-  const ySign = Math.max(yFin + 18, Math.min(260, yFin + 28));
+  const ySign = Math.max(yFin + 12, Math.min(250, yFin + 18));
+  const yFaitExt = Math.min(281.5, Math.max(ySign + 23.5, 279.5));
+  const yNomSignExt = Math.min(yFaitExt - 3.6, ySign + 18.8);
+  const sigHExt = Math.max(11.5, Math.min(14.5, (yNomSignExt - 2.0) - (ySign + 1.0)));
+  const nomTitExt = (typeof formaterTitulairesClasse === "function" ? formaterTitulairesClasse(classe, " / ") : "")
+    || (classe?.enseignant_nom ? `${classe.enseignant_titre || "M."} ${classe.enseignant_nom}` : "");
+  const nomDirExt = (contexte?.infosPersonnel?.directeur) || ecole?.directeur_nom || "La Direction";
+  doc.setFont("helvetica", "bold");
   doc.setFontSize(9);
   doc.text("Le Titulaire / Formateur", 45, ySign, { align: "center" });
-  doc.text("La Direction", 160, ySign, { align: "center" });
+  if (nomTitExt) {
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(7.8);
+    doc.text(doc.splitTextToSize(nomTitExt, 68).slice(0, 2), 45, yNomSignExt, { align: "center" });
+  }
+  dessinerQrBulletinCentrePdf(doc, {
+    classe, ecole, periode, eleve, res, nbTotal, effectif: nbTotal || 1,
+    nomDirecteur: nomDirExt, nomTitulaire: nomTitExt,
+    rangTxt, decisionTxt: res?.admis ? "Admis(e)" : "Ajourné(e)",
+    totalCoef: totalCoefMoy, totalPts: totalPtsMoy
+  }, 105, ySign - 1, yFaitExt - 2);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(9.1);
+  doc.text("La Direction", 162, ySign, { align: "center" });
+  dessinerZoneSignatureDirecteurEtTamponPdf(doc, ecole, 162 - 24, ySign + 1.0, 48, sigHExt);
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(7.8);
+  doc.text(doc.splitTextToSize(nomDirExt, 72).slice(0, 2), 162, yNomSignExt, { align: "center" });
+  const lieuFaitExt = ecole?.lieu ? `Fait à ${ecole.lieu} le` : "Fait le";
   doc.setFont("helvetica", "italic");
-  doc.setFontSize(8);
-  doc.text(`Fait le ${new Date().toLocaleDateString("fr-FR")}`, 105, Math.min(284, Math.max(ySign + 14, 282)), { align: "center" });
+  doc.setFontSize(7.8);
+  doc.text(`${lieuFaitExt} ${new Date().toLocaleDateString("fr-FR")}`, 105, yFaitExt, { align: "center" });
+  doc.setFont("helvetica", "bolditalic");
+  doc.setFontSize(7.2);
+  doc.text("Toute reproduction ou falsification de ce bulletin est interdite — Aucune réclamation ne sera acceptée un (1) mois après sa remise", 105, 286.2, { align: "center" });
 }
 
 function dessinerPageBulletin(doc, classe, periode, eleve, res, nbTotal, estNouvellePage = false, contexte = {}) {
   if (classe && typeof estClasseEtendue === "function" && estClasseEtendue(classe.niveau_base)) {
-    dessinerPageBulletinEtendu(doc, classe, periode, eleve, res, nbTotal, estNouvellePage);
+    dessinerPageBulletinEtendu(doc, classe, periode, eleve, res, nbTotal, estNouvellePage, contexte);
     return;
   }
   if (classe && estCollege(classe.niveau_base)) {
@@ -2630,18 +3047,13 @@ function dessinerPageBulletin(doc, classe, periode, eleve, res, nbTotal, estNouv
     yD += 3.2;
   }
 
-  // Bandeau central complet de l'école (sous les 3 colonnes)
-  let yPrim = Math.max(yG, yD, 27.5) + 4.5;
-  doc.setFont("helvetica", "bold");
-  let fsPrimNom = 14;
-  doc.setFontSize(fsPrimNom);
+  // Bandeau central complet de l'école (sous les 3 colonnes) avec typographie GRAND -> MINCE -> GRAND
+  const yHeaderPrim = Math.max(yG, yD, 27.5);
+  let yPrim = yHeaderPrim + 8.0;
   const nomPrim = (infosEcole.nom || "COMPLEXE SCOLAIRE").toUpperCase();
-  if (doc.getTextWidth(nomPrim) > 184) {
-    fsPrimNom = Math.max(9.5, Math.floor((14 * 184) / doc.getTextWidth(nomPrim)));
-    doc.setFontSize(fsPrimNom);
-  }
-  doc.text(nomPrim, 105, yPrim, { align: "center" });
-  yPrim += 4.2;
+  const baseFsPrim = Array.from(nomPrim).length >= 16 ? 34 : 29;
+  const resNomPrim = dessinerNomEcoleMajestueuxPdf(doc, nomPrim, 105, yPrim, 186, baseFsPrim, 14, yHeaderPrim + 1.2);
+  yPrim = resNomPrim.yBottom + 4.0;
 
   if (infosEcole.devise) {
     doc.setFont("helvetica", "bolditalic");
@@ -2752,8 +3164,11 @@ function dessinerPageBulletin(doc, classe, periode, eleve, res, nbTotal, estNouv
   const texteDecision = res.admis ? "DÉCISION DU CONSEIL : ADMIS(E)" : "DÉCISION DU CONSEIL : AJOURNÉ(E)";
   doc.text(texteDecision, 105, finalY + 27, { align: "center" });
 
-  // Signatures
-  const ySign = Math.max(finalY + 36, Math.min(finalY + 40, 256));
+  // Signatures + Code QR + espace tampon vierge
+  const ySign = Math.max(finalY + 34, Math.min(finalY + 37, 250));
+  const yFaitPrim = Math.min(280.8, Math.max(ySign + 23.5, 278.5));
+  const yNomPrim = Math.min(yFaitPrim - 3.6, ySign + 18.8);
+  const sigHPrim = Math.max(11.5, Math.min(14.5, (yNomPrim - 2.0) - (ySign + 1.0)));
   doc.setFont("helvetica", "bold");
   doc.setFontSize(9);
   doc.text("L'Enseignant(e) Titulaire", 45, ySign, { align: "center" });
@@ -2763,15 +3178,33 @@ function dessinerPageBulletin(doc, classe, periode, eleve, res, nbTotal, estNouv
     doc.setFont("helvetica", "normal");
     let fsTitP = 8;
     doc.setFontSize(fsTitP);
-    if (doc.getTextWidth(titTxtSign) > 70) {
-      fsTitP = Math.max(6.5, Number(((fsTitP * 70) / doc.getTextWidth(titTxtSign)).toFixed(2)));
+    if (doc.getTextWidth(titTxtSign) > 68) {
+      fsTitP = Math.max(6.4, Number(((fsTitP * 68) / doc.getTextWidth(titTxtSign)).toFixed(2)));
       doc.setFontSize(fsTitP);
     }
-    doc.text(doc.splitTextToSize(titTxtSign, 70).slice(0, 2), 45, ySign + 4.5, { align: "center" });
+    doc.text(doc.splitTextToSize(titTxtSign, 68).slice(0, 2), 45, yNomPrim, { align: "center" });
   }
+  const nomDirPrim = (contexte?.infosPersonnel?.directeur) || ecole?.directeur_nom || "La Direction";
+  dessinerQrBulletinCentrePdf(doc, {
+    classe, ecole, periode, eleve, res, nbTotal, effectif: nbTotal || 1,
+    nomDirecteur: nomDirPrim, nomTitulaire: titTxtSign,
+    rangTxt: formatRangFr(res.rang || 1, res.rangLettre || "", eleve.sexe || res.sexe || ""),
+    decisionTxt: res.admis ? "Admis(e)" : "Ajourné(e)"
+  }, 105, ySign - 1, yFaitPrim - 2);
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(9);
-  doc.text("Le Chef d'Établissement", 165, ySign, { align: "center" });
+  doc.setFontSize(9.1);
+  doc.text("Le Chef d'Établissement", 162, ySign, { align: "center" });
+  dessinerZoneSignatureDirecteurEtTamponPdf(doc, ecole, 162 - 24, ySign + 1.0, 48, sigHPrim);
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(7.8);
+  doc.text(doc.splitTextToSize(nomDirPrim, 72).slice(0, 2), 162, yNomPrim, { align: "center" });
+  const lieuFaitPrim = ecole.lieu ? `Fait à ${ecole.lieu} le` : "Fait le";
+  doc.setFont("helvetica", "italic");
+  doc.setFontSize(7.8);
+  doc.text(`${lieuFaitPrim} ${new Date().toLocaleDateString("fr-FR")}`, 105, yFaitPrim, { align: "center" });
+  doc.setFont("helvetica", "bolditalic");
+  doc.setFontSize(7.2);
+  doc.text("Toute reproduction ou falsification de ce bulletin est interdite — Aucune réclamation ne sera acceptée un (1) mois après sa remise", 105, 285.2, { align: "center" });
 }
 
 // -------------------------------------------------------------
@@ -2787,9 +3220,11 @@ async function telechargerPdfBulletin({ classe, periode, eleve, res, nbTotal, ra
   }
   if (typeof normaliserEcole === "function") classe.ecoles = normaliserEcole(classe.ecoles, classe.ecole_id) || classe.ecoles;
   if (typeof enrichirEcoleAvecLogo === "function") enrichirEcoleAvecLogo(classe.ecoles, classe.ecole_id);
+  if (typeof enrichirEcoleAvecSignature === "function") enrichirEcoleAvecSignature(classe.ecoles, classe.ecole_id);
   const ecole = classe.ecoles || {};
   const okLogo = await verifierLogoEcoleAvantAction(ecole);
   if (!okLogo) return;
+  await preparerEcoleSignaturePourPdf(ecole);
 
   await executerAvecControleQuota(ecole, 1, async () => {
     afficherNotificationPdf(`⏳ Génération du bulletin de <b>${eleve.nom}</b>...`, "chargement");
@@ -2797,7 +3232,7 @@ async function telechargerPdfBulletin({ classe, periode, eleve, res, nbTotal, ra
       await chargerJsPdf();
       const contexte = estCollege(classe.niveau_base)
         ? await chargerContexteBulletinCollegePdf({ classe, periode, rapport, effectifClasse })
-        : {};
+        : { infosPersonnel: await getInfosPersonnelPdf(classe, ecole) };
       const doc = creerInstanceJsPdf({ orientation: "portrait", unit: "mm", format: "a4" });
       dessinerPageBulletin(doc, classe, periode, eleve, res, nbTotal, false, contexte);
       const nomFichier = `Bulletin_${nettoyerNomFichier(eleve.nom)}_${nettoyerNomFichier(periode)}.pdf`;
@@ -2824,9 +3259,11 @@ async function telechargerPdfTousBulletins({ classe, periode, eleves, rapport })
   }
   if (typeof normaliserEcole === "function") classe.ecoles = normaliserEcole(classe.ecoles, classe.ecole_id) || classe.ecoles;
   if (typeof enrichirEcoleAvecLogo === "function") enrichirEcoleAvecLogo(classe.ecoles, classe.ecole_id);
+  if (typeof enrichirEcoleAvecSignature === "function") enrichirEcoleAvecSignature(classe.ecoles, classe.ecole_id);
   const ecole = classe.ecoles || {};
   const okLogo = await verifierLogoEcoleAvantAction(ecole);
   if (!okLogo) return;
+  await preparerEcoleSignaturePourPdf(ecole);
 
   const nbBulletins = rapport.resultats.length || 1;
   await executerAvecControleQuota(ecole, nbBulletins, async () => {
@@ -2835,7 +3272,7 @@ async function telechargerPdfTousBulletins({ classe, periode, eleves, rapport })
       await chargerJsPdf();
       const contexte = estCollege(classe.niveau_base)
         ? await chargerContexteBulletinCollegePdf({ classe, periode, eleves, rapport, effectifClasse: eleves?.length || rapport.resultats.length })
-        : {};
+        : { infosPersonnel: await getInfosPersonnelPdf(classe, ecole) };
       const doc = creerInstanceJsPdf({ orientation: "portrait", unit: "mm", format: "a4" });
 
       rapport.resultats.forEach((res, idx) => {
