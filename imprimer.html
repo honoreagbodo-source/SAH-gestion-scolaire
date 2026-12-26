@@ -308,12 +308,26 @@
     margin: 10px 0 6px;
     width: 100%;
   }
-  .college-banner h1 {
-    margin: 0;
-    font-size: 27px;
-    font-weight: 800;
-    letter-spacing: 0.6px;
-    line-height: 1.1;
+  .college-banner h1, .ecole-nom-majestueux {
+    margin: 0 auto;
+    font-family: 'Times New Roman', 'Playfair Display', Georgia, serif !important;
+    color: #000000 !important;
+    text-align: center;
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: center;
+    line-height: 0.94;
+    letter-spacing: -0.25px;
+    padding: 2px 0;
+    max-width: 100%;
+  }
+  .ecole-nom-majestueux span {
+    font-family: 'Times New Roman', 'Playfair Display', Georgia, serif !important;
+    color: #000000 !important;
+    display: inline-block;
+    line-height: 0.90;
+    flex-shrink: 0;
   }
   .college-banner .devise {
     font-weight: 700;
@@ -436,22 +450,67 @@
     display: flex;
     justify-content: space-between;
     align-items: flex-start;
-    margin-top: 18px;
-    padding: 0 14px;
-    gap: 12px;
+    margin-top: 10px;
+    padding: 0 8px;
+    gap: 8px;
   }
   .college-sign-col {
-    width: 44%;
+    width: 34%;
     text-align: center;
-    font-size: 10.6px;
+    font-size: 10.2px;
     overflow-wrap: break-word;
     word-wrap: break-word;
+  }
+  .college-sign-col-dir {
+    width: 40%;
+    text-align: center;
+    font-size: 10.2px;
+    overflow-wrap: break-word;
+    word-wrap: break-word;
+  }
+  .bulletin-qr-col {
+    width: 22%;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+  }
+  .bulletin-qr-col img {
+    width: 74px;
+    height: 74px;
+    background: #FFFFFF;
+    image-rendering: pixelated;
+  }
+  .bulletin-dir-zone {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 54px;
+    margin: 3px auto 2px;
+    width: 100%;
+  }
+  .bulletin-sig-box {
+    width: 165px;
+    max-width: 100%;
+    height: 52px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0 auto;
+  }
+  .bulletin-sig-box img {
+    max-width: 100%;
+    max-height: 50px;
+    width: auto;
+    height: auto;
+    object-fit: contain;
   }
   .college-reclamation {
     text-align: center;
     font-weight: 700;
     font-style: italic;
-    font-size: 10.2px;
+    font-size: 9.4px;
     margin-top: 8px;
   }
 
@@ -508,13 +567,16 @@
 <script src="js/supabaseClient.js?v=20261217"></script>
 <script src="js/auth.js?v=20261217"></script>
 <script src="js/abonnements.js?v=20261217"></script>
-<script src="js/constantes.js?v=20261217"></script>
-<script src="js/db.js?v=20261225"></script>
+<script src="js/constantes.js?v=20261225b"></script>
+<script src="js/db.js?v=20261225b"></script>
+<script src="js/qrcodeGen.js?v=20261225b"></script>
 <script src="js/jspdf.umd.min.js"></script>
 <script src="js/jspdf.plugin.autotable.min.js"></script>
-<script src="js/pdfExport.js?v=20261225"></script>
+<script src="js/pdfExport.js?v=20261225h"></script>
 <script>
 let DONNEES_IMPRESSION = null;
+let _TELECHARGEMENT_PDF_EN_COURS = false;
+let _AUTO_TELECHARGEMENT_LANCE = false;
 const _escImp = (v) => (typeof escapeHtml === "function")
   ? escapeHtml(v)
   : String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
@@ -680,9 +742,12 @@ async function init() {
   rafraichirAffichageDocuments();
 
   if (params.get("telecharger") === "1" || params.get("auto") === "1" || params.get("action") === "telecharger") {
-    setTimeout(() => {
-      telechargerDirectementPdf();
-    }, 500);
+    if (!_AUTO_TELECHARGEMENT_LANCE) {
+      _AUTO_TELECHARGEMENT_LANCE = true;
+      setTimeout(() => {
+        telechargerDirectementPdf();
+      }, 500);
+    }
   }
 }
 
@@ -705,7 +770,19 @@ function rafraichirAffichageDocuments() {
   } else if (typeDoc === "liste_classe") {
     conteneur.innerHTML = genererPageListeClasse(classe, eleves);
   }
+
+  _ajusterTitresEcolesHtml(conteneur);
+  _optimiserSignaturesDomImp(conteneur);
 }
+
+try {
+  if (typeof document !== "undefined" && document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => {
+      const c = document.getElementById("conteneurPages");
+      if (c) _ajusterTitresEcolesHtml(c);
+    });
+  }
+} catch (_) {}
 
 window.addEventListener("sah_logo_modifie", (e) => {
   if (DONNEES_IMPRESSION?.classe?.ecoles) {
@@ -715,6 +792,26 @@ window.addEventListener("sah_logo_modifie", (e) => {
     const safeUrl = _safeImgImp(e.detail?.logo_url);
     DONNEES_IMPRESSION.classe.ecoles.logo_url = safeUrl;
     DONNEES_IMPRESSION.classe.ecoles.logo = safeUrl;
+    rafraichirAffichageDocuments();
+  }
+});
+
+window.addEventListener("sah_signature_modifie", (e) => {
+  if (DONNEES_IMPRESSION?.classe?.ecoles) {
+    const ecoleImpId = DONNEES_IMPRESSION.classe.ecole_id || DONNEES_IMPRESSION.classe.ecoles.id || "";
+    const eventEcoleId = e.detail?.ecole_id || "";
+    if (eventEcoleId && ecoleImpId && String(eventEcoleId) !== String(ecoleImpId)) return;
+    DONNEES_IMPRESSION.classe.ecoles.signature_url = _safeImgImp(e.detail?.signature_url);
+    rafraichirAffichageDocuments();
+  }
+});
+
+window.addEventListener("sah_signature_modifie", (e) => {
+  if (DONNEES_IMPRESSION?.classe?.ecoles) {
+    const ecoleImpId = DONNEES_IMPRESSION.classe.ecole_id || DONNEES_IMPRESSION.classe.ecoles.id || "";
+    const eventEcoleId = e.detail?.ecole_id || "";
+    if (eventEcoleId && ecoleImpId && String(eventEcoleId) !== String(ecoleImpId)) return;
+    DONNEES_IMPRESSION.classe.ecoles.signature_url = _safeImgImp(e.detail?.signature_url);
     rafraichirAffichageDocuments();
   }
 });
@@ -730,6 +827,152 @@ function _getLogoOuDefautImp(ecole) {
     return _safeImgImp(genererLogoRondDefaut());
   }
   return "";
+}
+
+function _getSignatureDirecteurImp(ecole) {
+  let sig = ecole?.signature_url || "";
+  if (!sig && typeof recupererSignatureDirecteur === "function") {
+    sig = recupererSignatureDirecteur(ecole) || "";
+  }
+  return _safeImgImp(sig);
+}
+
+function _genererBlocQrHtmlImp(params) {
+  if (typeof construirePayloadQrBulletin !== "function" || typeof genererQrCodeDataUrl !== "function") {
+    return `<div class="bulletin-qr-col"></div>`;
+  }
+  try {
+    const payload = construirePayloadQrBulletin(params);
+    const dataUrl = genererQrCodeDataUrl(payload.texte, { scale: 4, margin: 2, ecc: "L" });
+    if (!dataUrl || typeof dataUrl !== "string") return `<div class="bulletin-qr-col"></div>`;
+    return `
+      <div class="bulletin-qr-col">
+        <img src="${_escImp(dataUrl)}" alt="Code QR du bulletin">
+      </div>`;
+  } catch (_) {
+    return `<div class="bulletin-qr-col"></div>`;
+  }
+}
+
+const _SIG_OPTIMISEE_IMP_CACHE = new Map();
+
+function _optimiserSignaturesDomImp(conteneur) {
+  if (!conteneur || typeof conteneur.querySelectorAll !== "function") return;
+  if (typeof optimiserVisibiliteSignaturePng !== "function") return;
+  conteneur.querySelectorAll("img.img-signature-dir").forEach(img => {
+    try {
+      const orig = img.getAttribute("data-orig-src") || img.getAttribute("src") || "";
+      if (!orig) return;
+      if (_SIG_OPTIMISEE_IMP_CACHE.has(orig)) {
+        const cached = _SIG_OPTIMISEE_IMP_CACHE.get(orig);
+        if (cached && img.getAttribute("src") !== cached) img.src = cached;
+        return;
+      }
+      optimiserVisibiliteSignaturePng(orig, 680, 260).then(opt => {
+        if (!opt) return;
+        _SIG_OPTIMISEE_IMP_CACHE.set(orig, opt);
+        if (img && img.isConnected) img.src = opt;
+      }).catch(() => {});
+    } catch (_) {}
+  });
+}
+
+function _genererBlocSignatureDirHtmlImp(ecole) {
+  const sigSrc = _getSignatureDirecteurImp(ecole);
+  return `
+    <div class="bulletin-dir-zone">
+      <div class="bulletin-sig-box">${sigSrc ? `<img class="img-signature-dir" data-orig-src="${_escImp(sigSrc)}" src="${_escImp(sigSrc)}" alt="Signature du directeur">` : ""}</div>
+    </div>`;
+}
+
+function _segmenterNomEcoleImp(nomBrut) {
+  if (typeof segmenterNomEcoleProgressif === "function") {
+    return segmenterNomEcoleProgressif(nomBrut);
+  }
+  const nom = String(nomBrut || "").replace(/\s+/g, " ").trim().toUpperCase() || "ÉTABLISSEMENT SCOLAIRE";
+  const chars = Array.from(nom);
+  const L = chars.length;
+  if (L <= 3) {
+    return chars.map(ch => ({ text: ch, relScale: 1.0, htmlWeight: 800, isSpace: ch === " " }));
+  }
+  return chars.map((ch, idx) => {
+    const t = idx / (L - 1);
+    const u = Math.abs(2 * t - 1);
+    const relScale = Number((0.48 + 0.52 * Math.pow(u, 1.95)).toFixed(3));
+    const isSpace = (ch === " ");
+    return { text: ch, relScale, htmlWeight: isSpace ? 400 : (u >= 0.52 ? 800 : (u >= 0.26 ? 700 : 600)), isSpace };
+  });
+}
+
+function _genererNomEcoleMajestueuxHtml(nomBrut, { basePx = 56, maxPx = 58, minPx = 14, maxWidthPx = 725 } = {}) {
+  const segs = _segmenterNomEcoleImp(nomBrut);
+  const coefLargeur = (ch) => {
+    if (ch === " ") return 0.26;
+    if ("IJLT.'’".includes(ch)) return 0.38;
+    if ("MWÔÂÊ".includes(ch)) return 0.78;
+    return 0.62;
+  };
+  let estW = 0;
+  segs.forEach(s => {
+    const fs = basePx * s.relScale;
+    const wMul = s.htmlWeight >= 700 ? 1.02 : 0.94;
+    for (const ch of Array.from(s.text)) {
+      estW += fs * coefLargeur(ch) * wMul;
+    }
+  });
+  const fitRatio = estW > maxWidthPx ? Math.max(0.30, maxWidthPx / estW) : 1.0;
+  const effBase = Math.max(minPx, Math.min(maxPx, Number((basePx * fitRatio).toFixed(2))));
+  const spansHtml = segs.map(s => {
+    const px = Number((effBase * s.relScale).toFixed(2));
+    const contenu = s.isSpace ? "&nbsp;" : _escImp(s.text);
+    return `<span data-rel-scale="${s.relScale}" style="font-size:${px}px;font-weight:${s.htmlWeight};">${contenu}</span>`;
+  }).join("");
+  return `<h1 class="ecole-nom-majestueux" data-base-px="${effBase}" data-max-px="${maxPx}" data-min-px="${minPx}">${spansHtml}</h1>`;
+}
+
+function _ajusterTitresEcolesHtml(conteneur) {
+  if (!conteneur || typeof conteneur.querySelectorAll !== "function") return;
+  conteneur.querySelectorAll(".ecole-nom-majestueux").forEach(h1 => {
+    try {
+      const parentW = h1.parentElement ? h1.parentElement.clientWidth : 0;
+      if (!parentW || parentW < 100) return;
+      const basePx = parseFloat(h1.getAttribute("data-base-px")) || 44;
+      const maxPx = parseFloat(h1.getAttribute("data-max-px")) || Math.max(basePx, 58);
+      const minPx = parseFloat(h1.getAttribute("data-min-px")) || 14;
+      const spans = h1.querySelectorAll("span[data-rel-scale]");
+      const appliquerTaille = (b) => {
+        spans.forEach(sp => {
+          const rs = parseFloat(sp.getAttribute("data-rel-scale")) || 1;
+          sp.style.fontSize = `${Number((b * rs).toFixed(2))}px`;
+        });
+      };
+      const mesurerLargeurReelle = () => {
+        let sum = 0;
+        spans.forEach(sp => {
+          const r = sp.getBoundingClientRect ? sp.getBoundingClientRect().width : 0;
+          sum += r || sp.offsetWidth || 0;
+        });
+        return sum > 0 ? sum : h1.scrollWidth;
+      };
+      h1.style.flexWrap = "nowrap";
+      appliquerTaille(basePx);
+      const wCourante = mesurerLargeurReelle();
+      if (wCourante > 0) {
+        const cible = parentW - 8;
+        let idealBase = Number((basePx * (cible / wCourante)).toFixed(2));
+        idealBase = Math.max(minPx, Math.min(maxPx, idealBase));
+        appliquerTaille(idealBase);
+        const wApres = mesurerLargeurReelle();
+        if (wApres > parentW - 2) {
+          const secours = Math.max(11, Number((idealBase * ((parentW - 6) / wApres)).toFixed(2)));
+          appliquerTaille(secours);
+          if (mesurerLargeurReelle() > parentW - 2) {
+            h1.style.flexWrap = "wrap";
+          }
+        }
+      }
+    } catch (_) {}
+  });
 }
 
 function genererBlocFiligraneHtml(ecole) {
@@ -787,11 +1030,13 @@ async function lancerImpressionPapierControlee() {
 }
 
 async function telechargerDirectementPdf() {
+  if (_TELECHARGEMENT_PDF_EN_COURS) return;
   if (!DONNEES_IMPRESSION) {
     alert("Les données du document sont en cours de préparation. Veuillez patienter un instant...");
     return;
   }
 
+  _TELECHARGEMENT_PDF_EN_COURS = true;
   const btn = document.getElementById("btnTelechargerPdf");
   const texteInitial = btn ? btn.innerHTML : "";
   if (btn) {
@@ -888,6 +1133,8 @@ async function telechargerDirectementPdf() {
       btn.innerHTML = texteInitial || "📥 Télécharger en PDF";
       btn.style.opacity = "1";
     }
+  } finally {
+    _TELECHARGEMENT_PDF_EN_COURS = false;
   }
 }
 
@@ -1079,7 +1326,7 @@ function genererPageMerite(classe, periode, rapport) {
 
       <div class="bloc-signatures">
         <div class="box-sign">L'Enseignant(e) Titulaire</div>
-        <div class="box-sign">Le / La Directeur(trice)</div>
+        <div class="box-sign">La Direction de l'Établissement</div>
       </div>
     </div>`;
 }
@@ -1445,7 +1692,7 @@ function genererHtmlBulletinCollege(classe, periode, eleve, res, nbTotal, effect
       </div>
 
       <div class="college-banner">
-        <h1>${esc(nomEcole)}</h1>
+        ${_genererNomEcoleMajestueuxHtml(nomEcole, { basePx: Array.from(nomEcole).length >= 16 ? 56 : 48, maxPx: Array.from(nomEcole).length >= 16 ? 58 : 50, minPx: 14, maxWidthPx: 725 })}
         <div class="devise">${esc(deviseAffichee)}</div>
         <div class="titre-trim">${esc(titreTrim)}</div>
       </div>
@@ -1538,18 +1785,24 @@ function genererHtmlBulletinCollege(classe, periode, eleve, res, nbTotal, effect
       <div class="college-signatures-row">
         <div class="college-sign-col">
           <div style="font-weight:700;">Nom et Signature du Titulaire</div>
-          <div style="margin-top:30px;font-weight:700;font-size:${fsTexteAdapt(nomTitulaire, 24, "9.2px", 40, "8px", "10.4px")};line-height:1.2;">${esc(nomTitulaire !== "Enseignant non assigné" ? nomTitulaire : "")}</div>
+          <div style="margin-top:54px;font-weight:700;font-size:${fsTexteAdapt(nomTitulaire, 24, "9.0px", 40, "7.8px", "10.0px")};line-height:1.2;">${esc(nomTitulaire !== "Enseignant non assigné" ? nomTitulaire : "")}</div>
         </div>
-        <div class="college-sign-col">
+        ${_genererBlocQrHtmlImp({
+          classe, ecole, periode, eleve, res, nbTotal, effectif,
+          nomDirecteur, nomTitulaire, moyTrim, rangTxt,
+          decisionTxt: decisionConseil || appGen, totalCoef, totalPts
+        })}
+        <div class="college-sign-col-dir">
           <div style="font-weight:700;">Le Directeur</div>
-          <div style="margin-top:30px;font-weight:700;font-size:${fsTexteAdapt(nomDirecteur, 24, "9.2px", 40, "8px", "10.4px")};line-height:1.2;">${esc(nomDirecteur)}</div>
+          ${_genererBlocSignatureDirHtmlImp(ecole)}
+          <div style="font-weight:700;font-size:${fsTexteAdapt(nomDirecteur, 24, "9.0px", 40, "7.8px", "10.0px")};line-height:1.2;">${esc(nomDirecteur)}</div>
         </div>
       </div>
 
       <div style="text-align:center;margin-top:6px;font-size:9px;">${esc(lieuFait)} &nbsp; ${esc(dateFmt)}</div>
 
       <div class="college-reclamation">
-        Aucune réclamation ne sera acceptée un (1) mois après la remise des bulletins
+        Toute reproduction ou falsification de ce bulletin est interdite — Aucune réclamation ne sera acceptée un (1) mois après sa remise
       </div>
     </div>`;
 }
@@ -1560,12 +1813,27 @@ function genererHtmlBulletinEtendu(classe, periode, eleve, res, nbTotal, effecti
   const fmtV = (v, d = 2) => (v === undefined || v === null || v === "" || isNaN(Number(v))) ? "-" : Number(v).toFixed(d).replace(".", ",");
   const decomp = typeof decomposerNiveauEtendu === "function" ? decomposerNiveauEtendu(classe.niveau_base) : { type: "lycee_general", classe: classe.niveau_base, serie: "" };
   const infoType = typeof getInfoTypeEtablissement === "function" ? getInfoTypeEtablissement(decomp.type) : { label: "Établissement" };
-  const infosEcole = typeof extraireInfosCompletesEcole === "function" ? extraireInfosCompletesEcole(ecole) : { nom: ecole.nom || "ÉTABLISSEMENT" };
+  const infosEcole = typeof extraireInfosCompletesEcole === "function"
+    ? extraireInfosCompletesEcole(ecole)
+    : {
+        nom: ecole.nom || "ÉTABLISSEMENT",
+        pays: ecole.pays || "",
+        region: ecole.region || "",
+        dre: ecole.dre || "",
+        iepp: ecole.iepp || "",
+        devise: typeof extraireDevisePropre === "function" ? extraireDevisePropre(ecole.devise, "") : "",
+        email: ecole.email || "",
+        adresse: ecole.adresse || ecole.lieu || "",
+        telephones: ecole.telephone || ""
+      };
   const details = Object.values(res.matieresDetails || {});
   const totalCoefMoy = details.filter(d => d.compte_moyenne !== false && d.coeff > 0).reduce((s, d) => s + Number(d.coeff || 0), 0);
   const totalPtsMoy = details.filter(d => d.compte_moyenne !== false && d.coeff > 0).reduce((s, d) => s + Number(d.moyCoef || 0), 0);
   const logoSrc = _getLogoOuDefautImp(ecole);
   const rangTxt = typeof formatRangFr === "function" ? formatRangFr(res, "", eleve?.sexe) : (res.rang ? `${res.rang}e` : "-");
+  const tutelleExtHtml = [infosEcole.region, infosEcole.dre, infosEcole.iepp].filter(Boolean).join(" · ");
+  const lieuFaitExt = ecole.lieu ? `Fait à ${ecole.lieu} le` : "Fait le";
+  const dateFmtExt = new Date().toLocaleDateString("fr-FR");
 
   const rowsHtml = details.map(d => {
     const tags = [];
@@ -1592,15 +1860,17 @@ function genererHtmlBulletinEtendu(classe, periode, eleve, res, nbTotal, effecti
   return `
     <div class="cadre-bulletin" style="font-family:Arial,sans-serif;">
       ${genererBlocFiligraneHtml(ecole)}
-      <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #0F172A;padding-bottom:8px;margin-bottom:10px;gap:10px;">
-        <div style="flex:1;font-size:10.5px;">
-          <div style="font-weight:800;font-size:13px;">${esc((infosEcole.nom || "").toUpperCase())}</div>
-          <div>${esc(infoType.label)}${decomp.serie ? " · " + esc(decomp.serie) : ""}</div>
-          ${infosEcole.adresse ? `<div>${esc(infosEcole.adresse)}</div>` : ""}
+      <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #0F172A;padding-bottom:8px;margin-bottom:8px;gap:10px;">
+        <div style="flex:1;font-size:10px;line-height:1.3;">
+          <div style="font-weight:700;">${esc(infoType.label)}${decomp.serie ? " · " + esc(decomp.serie) : ""}</div>
+          ${tutelleExtHtml ? `<div>${esc(tutelleExtHtml)}</div>` : ""}
+          ${infosEcole.adresse ? `<div>Adresse : ${esc(infosEcole.adresse)}</div>` : ""}
           ${infosEcole.telephones ? `<div>Tél : ${esc(infosEcole.telephones)}</div>` : ""}
+          ${infosEcole.email ? `<div>Email : ${esc(infosEcole.email)}</div>` : ""}
         </div>
         ${logoSrc ? `<img src="${_escImp(logoSrc)}" style="max-height:60px;max-width:82px;" alt="Logo">` : ""}
-        <div style="text-align:right;font-size:10.5px;">
+        <div style="text-align:right;font-size:10px;line-height:1.35;">
+          ${infosEcole.pays ? `<div style="font-weight:800;text-decoration:underline;">${esc(infosEcole.pays.toUpperCase())}</div>` : ""}
           <div><b>Année scolaire :</b> ${esc(classe.annee_scolaire || "")}</div>
           <div><b>Classe :</b> ${esc(classe.nom)}</div>
           <div><b>Effectif :</b> ${esc(effectifClasse || nbTotal || 1)}</div>
@@ -1608,7 +1878,12 @@ function genererHtmlBulletinEtendu(classe, periode, eleve, res, nbTotal, effecti
         </div>
       </div>
 
-      <h2 style="text-align:center;margin:8px 0;font-size:14px;text-decoration:underline;">BULLETIN DE NOTES — ${esc(periode.toUpperCase())}</h2>
+      <div style="text-align:center;margin:6px 0 8px;position:relative;z-index:1;">
+        ${_genererNomEcoleMajestueuxHtml(infosEcole.nom || "ÉTABLISSEMENT", { basePx: Array.from(infosEcole.nom || "").length >= 16 ? 44 : 38, maxPx: Array.from(infosEcole.nom || "").length >= 16 ? 46 : 40, minPx: 13, maxWidthPx: 680 })}
+        ${infosEcole.devise ? `<div style="font-family:'Times New Roman',Georgia,serif;font-style:italic;font-weight:700;font-size:11px;margin-top:2px;color:#000;">« ${esc(infosEcole.devise)} »</div>` : ""}
+      </div>
+
+      <h2 style="text-align:center;margin:4px 0 8px;font-size:14px;text-decoration:underline;">BULLETIN DE NOTES — ${esc(periode.toUpperCase())}</h2>
       <div style="display:flex;justify-content:space-between;margin:8px 0 10px;font-size:11.5px;border:1px solid #0F172A;padding:6px 10px;">
         <span><b>Élève :</b> ${esc(eleve?.nom || res.nom || "")}</span>
         <span><b>Sexe :</b> ${esc(eleve?.sexe || res.sexe || "-")}</span>
@@ -1662,9 +1937,29 @@ function genererHtmlBulletinEtendu(classe, periode, eleve, res, nbTotal, effecti
         <span><b>Mention :</b> ${esc(res.mention || "")}</span>
       </div>
 
-      <div style="display:flex;justify-content:space-between;margin-top:24px;font-size:10.5px;">
-        <div style="text-align:center;width:45%;"><b>Le Titulaire / Formateur</b><div style="margin-top:34px;border-top:1px dotted #333;display:inline-block;min-width:140px;"></div></div>
-        <div style="text-align:center;width:45%;"><b>La Direction</b><div style="margin-top:34px;border-top:1px dotted #333;display:inline-block;min-width:140px;"></div></div>
+      <div class="college-signatures-row" style="margin-top:18px;font-size:10.2px;">
+        <div class="college-sign-col">
+          <b>Le Titulaire / Formateur</b>
+          <div style="margin-top:54px;font-weight:700;">${esc((typeof formaterTitulairesClasse === "function" ? formaterTitulairesClasse(classe, " / ") : "") || (classe.enseignant_nom ? `${classe.enseignant_titre || "M."} ${classe.enseignant_nom}` : ""))}</div>
+        </div>
+        ${_genererBlocQrHtmlImp({
+          classe, ecole, periode, eleve, res, nbTotal, effectif: effectifClasse || nbTotal || 1,
+          nomDirecteur: ecole.directeur_nom || "La Direction",
+          nomTitulaire: (typeof formaterTitulairesClasse === "function" ? formaterTitulairesClasse(classe, " / ") : "") || "",
+          rangTxt, decisionTxt: res.admis ? "Admis(e)" : "Ajourné(e)",
+          totalCoef: totalCoefMoy, totalPts: totalPtsMoy
+        })}
+        <div class="college-sign-col-dir">
+          <b>La Direction</b>
+          ${_genererBlocSignatureDirHtmlImp(ecole)}
+          <div style="font-weight:700;">${esc(ecole.directeur_nom || "La Direction")}</div>
+        </div>
+      </div>
+
+      <div style="text-align:center;margin-top:6px;font-size:9px;">${esc(lieuFaitExt)} &nbsp; ${esc(dateFmtExt)}</div>
+
+      <div class="college-reclamation">
+        Toute reproduction ou falsification de ce bulletin est interdite — Aucune réclamation ne sera acceptée un (1) mois après sa remise
       </div>
     </div>`;
 }
@@ -1738,7 +2033,7 @@ function genererHtmlBulletin(classe, periode, eleve, res, nbTotal, effectifClass
       </div>
 
       <div style="text-align:center;margin:8px 0 6px;position:relative;z-index:1;">
-        <h1 style="margin:0;font-size:20px;font-weight:800;text-transform:uppercase;">${esc(infosEcole.nom.toUpperCase())}</h1>
+        ${_genererNomEcoleMajestueuxHtml(infosEcole.nom, { basePx: Array.from(infosEcole.nom || "").length >= 16 ? 44 : 38, maxPx: Array.from(infosEcole.nom || "").length >= 16 ? 46 : 40, minPx: 13, maxWidthPx: 680 })}
         ${infosEcole.devise ? `<div style="font-style:italic;font-weight:700;font-size:11.5px;margin-top:2px;">« ${esc(infosEcole.devise)} »</div>` : ""}
       </div>
 
@@ -1771,9 +2066,29 @@ function genererHtmlBulletin(classe, periode, eleve, res, nbTotal, effectifClass
         ${res.admis ? "✅ ADMIS(E)" : "⚠️ AJOURNÉ(E)"}
       </div>
 
-      <div class="bloc-signatures">
-        <div class="box-sign">L'Enseignant(e) Titulaire</div>
-        <div class="box-sign">Le / La Directeur(trice)</div>
+      <div class="college-signatures-row" style="margin-top:18px;">
+        <div class="college-sign-col">
+          <div style="font-weight:700;">L'Enseignant(e) Titulaire</div>
+          <div style="margin-top:54px;font-weight:700;">${esc((typeof formaterTitulairesClasse === "function" ? formaterTitulairesClasse(classe, " / ") : "") || (classe.enseignant_nom ? `${classe.enseignant_titre || "M."} ${classe.enseignant_nom}` : ""))}</div>
+        </div>
+        ${_genererBlocQrHtmlImp({
+          classe, ecole, periode, eleve, res, nbTotal, effectif: effectifClasse || nbTotal || 1,
+          nomDirecteur: ecole.directeur_nom || "La Direction",
+          nomTitulaire: (typeof formaterTitulairesClasse === "function" ? formaterTitulairesClasse(classe, " / ") : "") || "",
+          rangTxt: formatRangFr(res.rang || 1, res.rangLettre || "", eleve.sexe || res.sexe || ""),
+          decisionTxt: res.admis ? "Admis(e)" : "Ajourné(e)"
+        })}
+        <div class="college-sign-col-dir">
+          <div style="font-weight:700;">Le / La Directeur(trice)</div>
+          ${_genererBlocSignatureDirHtmlImp(ecole)}
+          <div style="font-weight:700;">${esc(ecole.directeur_nom || "La Direction")}</div>
+        </div>
+      </div>
+
+      <div style="text-align:center;margin-top:6px;font-size:9px;">${esc(ecole.lieu ? `Fait à ${ecole.lieu} le` : "Fait le")} &nbsp; ${esc(new Date().toLocaleDateString("fr-FR"))}</div>
+
+      <div class="college-reclamation">
+        Toute reproduction ou falsification de ce bulletin est interdite — Aucune réclamation ne sera acceptée un (1) mois après sa remise
       </div>
     </div>`;
 }

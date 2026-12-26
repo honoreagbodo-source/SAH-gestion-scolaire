@@ -285,10 +285,10 @@
 
 <script src="js/supabaseClient.js?v=20261217"></script>
 <script src="js/auth.js?v=20261217"></script>
-<script src="js/constantes.js?v=20261217"></script>
-<script src="js/db.js?v=20261217"></script>
+<script src="js/constantes.js?v=20261225b"></script>
+<script src="js/db.js?v=20261225b"></script>
 <script src="js/abonnements.js?v=20261217"></script>
-<script src="js/layout.js?v=20261217"></script>
+<script src="js/layout.js?v=20261225b"></script>
 <script src="js/pwa.js?v=20261217"></script>
 
 <script>
@@ -355,7 +355,7 @@ async function init() {
   const urlParams = new URLSearchParams(window.location.search);
   const hashVal = window.location.hash ? window.location.hash.replace("#", "") : "";
   const ongletParam = urlParams.get("onglet") || urlParams.get("tab") || hashVal || ongletParDefaut;
-  ONGLET_ACTIF = ["info", "bareme", "logo"].includes(ongletParam) ? ongletParam : ongletParDefaut;
+  ONGLET_ACTIF = ["info", "bareme", "logo", "signature"].includes(ongletParam) && (!EST_ENSEIGNANT_SOLO || ongletParam !== "signature") ? ongletParam : ongletParDefaut;
 
   montageLayout(MON_PROFIL, "renseignementsEcole");
   actualiserTitreSectionRenseignements(ONGLET_ACTIF);
@@ -371,6 +371,9 @@ async function init() {
     }
     if (typeof enrichirEcoleAvecLogo === "function") {
       enrichirEcoleAvecLogo(ECOLE_ACTUELLE, ECOLE_ACTUELLE.id);
+    }
+    if (typeof enrichirEcoleAvecSignature === "function") {
+      enrichirEcoleAvecSignature(ECOLE_ACTUELLE, ECOLE_ACTUELLE.id);
     }
     if (typeof window !== "undefined") {
       window.ECOLE_ACTIVE_CONFIG = ECOLE_ACTUELLE;
@@ -504,14 +507,16 @@ function actualiserTitreSectionRenseignements(onglet) {
   } : {
     info: ["Informations sur l'école", "Coordonnées officielles et identification de l'établissement"],
     bareme: ["Matières, Coefficients et Barèmes", "Gérez vos matières, séries, filières, spécialités, formations, coefficients et barèmes"],
-    logo: ["Logo de l'école", "Blason officiel affiché sur vos bulletins et documents"]
+    logo: ["Logo de l'école", "Blason officiel affiché sur vos bulletins et documents"],
+    signature: ["Signature du directeur", "Importez la signature PNG officielle appliquée automatiquement sur les bulletins"]
   };
   const [titre, sousTitre] = titres[onglet] || (EST_ENSEIGNANT_SOLO ? titres.bareme : titres.info);
   definirEnTete(titre, sousTitre);
 }
 
 function changerOnglet(nouvelOnglet) {
-  ONGLET_ACTIF = ["info", "bareme", "logo"].includes(nouvelOnglet) ? nouvelOnglet : "info";
+  const autorises = EST_ENSEIGNANT_SOLO ? ["info", "bareme", "logo"] : ["info", "bareme", "logo", "signature"];
+  ONGLET_ACTIF = autorises.includes(nouvelOnglet) ? nouvelOnglet : (EST_ENSEIGNANT_SOLO ? "bareme" : "info");
   document.querySelectorAll(".panneau-onglet").forEach(p => {
     p.classList.toggle("actif", p.id === `panneau-${ONGLET_ACTIF}`);
   });
@@ -552,6 +557,7 @@ function afficherInterface() {
           <button type="button" class="tab-rens-btn ${ONGLET_ACTIF === 'info' ? 'actif' : ''}" data-tab-btn="info" onclick="changerOnglet('info')">📋 Informations sur l'école</button>
           <button type="button" class="tab-rens-btn ${ONGLET_ACTIF === 'bareme' ? 'actif' : ''}" data-tab-btn="bareme" onclick="changerOnglet('bareme')">⚖️ Matières, Coefficients et Barèmes</button>
           <button type="button" class="tab-rens-btn ${ONGLET_ACTIF === 'logo' ? 'actif' : ''}" data-tab-btn="logo" onclick="changerOnglet('logo')">🖼️ Logo de l'école</button>
+          <button type="button" class="tab-rens-btn ${ONGLET_ACTIF === 'signature' ? 'actif' : ''}" data-tab-btn="signature" onclick="changerOnglet('signature')">✍️ Signature du directeur</button>
         `}
       </div>
 
@@ -773,6 +779,54 @@ function afficherInterface() {
         </div>
       </div>
 
+      ${!EST_ENSEIGNANT_SOLO ? `
+      <!-- ONGLET 4 : SIGNATURE DU DIRECTEUR (PNG) -->
+      <div id="panneau-signature" class="panneau-onglet ${ONGLET_ACTIF === 'signature' ? 'actif' : ''}">
+        <div class="carte">
+          <div class="section-titre-bloc">
+            <h3>✍️ Signature officielle du directeur (PNG)</h3>
+            <p>Importez la signature du directeur au format PNG (fond transparent recommandé). Elle sera apposée automatiquement au-dessus de son nom sur tous les bulletins générés, tout en conservant un espace dédié pour le cachet / tampon officiel.</p>
+          </div>
+
+          <div id="zoneAffichageDirectSignature">
+            ${genererHtmlAffichageSignaturePage()}
+          </div>
+
+          <div class="zone-upload-logo" id="zoneUploadSignature" onclick="document.getElementById('inputFichierSignature').click()">
+            <input type="file" id="inputFichierSignature" accept="image/png,image/jpeg,image/webp" onchange="surSelectionFichierSignature(this)">
+            <div style="font-size:36px; margin-bottom:8px;">✍️</div>
+            <h4 style="margin:0 0 6px 0; color:var(--navy);">
+              ${(ECOLE_ACTUELLE.signature_url || NOUVELLE_SIGNATURE_DATA_URL) ? "Cliquez ou glissez une image PNG pour remplacer la signature" : "Cliquez pour choisir la signature PNG du directeur"}
+            </h4>
+            <p style="margin:0; font-size:13px; color:var(--muted);">Format recommandé : PNG avec fond transparent (PNG, JPG ou WEBP acceptés, max 2 Mo)</p>
+          </div>
+
+          <div style="margin-top:20px; display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
+            ${NOUVELLE_SIGNATURE_DATA_URL ? `
+              <button class="btn btn-or" id="btnEnregistrerSignature" onclick="enregistrerSignatureOfficielle()">
+                💾 Enregistrer la signature PNG
+              </button>
+            ` : (!ECOLE_ACTUELLE.signature_url ? `
+              <button type="button" class="btn btn-or" onclick="document.getElementById('inputFichierSignature').click()">
+                📤 Importer une signature PNG
+              </button>
+            ` : '')}
+            ${ECOLE_ACTUELLE.signature_url ? `
+              <button type="button" class="btn btn-rouge btn-sm" onclick="demanderConfirmationSuppressionSignature()">
+                🗑️ Supprimer la signature
+              </button>
+            ` : ''}
+            <div id="confirmSuppressionSignature" style="display:none;background:#FEF2F2;border:1px solid #FCA5A5;border-radius:8px;padding:8px 12px;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span style="font-size:12.5px;color:#991B1B;font-weight:700;">Confirmer la suppression de la signature ?</span>
+              <button type="button" class="btn btn-rouge btn-sm" onclick="supprimerSignatureOfficielle()">Oui, supprimer</button>
+              <button type="button" class="btn btn-fantome btn-sm" onclick="annulerConfirmationSuppressionSignature()">Annuler</button>
+            </div>
+            <div id="msgSignature" class="msg" style="margin:0;"></div>
+          </div>
+        </div>
+      </div>
+      ` : ''}
+
     </div>
   `;
 
@@ -786,6 +840,7 @@ function afficherInterface() {
     });
   }
   initialiserDragAndDropLogo();
+  initialiserDragAndDropSignature();
 }
 
 function genererHtmlBadgesTelephones() {
@@ -2160,6 +2215,82 @@ function optimiserImageLogo(srcDataUrl, maxW, maxH, callback) {
   img.src = safeSrc;
 }
 
+function optimiserImageSignature(srcDataUrl, maxOutW, maxOutH, callback) {
+  const safeSrc = typeof sanitizeImageUrl === "function" ? sanitizeImageUrl(srcDataUrl) : "";
+  if (!safeSrc) { callback(""); return; }
+  const img = new Image();
+  img.onload = function() {
+    try {
+      const origW = img.naturalWidth || img.width || 360;
+      const origH = img.naturalHeight || img.height || 140;
+      const scanScale = origW > 960 ? (960 / origW) : 1;
+      const sw = Math.max(1, Math.round(origW * scanScale));
+      const sh = Math.max(1, Math.round(origH * scanScale));
+      const cScan = document.createElement("canvas");
+      cScan.width = sw;
+      cScan.height = sh;
+      const ctxS = cScan.getContext("2d");
+      ctxS.drawImage(img, 0, 0, sw, sh);
+
+      const imgData = ctxS.getImageData(0, 0, sw, sh);
+      const d = imgData.data;
+      let transparentPx = 0;
+      for (let i = 3; i < d.length; i += 4) if (d[i] < 40) transparentPx++;
+      const aFondsTransparent = transparentPx > (sw * sh) * 0.05;
+
+      let minX = sw, minY = sh, maxX = -1, maxY = -1;
+      for (let y = 0; y < sh; y++) {
+        for (let x = 0; x < sw; x++) {
+          const i = (y * sw + x) * 4;
+          let r = d[i], g = d[i + 1], b = d[i + 2], a = d[i + 3];
+          if (a <= 14) { d[i + 3] = 0; continue; }
+          const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+          const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+          const sat = mx - mn;
+          if ((!aFondsTransparent || lum > 224) && lum >= 198 && sat <= 38) {
+            if (lum >= 224) { d[i + 3] = 0; continue; }
+            a = Math.round(a * ((224 - lum) / 26));
+          }
+          if (a <= 14) { d[i + 3] = 0; continue; }
+          const darkMul = lum > 150 ? 0.80 : 0.94;
+          d[i] = Math.max(0, Math.round(r * darkMul));
+          d[i + 1] = Math.max(0, Math.round(g * darkMul));
+          d[i + 2] = Math.max(0, Math.round(b * darkMul));
+          d[i + 3] = Math.min(255, Math.round(a * 1.18));
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+      if (maxX < minX || maxY < minY) {
+        optimiserImageLogo(safeSrc, maxOutW, maxOutH, callback);
+        return;
+      }
+      ctxS.putImageData(imgData, 0, 0);
+      const pad = 4;
+      const cx0 = Math.max(0, minX - pad), cy0 = Math.max(0, minY - pad);
+      const cropW = Math.min(sw - cx0, (maxX - minX + 1) + pad * 2);
+      const cropH = Math.min(sh - cy0, (maxY - minY + 1) + pad * 2);
+      const outRatio = Math.min(maxOutW / cropW, maxOutH / cropH, 1.5);
+      const ow = Math.max(24, Math.round(cropW * outRatio));
+      const oh = Math.max(16, Math.round(cropH * outRatio));
+      const cOut = document.createElement("canvas");
+      cOut.width = ow + 4;
+      cOut.height = oh + 4;
+      const ctxO = cOut.getContext("2d");
+      ctxO.imageSmoothingEnabled = true;
+      ctxO.imageSmoothingQuality = "high";
+      ctxO.drawImage(cScan, cx0, cy0, cropW, cropH, 2, 2, ow, oh);
+      callback(cOut.toDataURL("image/png"));
+    } catch (_) {
+      optimiserImageLogo(safeSrc, maxOutW, maxOutH, callback);
+    }
+  };
+  img.onerror = function() { callback(""); };
+  img.src = safeSrc;
+}
+
 async function enregistrerLogoOfficiel() {
   const msg = document.getElementById("msgLogo");
   if (!ECOLE_ACTUELLE || (MON_PROFIL?.role !== "super_admin" && ECOLE_ACTUELLE.id !== MON_PROFIL?.ecole_id)) {
@@ -2250,12 +2381,234 @@ async function supprimerLogoOfficiel() {
   }
 }
 
+// ════════════════════════════════════════════════════════════
+// ONGLET 4 : SIGNATURE DU DIRECTEUR (PNG)
+// ════════════════════════════════════════════════════════════
+let NOUVELLE_SIGNATURE_DATA_URL = null;
+
+function genererHtmlAffichageSignaturePage() {
+  if (ECOLE_ACTUELLE && !ECOLE_ACTUELLE.signature_url && typeof recupererSignatureDirecteur === "function") {
+    const recup = recupererSignatureDirecteur(ECOLE_ACTUELLE);
+    if (recup) ECOLE_ACTUELLE.signature_url = recup;
+  }
+  const sigPerso = ECOLE_ACTUELLE?.signature_url || "";
+  const rawSigVisible = NOUVELLE_SIGNATURE_DATA_URL || sigPerso;
+  const sigVisible = typeof sanitizeImageUrl === "function" ? sanitizeImageUrl(rawSigVisible) : "";
+  const nomEcole = (typeof extraireNomEcole === "function")
+    ? extraireNomEcole(ECOLE_ACTUELLE, "ÉTABLISSEMENT SCOLAIRE")
+    : (ECOLE_ACTUELLE?.nom || "ÉTABLISSEMENT SCOLAIRE");
+
+  if (!sigVisible) {
+    return `
+      <div class="bloc-visuel-logo" style="background:#FFFDF9;">
+        <div class="cadre-logo-grand" style="width:200px;height:96px;background:repeating-conic-gradient(#F1F5F9 0% 25%, #FFFFFF 0% 50%) 50% / 14px 14px;border:1.5px dashed #94A3B8;display:flex;align-items:center;justify-content:center;color:#64748B;font-size:12.5px;font-weight:700;text-align:center;padding:8px;">
+          Aucune signature PNG enregistrée
+        </div>
+        <div class="details-logo-ecole">
+          <div class="badge-statut-logo actif"><span>✍️</span> Signature manuelle</div>
+          <h4 style="margin:0 0 4px 0; font-size:16px; color:var(--navy); font-weight:700;">${escapeHtml(nomEcole)}</h4>
+          <p style="margin:0; font-size:12.5px; color:#475569;">
+            Ajoutez la signature scannée du directeur au format PNG (fond transparent conseillé) pour signer automatiquement tous les bulletins. Un emplacement dédié au cachet / tampon reste toujours prévu à côté de la signature.
+          </p>
+        </div>
+      </div>
+    `;
+  }
+
+  const estEnAttente = !!NOUVELLE_SIGNATURE_DATA_URL;
+  return `
+    <div class="bloc-visuel-logo">
+      <div class="cadre-logo-grand" style="width:220px;height:102px;background:repeating-conic-gradient(#F1F5F9 0% 25%, #FFFFFF 0% 50%) 50% / 14px 14px;border:1.5px solid #CBD5E1;display:flex;align-items:center;justify-content:center;padding:8px;">
+        <img id="imageSignatureVisible" src="${escapeHtml(sigVisible)}" alt="Signature du directeur" style="max-width:100%;max-height:100%;object-fit:contain;">
+      </div>
+      <div class="details-logo-ecole">
+        <div class="badge-statut-logo ${estEnAttente ? 'en-attente' : 'actif'}">
+          <span>${estEnAttente ? '⏳' : '✓'}</span>
+          ${estEnAttente ? 'Nouvelle signature chargée — En attente d’enregistrement' : 'Signature PNG active sur les bulletins'}
+        </div>
+        <h4 style="margin:0 0 4px 0; font-size:16px; color:var(--navy); font-weight:700;">${escapeHtml(nomEcole)}</h4>
+        <p style="margin:0; font-size:12.5px; color:#475569;">
+          Cette signature apparaîtra automatiquement dans la case « Le Directeur » de tous les bulletins (avec un espace dédié au cachet / tampon juste à côté).
+        </p>
+        ${estEnAttente ? `
+          <div style="margin-top:12px; display:flex; gap:10px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-sm btn-or" onclick="enregistrerSignatureOfficielle()">
+              💾 Enregistrer cette signature maintenant
+            </button>
+            <button type="button" class="btn btn-sm btn-fantome" onclick="annulerNouvelleSignature()">
+              Annuler
+            </button>
+          </div>
+        ` : `
+          <div style="margin-top:12px; display:flex; gap:10px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-sm btn-fantome" onclick="document.getElementById('inputFichierSignature').click()">
+              🔄 Remplacer la signature
+            </button>
+            <button type="button" class="btn btn-sm btn-rouge" onclick="demanderConfirmationSuppressionSignature()">
+              🗑️ Supprimer
+            </button>
+          </div>
+        `}
+      </div>
+    </div>
+  `;
+}
+
+function initialiserDragAndDropSignature() {
+  const zone = document.getElementById("zoneUploadSignature");
+  if (!zone) return;
+  ["dragenter", "dragover"].forEach(ev => {
+    zone.addEventListener(ev, e => { e.preventDefault(); e.stopPropagation(); zone.classList.add("dragover"); }, false);
+  });
+  ["dragleave", "drop"].forEach(ev => {
+    zone.addEventListener(ev, e => { e.preventDefault(); e.stopPropagation(); zone.classList.remove("dragover"); }, false);
+  });
+  zone.addEventListener("drop", e => {
+    const f = e.dataTransfer?.files?.[0];
+    if (f) traiterFichierSignature(f);
+  }, false);
+}
+
+function surSelectionFichierSignature(input) {
+  if (input?.files?.[0]) traiterFichierSignature(input.files[0]);
+}
+
+function traiterFichierSignature(file) {
+  const msg = document.getElementById("msgSignature");
+  const typesAutorises = ["image/png", "image/jpeg", "image/webp"];
+  if (!file || !typesAutorises.includes(file.type)) {
+    if (msg) {
+      msg.className = "msg msg-error";
+      msg.textContent = "Format invalide : importez un fichier PNG (recommandé), JPG ou WEBP.";
+    }
+    return;
+  }
+  if (file.size > 2 * 1024 * 1024) {
+    if (msg) {
+      msg.className = "msg msg-error";
+      msg.textContent = "Fichier trop volumineux (maximum 2 Mo).";
+    }
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    optimiserImageSignature(e.target.result, 680, 260, (dataUrlOptimise) => {
+      const safeDataUrl = typeof sanitizeImageUrl === "function" ? sanitizeImageUrl(dataUrlOptimise) : "";
+      if (!safeDataUrl) {
+        if (msg) {
+          msg.className = "msg msg-error";
+          msg.textContent = "Image invalide ou corrompue.";
+        }
+        return;
+      }
+      NOUVELLE_SIGNATURE_DATA_URL = safeDataUrl;
+      afficherInterface();
+      const msgApres = document.getElementById("msgSignature");
+      if (msgApres) {
+        msgApres.className = "msg msg-info";
+        msgApres.textContent = "Signature chargée ci-dessus. Cliquez sur « 💾 Enregistrer la signature PNG » pour valider.";
+      }
+    });
+  };
+  reader.readAsDataURL(file);
+}
+
+function annulerNouvelleSignature() {
+  NOUVELLE_SIGNATURE_DATA_URL = null;
+  afficherInterface();
+}
+
+async function enregistrerSignatureOfficielle() {
+  const msg = document.getElementById("msgSignature");
+  if (!ECOLE_ACTUELLE || (MON_PROFIL?.role !== "super_admin" && ECOLE_ACTUELLE.id !== MON_PROFIL?.ecole_id)) {
+    if (msg) { msg.className = "msg msg-error"; msg.textContent = "⛔ Action non autorisée."; }
+    return;
+  }
+  const rawSig = NOUVELLE_SIGNATURE_DATA_URL || ECOLE_ACTUELLE.signature_url;
+  const sigAEnregistrer = typeof sanitizeImageUrl === "function" ? sanitizeImageUrl(rawSig) : "";
+  if (!sigAEnregistrer) {
+    if (msg) {
+      msg.className = "msg msg-error";
+      msg.textContent = "Veuillez d'abord sélectionner un fichier signature PNG valide.";
+    }
+    return;
+  }
+  if (msg) {
+    msg.className = "msg";
+    msg.textContent = "⏳ Enregistrement de la signature...";
+  }
+  try {
+    await enregistrerRenseignementsEcole(ECOLE_ACTUELLE.id, { signature_url: sigAEnregistrer });
+    if (typeof enregistrerSignatureDirecteurLocal === "function") {
+      enregistrerSignatureDirecteurLocal(ECOLE_ACTUELLE.id, sigAEnregistrer);
+    }
+    ECOLE_ACTUELLE.signature_url = sigAEnregistrer;
+    NOUVELLE_SIGNATURE_DATA_URL = null;
+    afficherInterface();
+    const msgApres = document.getElementById("msgSignature");
+    if (msgApres) {
+      msgApres.className = "msg msg-success";
+      msgApres.textContent = "✅ Signature PNG enregistrée ! Elle sera affichée automatiquement sur tous les bulletins.";
+      setTimeout(() => { msgApres.textContent = ""; }, 5000);
+    }
+  } catch (err) {
+    if (msg) {
+      msg.className = "msg msg-error";
+      msg.textContent = "❌ Erreur : " + (err.message || "Erreur");
+    }
+  }
+}
+
+function demanderConfirmationSuppressionSignature() {
+  const zone = document.getElementById("confirmSuppressionSignature");
+  if (zone) zone.style.display = "inline-flex";
+}
+
+function annulerConfirmationSuppressionSignature() {
+  const zone = document.getElementById("confirmSuppressionSignature");
+  if (zone) zone.style.display = "none";
+}
+
+async function supprimerSignatureOfficielle() {
+  const msg = document.getElementById("msgSignature");
+  if (!ECOLE_ACTUELLE || (MON_PROFIL?.role !== "super_admin" && ECOLE_ACTUELLE.id !== MON_PROFIL?.ecole_id)) {
+    if (msg) { msg.className = "msg msg-error"; msg.textContent = "⛔ Action non autorisée."; }
+    return;
+  }
+  annulerConfirmationSuppressionSignature();
+  if (msg) { msg.className = "msg"; msg.textContent = "⏳ Suppression de la signature..."; }
+  try {
+    await enregistrerRenseignementsEcole(ECOLE_ACTUELLE.id, { signature_url: "" });
+    if (typeof supprimerSignatureDirecteurLocal === "function") {
+      supprimerSignatureDirecteurLocal(ECOLE_ACTUELLE.id);
+    }
+    ECOLE_ACTUELLE.signature_url = "";
+    NOUVELLE_SIGNATURE_DATA_URL = null;
+    afficherInterface();
+    const msgApres = document.getElementById("msgSignature");
+    if (msgApres) {
+      msgApres.className = "msg msg-info";
+      msgApres.textContent = "Signature supprimée.";
+      setTimeout(() => { msgApres.textContent = ""; }, 4000);
+    }
+  } catch (err) {
+    if (msg) {
+      msg.className = "msg msg-error";
+      msg.textContent = "❌ Erreur : " + (err.message || "Erreur");
+    }
+  }
+}
+
 async function surChangementEcole(ecoleId) {
   if (MON_PROFIL?.role !== "super_admin" && ecoleId !== MON_PROFIL?.ecole_id) return;
   NOUVEAU_LOGO_DATA_URL = null;
+  NOUVELLE_SIGNATURE_DATA_URL = null;
   ECOLE_ACTUELLE = TOUTES_ECOLES.find(e => e.id === ecoleId) || ECOLE_ACTUELLE;
   if (ECOLE_ACTUELLE && typeof enrichirEcoleAvecLogo === "function") {
     enrichirEcoleAvecLogo(ECOLE_ACTUELLE, ECOLE_ACTUELLE.id);
+  }
+  if (ECOLE_ACTUELLE && typeof enrichirEcoleAvecSignature === "function") {
+    enrichirEcoleAvecSignature(ECOLE_ACTUELLE, ECOLE_ACTUELLE.id);
   }
   if (ECOLE_ACTUELLE?.id && typeof listerClasses === "function") {
     try {

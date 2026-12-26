@@ -124,12 +124,13 @@
 <script src="js/supabaseClient.js?v=20261217"></script>
 <script src="js/securityCenter.js?v=20261220"></script>
 <script src="js/auth.js?v=20261217"></script>
-<script src="js/constantes.js?v=20261217"></script>
+<script src="js/constantes.js?v=20261225b"></script>
 <script src="js/antiDoublons.js?v=20261219"></script>
-<script src="js/db.js?v=20261225"></script>
+<script src="js/db.js?v=20261225b"></script>
 <script src="js/abonnements.js?v=20261217"></script>
-<script src="js/pdfExport.js?v=20261225"></script>
-<script src="js/layout.js?v=20261217"></script>
+<script src="js/qrcodeGen.js?v=20261225b"></script>
+<script src="js/pdfExport.js?v=20261225h"></script>
+<script src="js/layout.js?v=20261225b"></script>
 <script src="js/pwa.js?v=20261217"></script>
 <script>
 let MON_PROFIL = null;
@@ -3321,7 +3322,7 @@ function rafraichirSelectNiveauxClasses(ecole, classesExistantes = []) {
     } else if (["lycee_general", "lycee_technique", "professionnel", "centre_formation"].includes(typeEffectif)) {
       hint.innerHTML = `
         <span>${escapeHtml(infoType.icone)} <b>${escapeHtml(infoType.label)} :</b> seules les classes/niveaux de ce type apparaissent ici. Gérez vos séries, filières, spécialités, formations, matières, coefficients et barèmes dans la rubrique centrale.</span>
-        <span style="display:flex;gap:6px;flex-wrap:wrap;">${btnTit}<a class="btn btn-sm btn-or" style="margin:0;text-decoration:none;" href="renseignements-ecole.html?onglet=bareme">Matières, Coefficients &amp; Barèmes →</a></span>
+        <span style="display:flex;gap:6px;flex-wrap:wrap;">${btnTit}<a class="btn btn-sm btn-fantome" style="margin:0;text-decoration:none;" href="renseignements-ecole.html?onglet=signature">✍️ Signature PNG</a><a class="btn btn-sm btn-or" style="margin:0;text-decoration:none;" href="renseignements-ecole.html?onglet=bareme">Matières, Coefficients &amp; Barèmes →</a></span>
       `;
     } else if (typeEffectif === "college") {
       hint.innerHTML = `
